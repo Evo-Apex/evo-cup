@@ -11,6 +11,7 @@ LEGENDS = json.loads((HERE / "assets" / "legends.json").read_text(encoding="utf-
 PLAYERS = 3  # 一队几个人
 LOBBY = 20  # 一个房间最多几队，也是 ELO 规则里的满员队伍数
 START = 2400.0  # 新选手的 ELO
+WEIGHTS = (1, 1.2, 1.4, 1.5, 2)  # ELO 系数能选的几档，和网站一样：整场的加减分乘上它
 PLACE_POINTS = [12, 9, 7, 5, 4, 3, 3, 2, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]
 NUM = {"Kills": "kills", "Damage": "dmg", "Downs": "knocks", "Assists": "assists", "Time": "survival", "Revives": "revives"}
 TEAM_COLS = ["Team Name", "Score", "Kills", "scoreArray", "placementArray"]
@@ -230,7 +231,15 @@ def load_ratings(folder, cfg):
     return out, after
 
 
-def rate(players, book, after, event):
+def load_weight(cfg):
+    """这场比赛的 ELO 系数，没写就是 1。只参与计算，图上不写。"""
+    w = cfg.get("系数", 1)
+    if isinstance(w, bool) or w not in WEIGHTS:
+        raise Stop(f"比赛.json 里的「系数」是 {w!r}", [f"只能是 {'、'.join(map(str, WEIGHTS))}。问制图人这场的 ELO 系数是多少，要和网站上这场比赛选的一样"])
+    return w
+
+
+def rate(players, book, after, event, weight=1):
     """算这一场的 ELO。返回 (上过场的选手，按赛后分数排好；完整的赛后名册；要告诉制图人的话)。"""
     sys.path.insert(0, str(MODEL))
     import elo_model
@@ -246,7 +255,7 @@ def rate(players, book, after, event):
                      "kp": min(1.0, (p["kills"] + p["assists"]) / p["team_kills"]) if p["team_kills"] else None, "avg_place": p["place"], "lobby_games": p["games"],
                      "rating": old["now"] if old else START, "games": old["games"] if old else 0, "best": old["best"] if old else START,
                      "ever_top": bool(old and old["games"] and old["best"] >= START)})
-    out = elo_model.rate_lobby(rows, n_teams=LOBBY)
+    out = elo_model.rate_lobby(rows, n_teams=LOBBY, stage_weight=weight)
     for r in out:
         r["now"] = round(r["rating"] + r["dR"], 2)
         r["total_games"] = r["games"] + r["lobby_games"]
@@ -256,6 +265,7 @@ def rate(players, book, after, event):
     ledger += [[x["id"], x["name"], x["team"], f"{x['now']:.2f}", "", f"{x['now']:.2f}", x["games"], f"{x['best']:.2f}", event] for x in book if id(x) not in used]
     ledger.sort(key=lambda r: (-float(r[5]), r[1]))
     notes = [f"赛前 ELO 用的是「{after}」打完之后的分数，请制图人确认这就是上一场" if after else "赛前 ELO 看不出是哪一场之后的分数，请制图人确认是最新的"] if book else []
+    notes += [f"ELO 的加减分按系数 {weight} 算，请制图人确认和网站上这场比赛选的一样（图上不写系数）"] if weight != 1 else []
     notes += [f"赛前 ELO 里没有这 {len(new)} 个人，按新选手 2400 算。请制图人看看有没有换了账号的：{'、'.join(new)}"] if book and new else []
     return out, ledger, notes
 

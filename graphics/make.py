@@ -21,7 +21,7 @@ def build(folder, roster=False):
         return {"参赛名单": pages.roster(cfg, teams)}, None, notes
     teams, players, notes = data.load_results(folder, cfg)
     me, three = data.find_mvp(players, cfg), data.find_champions(teams, players, cfg)
-    rated, ledger, more = data.rate(players, *data.load_ratings(folder, cfg), f"{cfg['赛事']}{cfg['届']}")
+    rated, ledger, more = data.rate(players, *data.load_ratings(folder, cfg), f"{cfg['赛事']}{cfg['届']}", data.load_weight(cfg))
     notes += more
     face = next((f for f in (folder / f"MVP头像.{ext}" for ext in ("png", "jpg", "jpeg", "webp")) if f.is_file()), None)
     if not face:
