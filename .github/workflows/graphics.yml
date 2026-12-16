@@ -1,0 +1,38 @@
+# Evo Cup 横图：在 Windows、Mac、Linux 上各出一遍示例图，和标准图比，确认谁的电脑出图都一样。
+name: 横图
+
+on:
+  push:
+    paths: ["graphics/**", "design/Evo_Evaluator_v6.0/code/**", ".github/workflows/graphics.yml"]
+  pull_request:
+    paths: ["graphics/**", "design/Evo_Evaluator_v6.0/code/**", ".github/workflows/graphics.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: 和标准图一样（${{ matrix.os }}）
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: graphics
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: python check.py
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 差别-${{ matrix.os }}
+          path: graphics/check-output
