@@ -1,0 +1,21 @@
+序号	战队名	队员1	队员2	队员3
+1	青柠汽水	晚风吹过	Lemon0	pixel_O
+2	Paper Plane(PPL)	折纸大师	Glider77	小白船
+3	Nine Lives	MeowTwice	九命	cat-nap
+4	北极星	极昼	Polaris_x	雪橇犬
+5	Tofu Factory	豆腐脑甜的	soymilk	TofuKing
+6	Moon Rabbit[MRB]	月兔捣药	Usagi	まんげつ
+7	404	NotFound	空白页	null_ptr
+8	慢热型选手	慢慢来比较快	sloooow	加载中
+9	Quiet Storm	hush	静电	Thunder.zip
+10	海盐芝士	海盐	cheddar	一块芝士
+11	Last Bus	末班车	StopRequest	站台尽头
+12	Copper Fox	fox_tail	铜钱	Vixen
+13	三点五十	闹钟没响	snooze	三点五十分
+14	Rainy Monday	Monday	雨伞忘带了	puddle
+15	ZeroSugar	无糖	Z3R0	气泡水
+16	Lighthouse	守塔人	Beacon	灯塔下的灰
+17	番茄炒蛋	番茄	炒蛋要放糖	chopstick
+18	Slow Motion Club	SlowMo	0.25x	逐帧播放
+19	Kite	放风筝的人	kite_OoO	线断了
+20	云上咖啡馆	云朵拿铁	espresso	靠窗的位置
