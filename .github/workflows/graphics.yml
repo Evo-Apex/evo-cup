@@ -1,4 +1,5 @@
-# Evo Cup 横图：在 Windows、Mac、Linux 上各出一遍示例图，和标准图比，确认谁的电脑出图都一样。
+# Evo Cup 横图：在 Windows、Linux 上各出一遍示例图，和标准图比，确认谁的电脑出图都一样。
+# Mac 没放进来：GitHub 的 Mac 机器一直分不到。Mac 上用之前自己跑一遍 python check.py。
 name: 横图
 
 on:
@@ -18,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:
