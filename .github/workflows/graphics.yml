@@ -3,6 +3,7 @@ name: 横图
 
 on:
   push:
+    branches: [main]
     paths: ["graphics/**", "design/Evo_Evaluator_v6.0/code/**", ".github/workflows/graphics.yml"]
   pull_request:
     paths: ["graphics/**", "design/Evo_Evaluator_v6.0/code/**", ".github/workflows/graphics.yml"]

@@ -51,12 +51,14 @@ document.body.dataset.report=JSON.stringify(r)})
 """
 
 
-def font_face(family, weight, name):
-    return f'@font-face{{font-family:"{family}";font-weight:{weight};src:url("{(ASSETS / "fonts" / name).as_uri()}")}}'
+def font_face(family, weight, name, ascent, descent):
+    """ascent、descent：字在行里的上下位置，占字号的百分之几。Windows 和 Mac、Linux 读字体里的不同字段，不写死就会差几个像素。"""
+    return (f'@font-face{{font-family:"{family}";font-weight:{weight};src:url("{(ASSETS / "fonts" / name).as_uri()}");'
+            f'ascent-override:{ascent}%;descent-override:{descent}%;line-gap-override:0%}}')
 
 
-FONTS = (font_face("Evo Latin", 600, "ChakraPetch-600.woff2") + font_face("Evo Latin", 700, "ChakraPetch-700.woff2")
-         + font_face("Evo CJK", "100 900", "NotoSansSC-VF.woff2"))
+FONTS = (font_face("Evo Latin", 600, "ChakraPetch-600.woff2", 99.2, 30.8) + font_face("Evo Latin", 700, "ChakraPetch-700.woff2", 99.2, 30.8)
+         + font_face("Evo CJK", "100 900", "NotoSansSC-VF.woff2", 116, 28.8))
 
 
 def esc(s):
