@@ -13,8 +13,10 @@ LOBBY = 20  # 一个房间最多几队，也是 ELO 规则里的满员队伍数
 START = 2400.0  # 新选手的 ELO
 PLACE_POINTS = [12, 9, 7, 5, 4, 3, 3, 2, 2, 2, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0]
 NUM = {"Kills": "kills", "Damage": "dmg", "Downs": "knocks", "Assists": "assists", "Time": "survival", "Revives": "revives"}
-TEAM_COLS = ["Team Name", "Score", "Kills", "placementArray"]
+TEAM_COLS = ["Team Name", "Score", "Kills", "scoreArray", "placementArray"]
 PLAYER_COLS = ["Player Name", "Player Id", "Team Name", "Score", "Legends", *NUM]
+GAME_COLS = ["Player Id", "Team Name", "Score", *NUM]
+SHORT = 60  # 队里有 0 分局时，存活时间比队友少多少秒，就当作那一局可能不在
 BRACKET = re.compile(r"^(.+?)\s*[(（\[【]\s*(.+?)\s*[)）\]】]$")
 
 
@@ -75,7 +77,7 @@ def load_results(folder, cfg):
     for r in teams_csv:
         places = [int(x) for x in r["placementArray"].split(",") if x.strip()]
         teams.append({"key": r["Team Name"], "name": r["Team Name"], "score": number(r, "Score", "队伍.csv"), "kills": number(r, "Kills", "队伍.csv"),
-                      "places": places, "place": sum(places) / len(places) if places else LOBBY})
+                      "places": places, "zero": "0" in [x.strip() for x in r["scoreArray"].split(",")], "place": sum(places) / len(places) if places else LOBBY})
     for r in players_csv:
         p = {"id": r["Player Id"].strip(), "name": r["Player Name"], "team": r["Team Name"], "key": r["Team Name"], "score": number(r, "Score", "选手.csv"),
              "legends": [x.strip() for x in r["Legends"].split(",") if x.strip()]}
@@ -96,15 +98,14 @@ def load_results(folder, cfg):
     errors += [f"不认识的传奇「{k}」：新传奇要先在 assets/legends.json 和 assets/legends/ 里加上" for k in sorted({k for p in players for k in p["legends"]} - set(LEGENDS))]
     for t in teams:
         mine = [p for p in players if p["key"] == t["key"]]
+        if mine and not t["places"]:
+            errors.append(f"{t['key']} 有队员数据，队伍.csv 里却没有名次（placementArray 是空的）")
         total = sum(p["kills"] for p in mine)
         if total != t["kills"]:
             errors.append(f"{t['key']}：队伍击杀 {t['kills']}，队员加起来 {total}。两份 CSV 是不是同一次导出的？")
         points = sum(PLACE_POINTS[x - 1] for x in t["places"]) + t["kills"]
         if points != t["score"]:
             notes.append(f"{t['key']} 的总分是 {t['score']}，按名次分加击杀算是 {points}：有罚分或用了别的计分规则？图上照 CSV 写")
-        subs = [p["name"] for p in mine if p["score"] < t["score"]]
-        if subs:
-            notes.append(f"{t['key']} 有 {len(mine)} 个人上过场，{'、'.join(subs)} 没打满。汇总 CSV 看不出谁打了哪几局，ELO 按打满算")
     rename = cfg.get("改名") or {}
     errors += [f"比赛.json「改名」里的「{k}」在 队伍.csv 里找不到" for k in sorted(set(rename) - known)]
     if errors:
@@ -115,7 +116,69 @@ def load_results(folder, cfg):
         p["team"] = rename.get(p["key"], p["key"])
     for i, t in enumerate(teams):
         t["rank"] = i + 1
-    return teams, players, notes
+    return teams, players, notes + load_games(folder, cfg, teams, players)
+
+
+def load_games(folder, cfg, teams, players):
+    """给每个人加上 games（打了几局）、place（那几局的平均名次）、team_kills（那几局全队击杀），算 ELO 用。
+
+    人人都打满时，看两份汇总就够了。有人没打满，就要每一局的 CSV 才知道他打了哪几局。返回要告诉制图人的话。
+    没打满的人总分比全队少，但缺的那局全队 0 分时看不出来（训练赛 #1 就有两个，分数会差 17 分），只能看存活时间：宁可多问。
+    """
+    team = {t["key"]: t for t in teams}
+    part = []
+    for t in teams:
+        mine = [p for p in players if p["key"] == t["key"]]
+        for p in mine:
+            p.update(games=len(t["places"]), place=t["place"], team_kills=t["kills"])
+        less = [p["name"] for p in mine if p["score"] < t["score"]]
+        maybe = [p["name"] for p in mine if t["zero"] and p["name"] not in less and p["survival"] + SHORT <= max(x["survival"] for x in mine)]
+        if less or len(mine) > PLAYERS:
+            part.append(f"{t['key']} 有 {len(mine)} 个人上过场" + (f"，{'、'.join(less)} 没打满" if less else ""))
+        if maybe:
+            part.append(f"{t['key']} 有一局全队 0 分，{'、'.join(maybe)} 的存活时间比队友少，看不出那一局在不在")
+    files = [folder / f"第{n}局.csv" for n in range(1, cfg["局数"] + 1)]
+    lost = [f.name for f in files if not f.is_file()]
+    if cfg.get("按打满算") is True:
+        if len(lost) < len(files):
+            raise Stop("既有每一局的 CSV，又写了「按打满算」", ["有每一局的 CSV 就用它算，把 比赛.json 里的「按打满算」去掉"])
+        return [f"没有每一局的 CSV，ELO 把所有人都按打满算，这几队的加减分可能有偏差：{'；'.join(part)}"] if part else []
+    if not part and len(lost) == len(files):
+        return []
+    ask = "问制图人要每一局的选手数据：Overstat 后台这场比赛，每一局旁边也有 Export CSV，选 Player，所有列都勾上，一局一份"
+    if lost:
+        raise Stop(f"有人没打满，或者看不出来。算 ELO 要每一局的 CSV，还缺 {'、'.join(lost)}" if part else f"每一局的 CSV 不全，还缺 {'、'.join(lost)}",
+                   [*(part if len(lost) == len(files) else []), ask, '制图人明确说「拿不到每一局的」或者「这些人都打满了」时，才在 比赛.json 里写 "按打满算": true'])
+
+    ranks, kills, mine = {k: [] for k in team}, {}, {}  # 每队：[(第几名, 第几局)]；(队, 局)：全队击杀；每个人：[(第几局, 那一行)]
+    for n, f in enumerate(files, 1):
+        lobby = {}
+        for r in read_csv(f, GAME_COLS, ask):
+            row = {"team": r["Team Name"], "score": number(r, "Score", f.name), **{key: number(r, col, f.name) for col, key in NUM.items()}}
+            lobby.setdefault(row["team"], []).append(row)
+            mine.setdefault(r["Player Id"].strip(), []).append((n, row))
+        unknown = sorted(set(lobby) - set(team))
+        if unknown:
+            raise Stop(f"{f.name} 里的战队「{'、'.join(unknown)}」不在 队伍.csv 里", ["问制图人：这一局是不是别场比赛的？"])
+        for name, rows in lobby.items():
+            kills[name, n] = sum(r["kills"] for r in rows)
+        # CSV 里没有名次：得分减击杀是名次分，名次分一样的看谁活得久
+        order = sorted(lobby, key=lambda k: (kills[k, n] - max(r["score"] for r in lobby[k]), -max(r["survival"] for r in lobby[k])))
+        for i, name in enumerate(order, 1):
+            ranks[name].append((i, n))
+    wrong = [k for k, t in team.items() if len(ranks[k]) != len(t["places"])]
+    wrong += [p["name"] for p in players if any(sum(r[c] for _, r in mine.get(p["id"], [])) != p[c] for c in ("score", *NUM.values()))
+              or {r["team"] for _, r in mine.get(p["id"], [])} != {p["key"]}]
+    wrong += [f"选手编号 {i}" for i in sorted(set(mine) - {p["id"] for p in players})]
+    if wrong:
+        raise Stop("每一局加起来，和两份汇总对不上", [f"对不上的有 {len(wrong)} 个：{'、'.join(wrong[:8])}{'……' if len(wrong) > 8 else ''}",
+                                            "问制图人：有没有混进别场的、同一局导了两次，或者导出汇总以后又改过成绩？请他重新导出"])
+    # 名次以 队伍.csv 为准：它只写了有哪些名次，没写是哪一局，照上面排的先后对进去
+    at = {(k, n): place for k, t in team.items() for (_, n), place in zip(sorted(ranks[k]), sorted(t["places"]))}
+    for p in players:
+        ns = [n for n, _ in mine[p["id"]]]
+        p.update(games=len(ns), place=sum(at[p["key"], n] for n in ns) / len(ns), team_kills=sum(kills[p["key"], n] for n in ns))
+    return []
 
 
 def find_mvp(players, cfg):
@@ -167,20 +230,20 @@ def load_ratings(folder, cfg):
     return out, after
 
 
-def rate(teams, players, book, after, event):
+def rate(players, book, after, event):
     """算这一场的 ELO。返回 (上过场的选手，按赛后分数排好；完整的赛后名册；要告诉制图人的话)。"""
     sys.path.insert(0, str(MODEL))
     import elo_model
     by_id, by_name = {x["id"]: x for x in book if x["id"]}, {x["name"]: x for x in book if not x["id"]}
-    team, rows, new, used = {t["key"]: t for t in teams}, [], [], set()
+    rows, new, used = [], [], set()
     for p in players:
         old = by_id.get(p["id"]) or by_name.get(p["name"])
         if old:
             used.add(id(old))
         else:
             new.append(p["name"])
-        t = team[p["key"]]
-        rows.append({**{k: p[k] for k in ("id", "name", "team", *NUM.values())}, "dmg_diff": None, "avg_place": t["place"], "lobby_games": len(t["places"]),
+        rows.append({**{k: p[k] for k in ("id", "name", "team")}, **{k: p[k] / p["games"] for k in NUM.values()}, "dmg_diff": None,
+                     "kp": min(1.0, (p["kills"] + p["assists"]) / p["team_kills"]) if p["team_kills"] else None, "avg_place": p["place"], "lobby_games": p["games"],
                      "rating": old["now"] if old else START, "games": old["games"] if old else 0, "best": old["best"] if old else START,
                      "ever_top": bool(old and old["games"] and old["best"] >= START)})
     out = elo_model.rate_lobby(rows, n_teams=LOBBY)
