@@ -135,6 +135,15 @@ services:
       # 干净卷第一次是 root:root 0755，chown 晚到一步首张头像就 500（CI 新卷必踩）。
       uploads-init:
         condition: service_completed_successfully
+      # 波 P117 补一刀：api 等 sidecar 容器起来。用 service_started 不用
+      # service_healthy —— 健康闸要 40s start_period（模型加载），拿它当 api 的
+      # 启动前置等于给每次重启加 40s；而 worker 是人点的，起来之后再晚也来得及。
+      # 这道闸防的是 sidecar 压根没建（compose 配置漂了 / 镜像没拉下来），
+      # 不是防它慢。它慢或不健康时 api 照样起，只是批量预审会 ConnectionRefused
+      # —— 那个坑的形状是「951 张图全空、两槽 nil、381 个假 look 48%」，
+      # 批前先 curl /health 仍然是人这边该做的第一步。
+      ocr-sidecar:
+        condition: service_started
 
   # ---- 波 P110：截图预审 OCR sidecar ----
   #
