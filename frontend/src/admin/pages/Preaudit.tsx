@@ -1,0 +1,1057 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertTriangle,
+  Copy,
+  KeyRound,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Terminal,
+} from "lucide-react";
+
+import { ApiError, api } from "@/lib/api";
+import { thumbUrl } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  EmptyBlock,
+  ErrorBlock,
+  Metric,
+  PageHeader,
+  Panel,
+  PanelHead,
+  SkeletonTiles,
+  TableWrap,
+  THead,
+  TH,
+  TR,
+  TD,
+  Toolbar,
+  ToolbarField,
+} from "@/admin/components/AdminKit";
+
+/** 后端 error 回包转一句话。ApiError 是 lib/api 的类，没导出 helper。 */
+function apiError(e: unknown): string {
+  if (e instanceof ApiError) return e.message;
+  if (e instanceof Error) return e.message;
+  return "请求失败";
+}
+import {
+  AnnotatedCompare,
+  BoxLegend,
+  PreauditDetail,
+  TIER_META,
+  type PreauditResult,
+  type PreauditSummary,
+} from "@/admin/components/PreauditKit";
+import { VERIFY_FILTERS } from "@/admin/components/verifyStatus";
+
+/**
+ * /admin/preaudit —— 选手截图预审的设置页与队列页。
+ *
+ * 四块：
+ *   顶部  统计 —— 各档多少人、多少同图、引擎版本
+ *   队列  每行一个选手，预审结论 + 带框截图 + 人审按钮
+ *   阈值  分流档位 / 同图判定 / 赛季 / 扣分 / 词表，全部落 KV
+ *   密钥  拉训练数据的 token，建 / 吊销 / curl 示例
+ *
+ * 队列和阈值放同一页而不是拆两页：调阈值的时候要在右边看见「这批人怎么动的」。
+ * 拆成两页来回切，调参就变成盲调。
+ */
+
+const TIER_FILTERS = [
+  { value: "all", label: "全部档位" },
+  { value: "auto", label: "可直接通过" },
+  { value: "fast", label: "略缩图扫一眼" },
+  { value: "look", label: "看图判断" },
+  { value: "manual", label: "人工细看" },
+];
+
+interface QueueRow {
+  userId: string;
+  username: string;
+  nickname?: string;
+  eaId?: string;
+  qq?: string;
+  avatarUrl?: string;
+  rankScreenshotUrl: string;
+  historyRankScreenshotUrl: string;
+  verifyStatus: string;
+  tier: string;
+  tierLabel: string;
+  confidence: number;
+  rules: string[];
+  softSignals: string[];
+  suggestions: string[];
+  dupKind: string;
+  dupDistance: number;
+  dupNcc: number;
+  rankSlot?: PreauditResult["rankSlot"];
+  histSlot?: PreauditResult["histSlot"];
+  boxesRank?: PreauditResult["boxesRank"];
+  boxesHist?: PreauditResult["boxesHist"];
+  engineVersion: string;
+  errorReason?: string;
+  computedAt?: string;
+  verdict?: { decision: string; note: string } | null;
+}
+
+export default function PreauditPage() {
+  const qc = useQueryClient();
+  const [status, setStatus] = useState("pending");
+  const [tier, setTier] = useState("all");
+  const [q, setQ] = useState("");
+  const [tab, setTab] = useState<"queue" | "settings" | "keys">("queue");
+  const [open, setOpen] = useState<QueueRow | null>(null);
+  const [running, setRunning] = useState(false);
+  const [toast, setToast] = useState<string>("");
+
+  const flash = useCallback((m: string) => {
+    setToast(m);
+    window.setTimeout(() => setToast(""), 4000);
+  }, []);
+
+  const qs = useMemo(() => {
+    const p = new URLSearchParams();
+    if (status) p.set("status", status);
+    if (tier && tier !== "all") p.set("tier", tier);
+    if (q.trim()) p.set("q", q.trim());
+    p.set("limit", "50");
+    return p.toString();
+  }, [status, tier, q]);
+
+  const queue = useQuery({
+    queryKey: ["preaudit", "queue", qs],
+    queryFn: () => api.get<{ items: QueueRow[]; total: number }>(`/admin/preaudit?${qs}`),
+  });
+  const stats = useQuery({
+    queryKey: ["preaudit", "stats"],
+    queryFn: () => api.get<Stats>("/admin/preaudit/stats"),
+  });
+  const settings = useQuery({
+    queryKey: ["preaudit", "settings"],
+    queryFn: () => api.get<SettingsResp>("/admin/preaudit/settings"),
+  });
+  const keys = useQuery({
+    queryKey: ["preaudit", "keys"],
+    queryFn: () => api.get<{ items: KeyRow[] }>("/admin/preaudit/keys"),
+  });
+  const detail = useQuery({
+    queryKey: ["preaudit", "detail", open?.userId],
+    queryFn: () => api.get<DetailResp>(`/admin/preaudit/${open!.userId}`),
+    enabled: Boolean(open),
+  });
+
+  const runMut = useMutation({
+    mutationFn: (vars: { force: boolean }) =>
+      api.post<RunReport>("/admin/preaudit/run", { force: vars.force }),
+    onSuccess: (rep) => {
+      setRunning(false);
+      flash(`跑完 ${rep.done}/${rep.scanned}，用时 ${Math.round(rep.duration / 1e6)}s`);
+      void qc.invalidateQueries({ queryKey: ["preaudit"] });
+    },
+    onError: (e) => {
+      setRunning(false);
+      flash(apiError(e));
+    },
+  });
+
+  const saveMut = useMutation({
+    mutationFn: (body: Record<string, string>) =>
+      api.put<{ saved: number }>("/admin/preaudit/settings", body),
+    onSuccess: (r) => {
+      flash(`存了 ${r.saved} 项`);
+      void qc.invalidateQueries({ queryKey: ["preaudit"] });
+    },
+    onError: (e) => flash(apiError(e)),
+  });
+
+  useEffect(() => {
+    if (runMut.isPending) setRunning(true);
+  }, [runMut.isPending]);
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        eyebrow="PREAUDIT"
+        title="预审"
+        description={`引擎 ${stats.data?.engineVersion ?? "?"} · 已预审 ${stats.data?.total ?? 0} 人 · ${
+          stats.data?.computedAt ? new Date(stats.data.computedAt).toLocaleString("zh-CN") : "还没跑过"
+        }`}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={running}
+              onClick={() => runMut.mutate({ force: false })}
+              className="inline-flex items-center gap-1.5 border border-ember/60 bg-ember/10 px-3 py-1.5 text-xs text-ember transition-colors hover:bg-ember/20 disabled:opacity-50"
+            >
+              <Play className="h-3.5 w-3.5" />
+              {running ? "跑批中…" : "跑未预审"}
+            </button>
+            <button
+              type="button"
+              disabled={running}
+              onClick={() => runMut.mutate({ force: true })}
+              className="inline-flex items-center gap-1.5 border border-line px-3 py-1.5 text-xs text-muted transition-colors hover:border-ember/50 hover:text-fg disabled:opacity-50"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              全部重算
+            </button>
+          </div>
+        }
+      />
+
+      {toast && (
+        <div className="border border-ember/40 bg-ember/10 px-3 py-2 text-xs text-ember">{toast}</div>
+      )}
+
+      {/* ---- 统计 ---- */}
+      {stats.isPending ? (
+        <SkeletonTiles count={4} />
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Metric label="已预审" value={String(stats.data?.total ?? 0)} hint="有截图的人" />
+          <Metric
+            label="可直接通过"
+            value={String(stats.data?.byTier?.auto ?? 0)}
+            hint="实测错误率 0%"
+          />
+          <Metric
+            label="人工细看"
+            value={String(stats.data?.byTier?.manual ?? 0)}
+            hint="实测错误率 57%"
+          />
+          <Metric label="两槽同图" value={String(stats.data?.dup ?? 0)} hint="只交了一份证据" />
+        </div>
+      )}
+
+      {/* ---- tab ---- */}
+      <div className="flex items-center gap-1 border-b border-line">
+        {(
+          [
+            ["queue", `队列 ${queue.data?.total ?? ""}`],
+            ["settings", "阈值与词表"],
+            ["keys", `密钥 ${keys.data?.items?.length ?? 0}`],
+          ] as const
+        ).map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => setTab(k)}
+            className={cn(
+              "-mb-px border-b-2 px-3 py-2 text-xs transition-colors",
+              tab === k ? "border-ember text-fg" : "border-transparent text-muted hover:text-fg",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "queue" && (
+        <Panel>
+          <PanelHead
+            title="预审队列"
+            hint="按待审核优先、置信度低优先排"
+            actions={
+              <Toolbar>
+              <ToolbarField label="审核状态">
+                <select
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className="border border-line bg-void px-2 py-1 text-xs"
+                >
+                  {VERIFY_FILTERS.map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+              </ToolbarField>
+              <ToolbarField label="预审档位">
+                <select
+                  value={tier}
+                  onChange={(e) => setTier(e.target.value)}
+                  className="border border-line bg-void px-2 py-1 text-xs"
+                >
+                  {TIER_FILTERS.map((f) => (
+                    <option key={f.value} value={f.value}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+              </ToolbarField>
+              <ToolbarField label="搜索">
+                <input
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="用户名 / EA ID / QQ"
+                  className="border border-line bg-void px-2 py-1 text-xs"
+                />
+              </ToolbarField>
+            </Toolbar>
+            }
+          />
+
+          {queue.isError ? (
+            <ErrorBlock
+              title="队列没加载出来"
+              message={apiError(queue.error)}
+              onRetry={() => void queue.refetch()}
+            />
+          ) : queue.isPending ? (
+            <div className="p-6 text-xs text-muted">载入中…</div>
+          ) : (queue.data?.items?.length ?? 0) === 0 ? (
+            <EmptyBlock title="队列是空的" hint="换个筛选，或者点「跑未预审」" />
+          ) : (
+            <TableWrap>
+              <THead>
+                <TH>选手</TH>
+                <TH>截图</TH>
+                <TH>预审结论</TH>
+                <TH>人审</TH>
+                <TH className="text-right">操作</TH>
+              </THead>
+              <tbody>
+                {queue.data!.items.map((r) => (
+                  <QueueTr key={r.userId} row={r} onOpen={() => setOpen(r)} flash={flash} />
+                ))}
+              </tbody>
+            </TableWrap>
+          )}
+        </Panel>
+      )}
+
+      {tab === "settings" && (
+        <SettingsTab
+          resp={settings.data}
+          saving={saveMut.isPending}
+          onSave={(body) => saveMut.mutate(body)}
+          flash={flash}
+        />
+      )}
+
+      {tab === "keys" && (
+        <KeysTab
+          rows={keys.data?.items ?? []}
+          loading={keys.isPending}
+          onChanged={() => void qc.invalidateQueries({ queryKey: ["preaudit", "keys"] })}
+          flash={flash}
+        />
+      )}
+
+      {open && <DetailDialog row={open} detail={detail.data} onClose={() => setOpen(null)} flash={flash} />}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ 队列行
+
+function QueueTr({
+  row,
+  onOpen,
+  flash,
+}: {
+  row: QueueRow;
+  onOpen: () => void;
+  flash: (m: string) => void;
+}) {
+  const qc = useQueryClient();
+  const vote = useMutation({
+    mutationFn: (decision: string) =>
+      api.post(`/admin/preaudit/${row.userId}/verdict`, { preauditDecision: decision }),
+    onSuccess: (_v, decision) => {
+      flash(`${row.username} 记为 ${decision}`);
+      void qc.invalidateQueries({ queryKey: ["preaudit"] });
+    },
+    onError: (e) => flash(apiError(e)),
+  });
+  const recompute = useMutation({
+    mutationFn: () => api.post(`/admin/preaudit/${row.userId}/recompute`, {}),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["preaudit"] });
+    },
+    onError: (e) => flash(apiError(e)),
+  });
+
+  const meta = TIER_META[(row.tier as keyof typeof TIER_META) ?? "manual"] ?? TIER_META.manual;
+  const summary: PreauditSummary = {
+    userId: row.userId,
+    tier: row.tier as PreauditSummary["tier"],
+    tierLabel: row.tierLabel,
+    confidence: row.confidence,
+    rules: row.rules ?? [],
+    softSignals: row.softSignals ?? [],
+    suggestions: row.suggestions ?? [],
+    dupKind: row.dupKind,
+  };
+
+  return (
+    <TR>
+      <TD>
+        <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="truncate text-xs font-medium text-fg">{row.username}</div>
+            <div className="truncate text-[10px] text-muted">
+              {row.eaId || row.qq || row.userId.slice(0, 8)}
+            </div>
+          </div>
+        </div>
+      </TD>
+      <TD>
+        <div className="flex items-center gap-1.5">
+          <Thumb src={row.rankScreenshotUrl} label="排位数据页" />
+          <Thumb src={row.historyRankScreenshotUrl} label="勋章墙" />
+        </div>
+      </TD>
+      <TD className="max-w-[340px]">
+        <PreauditBadgeInline p={summary} tier={meta} row={row} />
+      </TD>
+      <TD>
+        {row.verdict?.decision ? (
+          <span className="text-[10px] text-muted">
+            {row.verdict.decision === "approved" ? "通过" : row.verdict.decision === "rejected" ? "驳回" : "复审"}
+          </span>
+        ) : (
+          <span className="text-[10px] text-muted/50">未审</span>
+        )}
+        <div className="mt-1 flex gap-1">
+          <MiniBtn onClick={() => vote.mutate("approved")} label="通过" tone="ok" />
+          <MiniBtn onClick={() => vote.mutate("need_review")} label="复审" tone="warn" />
+          <MiniBtn onClick={() => vote.mutate("rejected")} label="驳回" tone="bad" />
+        </div>
+      </TD>
+      <TD className="text-right">
+        <div className="flex justify-end gap-1">
+          <MiniBtn onClick={onOpen} label="详情" tone="plain" />
+          <MiniBtn onClick={() => recompute.mutate()} label="重算" tone="plain" />
+        </div>
+      </TD>
+    </TR>
+  );
+}
+
+function PreauditBadgeInline({
+  p,
+  tier,
+  row,
+}: {
+  p: PreauditSummary;
+  tier: (typeof TIER_META)["manual"];
+  row: QueueRow;
+}) {
+  const dup = row.dupKind === "铁同图" || row.dupKind === "近同图";
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center gap-1">
+        <span className={cn("inline-flex items-center gap-1 border px-1.5 py-0.5 text-[10px] leading-none", tier.cls)}>
+          <span className={cn("h-1.5 w-1.5 rounded-full", tier.dot)} />
+          <span className="tabular-nums">{row.confidence}%</span>
+          {row.tierLabel || tier.label}
+        </span>
+        {dup && (
+          <span className="inline-flex items-center gap-1 border border-red-500/50 bg-[#3d1116] px-1.5 py-0.5 text-[10px] leading-none text-red-300">
+            <Copy className="h-3 w-3" />
+            {row.dupKind}
+          </span>
+        )}
+        {(row.rules?.length ?? 0) > 0 && (
+          <span
+            className="inline-flex items-center gap-1 border border-line px-1.5 py-0.5 text-[10px] leading-none text-muted"
+            title={row.rules.join(" · ")}
+          >
+            <AlertTriangle className="h-3 w-3" />
+            规则 {row.rules.length}
+          </span>
+        )}
+      </div>
+      {(row.suggestions?.length ?? 0) > 0 && (
+        <div className="line-clamp-2 text-[11px] leading-snug text-muted">{row.suggestions[0]}</div>
+      )}
+    </div>
+  );
+}
+
+function Thumb({ src, label }: { src: string; label: string }) {
+  if (!src) {
+    return (
+      <span className="flex h-8 w-11 items-center justify-center border border-dashed border-line text-[10px] text-muted/60">
+        缺
+      </span>
+    );
+  }
+  return (
+    <span className="block h-8 w-11 overflow-hidden border border-line bg-void/60" title={label}>
+      <img src={thumbUrl(src)} alt={label} loading="lazy" className="h-full w-full object-cover" />
+    </span>
+  );
+}
+
+function MiniBtn({
+  onClick,
+  label,
+  tone,
+}: {
+  onClick: () => void;
+  label: string;
+  tone: "ok" | "warn" | "bad" | "plain";
+}) {
+  const cls = {
+    ok: "border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/15",
+    warn: "border-amber-500/40 text-amber-300 hover:bg-amber-500/15",
+    bad: "border-red-500/40 text-red-300 hover:bg-red-500/15",
+    plain: "border-line text-muted hover:border-ember/50 hover:text-fg",
+  }[tone];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn("border px-1.5 py-0.5 text-[10px] leading-none transition-colors", cls)}
+    >
+      {label}
+    </button>
+  );
+}
+
+// ------------------------------------------------------------------ 详情弹窗
+
+function DetailDialog({
+  row,
+  detail,
+  onClose,
+  flash,
+}: {
+  row: QueueRow;
+  detail: DetailResp | undefined;
+  onClose: () => void;
+  flash: (m: string) => void;
+}) {
+  const qc = useQueryClient();
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", h, true);
+    return () => window.removeEventListener("keydown", h, true);
+  }, [onClose]);
+
+  const vote = useMutation({
+    mutationFn: (vars: { decision: string; note: string }) =>
+      api.post(`/admin/preaudit/${row.userId}/verdict`, vars),
+    onSuccess: () => {
+      flash("判决已记");
+      void qc.invalidateQueries({ queryKey: ["preaudit"] });
+      onClose();
+    },
+    onError: (e) => flash(apiError(e)),
+  });
+
+  const res = detail?.result;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-void/80 p-4">
+      <div className="w-full max-w-4xl border border-line bg-panel">
+        <div className="flex items-center justify-between border-b border-line px-4 py-3">
+          <div>
+            <div className="text-sm font-medium">{row.username}</div>
+            <div className="text-[11px] text-muted">
+              {res?.engineVersion ?? row.engineVersion} · {row.confidence}% · {row.tierLabel}
+            </div>
+          </div>
+          <button type="button" onClick={onClose} className="text-xs text-muted hover:text-fg">
+            关闭
+          </button>
+        </div>
+
+        <div className="space-y-4 p-4">
+          <PreauditDetail p={res ?? undefined} />
+
+          <div className="space-y-2">
+            <BoxLegend />
+            <AnnotatedCompare
+              rank={row.rankScreenshotUrl}
+              hist={row.historyRankScreenshotUrl}
+              boxesRank={res?.boxesRank}
+              boxesHist={res?.boxesHist}
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SlotCard title="排位数据页" slot={res?.rankSlot} />
+            <SlotCard title="历史段位勋章墙" slot={res?.histSlot} />
+          </div>
+
+          <div className="space-y-2 border-t border-line pt-3">
+            <div className="text-xs text-muted">记一条判决（不动审核状态，只进训练集）</div>
+            <textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={2}
+              placeholder="人话理由，例如：缺勋章墙，历史段位没有证据"
+              className="w-full border border-line bg-void px-2 py-1.5 text-xs"
+            />
+            <div className="flex gap-2">
+              <MiniBtn
+                onClick={() => vote.mutate({ decision: "approved", note })}
+                label="通过"
+                tone="ok"
+              />
+              <MiniBtn
+                onClick={() => vote.mutate({ decision: "need_review", note })}
+                label="需复审"
+                tone="warn"
+              />
+              <MiniBtn
+                onClick={() => vote.mutate({ decision: "rejected", note })}
+                label="驳回"
+                tone="bad"
+              />
+            </div>
+          </div>
+
+          {(detail?.verdicts?.length ?? 0) > 0 && (
+            <div className="space-y-1 border-t border-line pt-3">
+              <div className="text-xs text-muted">判决历史</div>
+              {detail!.verdicts.map((v, i) => (
+                <div key={i} className="flex gap-2 text-[11px] text-muted">
+                  <span className="tabular-nums">{new Date(v.createdAt).toLocaleDateString("zh-CN")}</span>
+                  <span>{v.decision}</span>
+                  <span className="text-muted/60">{v.confidenceAt}%</span>
+                  <span className="min-w-0 flex-1 truncate">{v.note}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SlotCard({ title, slot }: { title: string; slot?: PreauditResult["rankSlot"] }) {
+  if (!slot) {
+    return (
+      <div className="border border-line bg-void/40 p-3 text-xs text-muted">{title}：无</div>
+    );
+  }
+  return (
+    <div className="space-y-1.5 border border-line bg-void/40 p-3">
+      <div className="flex items-center justify-between">
+        <span className="text-xs">{title}</span>
+        <span className="text-[10px] text-muted tabular-nums">
+          {slot.width}×{slot.height} · {slot.nLines} 行
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-1 text-[10px]">
+        <Chip>{slot.kind}</Chip>
+        {slot.season > 0 && <Chip>赛季 {slot.season}</Chip>}
+        {slot.mode && <Chip>模式 {slot.mode}</Chip>}
+        {slot.isRanked ? <Chip tone="ok">排位</Chip> : <Chip tone="warn">非排位</Chip>}
+      </div>
+      <details className="text-[11px]">
+        <summary className="cursor-pointer text-muted">投票与 OCR 行</summary>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {Object.entries(slot.votes ?? {}).map(([k, v]) => (
+            <span key={k} className="border border-line px-1 py-0.5 text-[10px] text-muted">
+              {k} {v}
+            </span>
+          ))}
+        </div>
+        <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all text-[10px] leading-snug text-muted/80">
+          {slot.lines?.join("\n")}
+        </pre>
+      </details>
+    </div>
+  );
+}
+
+function Chip({ children, tone }: { children: React.ReactNode; tone?: "ok" | "warn" }) {
+  return (
+    <span
+      className={cn(
+        "border px-1.5 py-0.5",
+        tone === "ok"
+          ? "border-emerald-500/40 text-emerald-300"
+          : tone === "warn"
+            ? "border-amber-500/40 text-amber-300"
+            : "border-line text-muted",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+// ------------------------------------------------------------------ 设置
+
+interface RuleDoc {
+  key: string;
+  text: string;
+  evidence: string;
+  tier: string;
+}
+interface SettingsResp {
+  settings: Record<string, string | number | string[]>;
+  defaults: Record<string, string | number | string[]>;
+  rules: RuleDoc[];
+}
+interface KeyRow {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: string[];
+  revokedAt?: string;
+  lastUsed?: string;
+  useCount: number;
+}
+interface Stats {
+  total: number;
+  byTier: Record<string, number>;
+  byConf: Record<string, number>;
+  dup: number;
+  ruleHits: number;
+  verdicts: number;
+  agreement: number;
+  engineVersion: string;
+  computedAt: string;
+}
+interface RunReport {
+  scanned: number;
+  done: number;
+  failed: number;
+  skipped: number;
+  duration: number;
+}
+interface DetailResp {
+  result?: PreauditResult;
+  verdicts: { decision: string; note: string; confidenceAt: number; createdAt: string }[];
+}
+
+const INT_FIELDS: [string, string, string][] = [
+  ["autoMin", "auto 档阈值", "置信度 >= 此值判「可直接通过」。20 人实测 0 错时定 88"],
+  ["fastMin", "fast 档阈值", ">= 此值判「略缩图扫一眼」。低于它就落 look"],
+  ["dupHamMax", "同图 pHash 上限", "距离 <= 此值才算同图候选。超过 4 就开始误伤"],
+  ["dupNccMin", "同图 NCC 下限", "且 NCC >= 此值才判同图"],
+  ["dupIronNcc", "铁同图 NCC", ">= 此值标「铁同图」"],
+  ["dupCapConf", "同图置信度封顶", "同图时置信度上限，防 100% 可通过"],
+  ["seasonCur", "当前赛季", ""],
+  ["seasonLast", "期望排位赛季", "rank 槽该是这个赛季的排位数据"],
+  ["seasonMinValid", "赛季号有效下限", "小于此值当 OCR 噪声"],
+  ["fewLines", "低信息行数", "OCR 行数少于它算信息不足"],
+  ["tinySide", "小图短边", "短边小于它扣 10 分"],
+  ["badgeNavN", "勋章墙导航词数", "命中 >= 此值算勋章墙侧边栏在"],
+  ["penSplit", "扣分 · 投票分歧", ""],
+  ["penFewLines", "扣分 · 行数少", ""],
+  ["penTiny", "扣分 · 图小", ""],
+  ["penSoloVote", "扣分 · 单一投票", ""],
+  ["penSeasonOld", "扣分 · 赛季偏老", ""],
+  ["penModeOdd", "扣分 · 模式非排位", ""],
+  ["penNoSeason", "扣分 · 无赛季行", ""],
+  ["penSeasonMis", "扣分 · 两槽赛季不一致", "落 look 不置顶 manual"],
+  ["penNoSeasonR", "扣分 · rank 槽无赛季行", ""],
+  ["penDup", "扣分 · 两槽同图", ""],
+  ["penSwap", "扣分 · 双槽可互换", "5 例抽样全通过，只扣 4"],
+  ["badgeNavN", "勋章墙导航词门槛", "命中 >= 此数才判勋章墙。真墙最少 11 个词"],
+  ["ocrTimeout", "OCR 超时（秒）", "单张图。2560x1440 的拼接长图要 6 秒"],
+  ["workers", "并发槽数", "同时打 sidecar 的图数。3 是实测 sidecar 单 worker 的甜点"],
+];
+
+const LIST_FIELDS: [string, string][] = [
+  ["rankedFamily", "排位模式家族词（逗号分隔）"],
+  ["navTokens", "勋章墙导航词"],
+  ["careerHard", "生涯页硬词"],
+  ["tpTokens", "第三方 app 词"],
+  ["headers", "排位表头词"],
+  ["careerTokens", "生涯页软词"],
+  ["nonRankedModes", "非排位模式词（破译天机 / 诸神烙印）"],
+];
+
+const TEXT_FIELDS: [string, string][] = [
+  ["ocrBase", "OCR sidecar 地址"],
+  ["uploadDir", "uploads 目录"],
+  ["counterRe", "N/N 计数器正则"],
+];
+
+function SettingsTab({
+  resp,
+  saving,
+  onSave,
+  flash,
+}: {
+  resp?: SettingsResp;
+  saving: boolean;
+  onSave: (body: Record<string, string>) => void;
+  flash: (m: string) => void;
+}) {
+  const [draft, setDraft] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!resp) return;
+    const init: Record<string, string> = {};
+    for (const [k, v] of Object.entries(resp.settings ?? {})) {
+      init[k] = Array.isArray(v) ? v.join(",") : String(v);
+    }
+    setDraft(init);
+  }, [resp]);
+
+  if (!resp) return <div className="p-6 text-xs text-muted">载入设置…</div>;
+
+  const get = (k: string) => draft[k] ?? "";
+  const set = (k: string, v: string) => setDraft((d) => ({ ...d, [k]: v }));
+  const isDirty = (k: string) => {
+    const cur = get(k);
+    const def = resp.defaults[k];
+    const defStr = Array.isArray(def) ? def.join(",") : String(def ?? "");
+    return cur !== defStr;
+  };
+  const reset = (k: string) => {
+    const def = resp.defaults[k];
+    set(k, Array.isArray(def) ? def.join(",") : String(def ?? ""));
+  };
+  const save = () => {
+    const body: Record<string, string> = {};
+    for (const k of Object.keys(draft)) {
+      if (isDirty(k)) body[k] = draft[k];
+    }
+    if (Object.keys(body).length === 0) {
+      flash("没有改动");
+      return;
+    }
+    onSave(body);
+  };
+
+  return (
+    <Panel>
+      <PanelHead
+        title="阈值与词表"
+        hint="只存改过的键，缺的键落默认值 —— 加新字段不用迁老库"
+        actions={
+          <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={save}
+            className="inline-flex items-center gap-1.5 border border-ember/60 bg-ember/10 px-3 py-1.5 text-xs text-ember hover:bg-ember/20 disabled:opacity-50"
+          >
+            <Save className="h-3.5 w-3.5" />
+            保存改动
+            </button>
+          </div>
+        }
+      />
+
+      <div className="space-y-4 p-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {INT_FIELDS.map(([k, label, hint]) => (
+            <label key={k} className="block space-y-1">
+              <span className="flex items-center gap-1 text-[11px] text-muted">
+                {label}
+                {isDirty(k) && (
+                  <button
+                    type="button"
+                    onClick={() => reset(k)}
+                    className="text-ember/70 hover:text-ember"
+                    title="恢复默认"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                  </button>
+                )}
+              </span>
+              <input
+                value={get(k)}
+                onChange={(e) => set(k, e.target.value)}
+                className={cn(
+                  "w-full border bg-void px-2 py-1 text-xs tabular-nums",
+                  isDirty(k) ? "border-ember/60" : "border-line",
+                )}
+              />
+              {hint && <span className="block text-[10px] leading-snug text-muted/70">{hint}</span>}
+            </label>
+          ))}
+        </div>
+
+        <div className="border-t border-line pt-3">
+          <div className="mb-2 text-xs text-muted">词表</div>
+          <div className="space-y-2">
+            {LIST_FIELDS.map(([k, label]) => (
+              <label key={k} className="block space-y-1">
+                <span className="text-[11px] text-muted">{label}</span>
+                <textarea
+                  value={get(k)}
+                  onChange={(e) => set(k, e.target.value)}
+                  rows={2}
+                  className="w-full border border-line bg-void px-2 py-1 text-[11px] leading-snug"
+                />
+              </label>
+            ))}
+            {TEXT_FIELDS.map(([k, label]) => (
+              <label key={k} className="block space-y-1">
+                <span className="text-[11px] text-muted">{label}</span>
+                <input
+                  value={get(k)}
+                  onChange={(e) => set(k, e.target.value)}
+                  className="w-full border border-line bg-void px-2 py-1 text-[11px]"
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+
+        {/* ---- 规则文档 ---- */}
+        <div className="border-t border-line pt-3">
+          <div className="mb-2 text-xs text-muted">规则清单与依据</div>
+          <TableWrap>
+            <THead>
+              <TH>规则</TH>
+              <TH>类型</TH>
+              <TH>判定口径</TH>
+              <TH>依据</TH>
+            </THead>
+            <tbody>
+              {resp.rules.map((r) => (
+                <TR key={r.key}>
+                  <TD className="whitespace-nowrap text-xs">{r.key}</TD>
+                  <TD>
+                    <Chip tone={r.tier === "hard" ? "warn" : undefined}>{r.tier}</Chip>
+                  </TD>
+                  <TD className="text-[11px] text-muted">{r.text}</TD>
+                  <TD className="text-[11px] text-muted/80">{r.evidence}</TD>
+                </TR>
+              ))}
+            </tbody>
+          </TableWrap>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+// ------------------------------------------------------------------ 密钥
+
+function KeysTab({
+  rows,
+  loading,
+  onChanged,
+  flash,
+}: {
+  rows: KeyRow[];
+  loading: boolean;
+  onChanged: () => void;
+  flash: (m: string) => void;
+}) {
+  const [fresh, setFresh] = useState<string>("");
+  const [name, setName] = useState("");
+  const create = useMutation({
+    mutationFn: (n: string) => api.post<{ plaintext: string }>("/admin/preaudit/keys", { name: n }),
+    onSuccess: (r) => {
+      setFresh(r.plaintext);
+      setName("");
+      onChanged();
+    },
+    onError: (e) => flash(apiError(e)),
+  });
+  const revoke = useMutation({
+    mutationFn: (id: string) => api.post(`/admin/preaudit/keys/${id}/revoke`, {}),
+    onSuccess: () => {
+      flash("已吊销");
+      onChanged();
+    },
+    onError: (e) => flash(apiError(e)),
+  });
+
+  return (
+    <div className="space-y-4">
+      <Panel>
+        <PanelHead title="拉取密钥" hint="导出「人工判决 + 机器结论」的训练对" />
+        <div className="flex flex-wrap items-end gap-2 border-b border-line p-4">
+          <label className="flex-1 space-y-1">
+            <span className="text-[11px] text-muted">备注名</span>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="留空自动填时间"
+              className="w-full border border-line bg-void px-2 py-1 text-xs"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={create.isPending}
+            onClick={() => create.mutate(name)}
+            className="inline-flex items-center gap-1.5 border border-ember/60 bg-ember/10 px-3 py-1.5 text-xs text-ember hover:bg-ember/20 disabled:opacity-50"
+          >
+            <KeyRound className="h-3.5 w-3.5" />
+            新建密钥
+          </button>
+        </div>
+
+        {fresh && (
+          <div className="space-y-2 border-b border-line bg-ember/5 p-4">
+            <div className="flex items-center gap-2 text-[11px] text-ember">
+              <Terminal className="h-3.5 w-3.5" />
+              明文只出现这一次，复制走
+            </div>
+            <code className="block break-all border border-ember/40 bg-void px-2 py-1.5 text-[11px] text-fg">
+              {fresh}
+            </code>
+            <pre className="overflow-x-auto border border-line bg-void px-2 py-1.5 text-[11px] leading-snug text-muted">
+{`curl -H "X-Preaudit-Key: ${fresh.slice(0, 20)}…" \\
+     "${location.origin}/api/v1/preaudit/training/export?limit=5000"
+
+curl -s "${location.origin}/api/v1/preaudit/training/export?token=<上面的密钥}" \\
+  | jq '.items[] | {userId, decision, note, confidence, tier, rules}'`}
+            </pre>
+          </div>
+        )}
+
+        {loading ? (
+          <div className="p-6 text-xs text-muted">载入…</div>
+        ) : rows.length === 0 ? (
+          <EmptyBlock title="还没有密钥" hint="建一把，脚本就能拉训练数据" />
+        ) : (
+          <TableWrap>
+            <THead>
+              <TH>名称</TH>
+              <TH>前缀</TH>
+              <TH>权限</TH>
+              <TH>用过</TH>
+              <TH>状态</TH>
+              <TH className="text-right">操作</TH>
+            </THead>
+            <tbody>
+              {rows.map((k) => (
+                <TR key={k.id}>
+                  <TD className="text-xs">{k.name}</TD>
+                  <TD>
+                    <code className="text-[11px] text-muted">{k.prefix}…</code>
+                  </TD>
+                  <TD className="text-[11px] text-muted">{k.scopes?.join(" · ")}</TD>
+                  <TD className="text-[11px] tabular-nums text-muted">
+                    {k.useCount}
+                    {k.lastUsed && (
+                      <span className="ml-1 text-muted/60">
+                        {new Date(k.lastUsed).toLocaleDateString("zh-CN")}
+                      </span>
+                    )}
+                  </TD>
+                  <TD>
+                    {k.revokedAt ? (
+                      <Chip tone="warn">已吊销</Chip>
+                    ) : (
+                      <Chip tone="ok">有效</Chip>
+                    )}
+                  </TD>
+                  <TD className="text-right">
+                    {!k.revokedAt && (
+                      <MiniBtn onClick={() => revoke.mutate(k.id)} label="吊销" tone="bad" />
+                    )}
+                  </TD>
+                </TR>
+              ))}
+            </tbody>
+          </TableWrap>
+        )}
+      </Panel>
+    </div>
+  );
+}

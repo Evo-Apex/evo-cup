@@ -32,6 +32,7 @@ import {
   Users,
   UsersRound,
   UserRound,
+  ScanLine,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -45,6 +46,7 @@ import Dashboard from "./pages/Dashboard";
 const News = lazyPage(() => import("./pages/News"));
 const Announcements = lazyPage(() => import("./pages/Announcements"));
 const Analytics = lazyPage(() => import("./pages/Analytics"));
+const Preaudit = lazyPage(() => import("./pages/Preaudit"));
 const Audit = lazyPage(() => import("./pages/Audit"));
 const EloPage = lazyPage(() => import("./pages/Elo"));
 const ShopAdmin = lazyPage(() => import("./shop/ShopAdmin"));
@@ -144,6 +146,8 @@ const NAV_GROUPS: NavGroup[] = [
     label: "运营工具",
     items: [
       { to: "/admin/player-stats", label: "选手成绩", hint: "stats", icon: Medal, perms: ["registrations.manage", "tournaments.manage"] },
+      // 波 P110：选手截图预审。跟选手成绩放一起 —— 同一条审核链上的两道关。
+      { to: "/admin/preaudit", label: "预审", hint: "preaudit", icon: ScanLine, perms: ["users.manage", "users.password"] },
       { to: "/admin/applications", label: "办赛申请", hint: "apply", icon: ClipboardList, perms: ["applications.review"] },
       // 波 P9：娱乐赛投票反馈页紧跟办赛申请——投票收集档期、申请与申办落赛事，同一条主办动线。
       { to: "/admin/casual-votes", label: "娱乐赛投票", hint: "casual", icon: Vote, perms: ["casualvotes.manage"] },
@@ -643,6 +647,7 @@ export function AdminApp() {
             <Route path="teams" element={gate("/admin/teams", <Teams canReview={permissions?.has("teams.manage") === true} />)} />
             {/* 维护员能看用户表，但页面内角色列 / 删除按钮按权限只读 */}
             <Route path="users" element={gate("/admin/users", <UsersPage />)} />
+            <Route path="preaudit" element={gate("/admin/preaudit", <Preaudit />)} />
             <Route path="analytics" element={gate("/admin/analytics", <Analytics />)} />
             <Route path="audit" element={gate("/admin/audit", <Audit />)} />
             <Route path="feedback" element={gate("/admin/feedback", <FeedbackQueue />)} />

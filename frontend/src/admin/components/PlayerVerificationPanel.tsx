@@ -35,6 +35,14 @@ import { formatDateTime, thumbUrl } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { RankTier, VerifyStatus } from "@/lib/types";
 import type { AdminUserRow } from "../pages/Users";
+import {
+  AnnotatedCompare,
+  BoxLegend,
+  PreauditBadge,
+  PreauditDetail,
+  type PreauditResult,
+  type PreauditSummary,
+} from "./PreauditKit";
 
 import {
   EmptyBlock,
@@ -583,6 +591,10 @@ function ReviewPlayerDialog({
           </div>
         ) : null}
 
+        {/* 波 P110：预审结论。放在截图之前 —— 审核员先看机器说什么，
+            再决定拿哪张图去细看，顺序反了就会先被图带走注意力。 */}
+        {row ? <DialogPreaudit row={row} /> : null}
+
         {/* 两张截图并排：上赛季排位和历史段位放一起，一眼看清选手水平 */}
         {row ? (
           <ScreenshotCompare row={row} name={displayNameOf(row)} onZoom={setShot} />
@@ -904,6 +916,22 @@ export function PlayerVerificationPanel({
   const rows = listQuery.data?.items ?? [];
   const total = listQuery.data?.total ?? 0;
 
+  // 波 P110：这一屏 50 个人的预审摘要一次拉回。50 个行内请求太吵，
+  // 而且换页 / 换筛选时 50 个请求会一起重发。按 id 批量点查一个口收掉。
+  const pageIds = useMemo(() => rows.map((r) => r.id), [rows]);
+  const pageIdsKey = pageIds.join(",");
+  const preauditQuery = useQuery({
+    queryKey: qk.admin("preaudit/summary", pageIdsKey),
+    queryFn: () =>
+      api.get<{ items: Record<string, PreauditSummary> }>(
+        `/admin/preaudit/summary?ids=${encodeURIComponent(pageIdsKey)}`,
+      ),
+    enabled: pageIds.length > 0,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+  const preauditMap = preauditQuery.data?.items ?? {};
+
   const filtered = useMemo(() => {
     if (!keyword) return rows;
     // 波 P103.1：keyword 不再预先 toLowerCase（服务端大小写不敏感），
@@ -1095,6 +1123,7 @@ export function PlayerVerificationPanel({
               <TH className="w-[7rem]">QQ</TH>
               <TH className="w-[9rem]">截图</TH>
               <TH className="w-[11rem]">缺失项</TH>
+              <TH className="w-[12rem]">预审</TH>
               <TH className="w-[12rem]">状态</TH>
               <TH className="w-[8.5rem] max-[1365px]:hidden">提交时间</TH>
               <TH className="w-[11rem] text-right">操作</TH>
@@ -1137,6 +1166,9 @@ export function PlayerVerificationPanel({
                     </TD>
                     <TD className="max-w-[8rem] truncate font-mono text-[12px] text-muted">
                       {row.qq || "——"}
+                    </TD>
+                    <TD>
+                      <PreauditBadge p={preauditMap[row.id]} />
                     </TD>
                     <TD>
                       <div className="flex items-center gap-1.5">
@@ -1371,3 +1403,35 @@ export function PlayerVerificationPanel({
 /* -------------------------------------------------------------------------- */
 
 /** 顶部页签：直角、下边线用主题色，和 AdminKit 的 hairline 风格一致。 */
+
+/**
+ * 波 P110：审核弹窗里的预审结论块。
+ *
+ * 单独一个组件而不是在弹窗顶部 useQuery：弹窗是条件渲染的，写在顶部会
+ * 每次开弹窗都重新拉。放进组件后 react-query 的 enabled 跟 open 一起走，
+ * 同一个人第二次打开直接命中缓存。
+ */
+function DialogPreaudit({ row }: { row: PlayerVerificationRow }) {
+  const { data } = useQuery({
+    queryKey: ["preaudit", "detail", row.id],
+    queryFn: () =>
+      api.get<{ result?: PreauditResult }>(
+        "/admin/preaudit/" + encodeURIComponent(row.id),
+      ),
+    staleTime: 30_000,
+  });
+  const result = data?.result;
+  if (!result || !result.tier) return null;
+  return (
+    <div className="space-y-3 px-4 py-3">
+      <PreauditDetail p={result} />
+      <BoxLegend />
+      <AnnotatedCompare
+        rank={row.rankScreenshotUrl}
+        hist={row.historyRankScreenshotUrl}
+        boxesRank={result.boxesRank}
+        boxesHist={result.boxesHist}
+      />
+    </div>
+  );
+}
