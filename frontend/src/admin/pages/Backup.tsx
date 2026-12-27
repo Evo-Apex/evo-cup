@@ -90,7 +90,6 @@ const TABLE_LABELS: Record<string, string> = {
   announcements: "公告",
   notifications: "通知",
   auditLogs: "审计日志",
-  casualVotes: "娱乐投票",
   spectatorApplications: "观战申请",
   landingPicks: "落点选择",
   landingProgress: "选点进度",

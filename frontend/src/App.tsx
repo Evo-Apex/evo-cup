@@ -26,7 +26,6 @@ import { cupPreview } from "@/features/worlds-edge/preview";
 
 const AdminApp = lazyPage(() => import("@/admin/AdminApp"));
 const AuthPage = lazyPage(() => import("@/pages/Auth"));
-const CasualVotes = lazyPage(() => import("@/pages/CasualVotes"));
 const Feedback = lazyPage(() => import("@/pages/Feedback"));
 const Hall = lazyPage(() => import("@/pages/Hall"));
 const Home = lazyPage(() => import("@/pages/Home"));
@@ -43,7 +42,8 @@ const Teams = lazyPage(() => import("@/pages/Teams"));
 const Transfers = lazyPage(() => import("@/pages/Transfers"));
 const TournamentDetail = lazyPage(() => import("@/pages/TournamentDetail"));
 const Tournaments = lazyPage(() => import("@/pages/Tournaments"));
-const WorldsEdgeCup = cupPreview ? lazyPage(() => import("@/features/worlds-edge/WorldsEdgeCup")) : null;
+// 波 P118：杯赛页转正——路由无条件注册（原先只有 dev:cup 模式才挂）。
+const WorldsEdgeCup = lazyPage(() => import("@/features/worlds-edge/WorldsEdgeCup"));
 const Tools = lazyPage(() => import("@/pages/Tools"));
 
 /**
@@ -56,7 +56,6 @@ const Tools = lazyPage(() => import("@/pages/Tools"));
  */
 export const NAV_PREFETCH: Record<string, () => Promise<unknown>> = {
   "/tournaments": () => import("@/pages/Tournaments"),
-  "/casual-votes": () => import("@/pages/CasualVotes"),
   "/points": () => import("@/pages/Points"),
   "/store": () => import("@/features/shop/Store"),
   "/teams": () => import("@/pages/Teams"),
@@ -105,7 +104,7 @@ export default function App() {
       >
         <RouteErrorBoundary resetKey={location.pathname + location.search}>
         <Routes>
-          {WorldsEdgeCup && <Route path={cupPath} element={<WorldsEdgeCup />} />}
+          <Route path={cupPath} element={<WorldsEdgeCup />} />
           <Route element={<AppShell />}>
             <Route index element={<Home />} />
             <Route path="tournaments" element={<Tournaments />} />
@@ -113,7 +112,6 @@ export default function App() {
             <Route path="tournaments/:id" element={<TournamentDetail />} />
             <Route path="calendar" element={<Navigate to="/tournaments" replace />} />
             <Route path="my-tournaments" element={<MyTournaments />} />
-            <Route path="casual-votes" element={<CasualVotes />} />
             <Route path="news" element={<News />} />
             <Route path="news/:slug" element={<NewsDetail />} />
             <Route path="points" element={<Points />} />

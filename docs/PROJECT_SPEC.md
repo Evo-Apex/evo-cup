@@ -3,8 +3,8 @@
 | 项 | 内容 |
 | --- | --- |
 | 项目名称 | ApexNexus（EVO CUP · Apex 枢纽） |
-| 文档版本 | v35.19.2 / 随代码同步（波 P117.1：预审生产三修——gorm 列名扫空 / 队列分页 / OCR 挂掉降级 look，Go 规则引擎 + Python OCR sidecar） |
-| 状态 | 生产运行（evo.apexcup.xyz，v35.17.19）；283 路由 · 72 张 AutoMigrate 表 · 34 权限键 · 47 个 SQL 迁移 · 26 个后台页 |
+| 文档版本 | v35.19.3 / 随代码同步（波 P118：娱乐赛投票删除 + 杯赛页转正——casualVotes 全链删除、mode=casual 保留、PR #8 路由无条件注册） |
+| 状态 | 生产运行（evo.apexcup.xyz，v35.17.19）；277 路由 · 71 张 AutoMigrate 表 · 33 权限键 · 47 个 SQL 迁移 · 25 个后台页 |
 | 技术栈 | React 19 + TypeScript + Vite 6 + Tailwind CSS 4 / Go 1.26 + Gin + GORM / PostgreSQL 16 + Redis 7 |
 | 部署形态 | Docker Compose（web + api + postgres + redis）+ Updater 自更新守护进程，冷门高位端口 |
 
@@ -205,6 +205,8 @@ ApexNexus 是面向 Apex 玩家的**社区赛报名、小队集结与自动化�
 
 
 140. 预审生产三修（波 P117.1 · v35.19.2）：v35.19.0 上线后预审界面截图全空、无分页，选手审核页所有用户一律 70% 人工细看。三个独立 bug。**① `QueueItem` 的 `RankURL`/`HistURL`/`SubmAt` 没写 `gorm:"column:"`**，gorm 推列名得 `rank_url`/`hist_url`/`subm_at`，而 Select 出的是 `u.rank_screenshot_url`/`u.history_rank_screenshot_url`/`u.created_at`，一个都对不上——gorm 扫不进去不报错不警告，静默零值；表现为「截图全空但 rankSlot.url 有值」，因为图走 row 的扁平字段、框和结论走 pr.rank_slot 那个 jsonb（列名对得上）。图本身 HTTP 200 / 264158 字节 / RIFF-WEBP-VP8 头正常，`-thumb.webp` 也在。**② 前端 `limit=50` 写死没 offset 没翻页控件**，`total` 后端返回 652 没人用；挂 P103 的 `Pager`，换筛选回第一页（否则第 7 页改筛选带 offset=150 打过去全空而 total 不是 0）。**③ `oneSlot` 里 sidecar 报错只把 boxes 置 nil 就丢掉 `oerr`**，0 个 box 走 tiebreak 落 `empty`，两个 empty 撞中「两槽都判不出型」硬规则——387 行 tier 全 manual、rules 全那一条、置信度全 70（fewLines 14 + soloWeak 8 + penNoSeasonR 8），且 errorReason 也是空的，页面上完全读不出是 OCR 没了。修法三层：新 kind `no-ocr` 与 `empty` 分开（顺带让 `soloWeak` 不白扣 8 分、硬规则不再命中）· `Tier` 加 ocrDead 参数**落 look 不落 manual**（manual 是「规则抓到东西逐条对」，这里是证据缺失；同图拦截排在前面优先级更高）· 被吞的 oerr 写进 errorReason。**验证**：废端口打 60 人，改前全压 manual 70%，改后 auto 0 / fast 0 / look 59 / manual 1，唯一 manual 是 305 的铁同图，11 秒跑完。**教训**：`go get` 顺手改 go.mod 第一行、gorm 顺手推列名，两个都是「工具帮你做了决定但只在一个地方告诉你」。
+
+141. 娱乐赛投票删除 + 杯赛页转正（波 P118 · v35.19.3）：两件一起——PR #8（Evo-Apex/evo-cup，AugustHuang）的世界尽头杯预览页合进主线后，爸爸更新站点**找不到杯赛页**：`cupPreview = import.meta.env.DEV && MODE==="worlds-edge"`，`App.tsx` 里 `WorldsEdgeCup = cupPreview ? lazy(...) : null`，生产 build 恒 null、路由压根没注册——设计就是纯预览态。转正 = **路由注册无条件** + AppShell 字标/footer 链接脱 cupPreview 门（顶掉的正是腾出来的投票位）；cupPreview 剩两处用途：`dev:cup` 关幕布与分析、TournamentCard 换示例票根。**删除面是两层皮里的一层**：`casual` 同时是赛事 mode（`models.go` 三 mode 之一，4 队 × 3 人）和投票功能（波 P8 需求信号 + P10 办赛线 60 票）——**删功能留 mode**：投票是办赛入口，mode 是赛事形态，删 mode 要动 Organizer 表单/地图白名单/报名表/存量 `community-casual-night` 那种行，是另一刀。全链清单：后端 3 文件（`model/casual_vote.go` · `httpapi/casual_vote_handlers.go` · `service/casual_vote.go`）+ 6 路由（公开 3 / admin 3）+ AutoMigrate 表 + 权限键 `casualvotes.manage`（organizer/captain 默认授予两处，**34→33 键**）+ 设置 `casual_vote.threshold`（SettingsInput/PublicSettings/常量/parse/handler DTO 五处）+ 备份表 `casualVotes` 十个落点（const/list/label/tables/init/restoreBatch/导出 case/模型解析/diff 预览/decode/anonymize/restoreStep）；前端 2 页面 + App/AdminApp 接线 + QR 预设（**13→12**）+ Backup 标签 + **8 个 locale 的 nav.casualVotes**（react-i18next，`t(item.labelKey)` 直查资源文件）。**`casual_votes` 表留库不 DROP**——AutoMigrate 移除后成孤儿表，行还在，将来要清随时一条 DDL。**验证**：go build/vet + service/httpapi 单测全绿 · tsc 0 · vitest 140/140 · vite build 5.51s · 烟测三针：首页 nav 杯赛字标 1 个、投票链接 0 个、`/worlds-edge-cup` 标题「世界尽头杯 · ApexNexus」、`/casual-votes` 落 404 页。**坑中坑**：backup.go 删 restore diff 预览时把 `voteDiff` 声明删了、`appendRestoreDiff(out, voteDiff)` 消费点还在——编译器一枪点名，顺手连它上面那条孤儿 `if err != nil` 一起收。**删功能的正确姿势是 grep 全仓数命中面再分层**：17 前端 + 20 后端文件里，真正要动的是「专用文件整删 + 接线点逐个收 + mode 语义整体保留」三档，靠猜会删穿 mode。
 
 
 ### 2.2 后续版本（不在 MVP）

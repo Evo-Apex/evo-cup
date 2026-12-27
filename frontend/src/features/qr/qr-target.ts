@@ -35,7 +35,6 @@ export const QR_PRESETS: QrPreset[] = [
   { key: "profile", group: "选手", label: "个人中心", path: "/profile", note: "未登录会落登录页" },
   { key: "news", group: "社区", label: "资讯", path: "/news" },
   { key: "feedback", group: "社区", label: "反馈", path: "/feedback" },
-  { key: "casual-votes", group: "社区", label: "娱乐赛投票", path: "/casual-votes" },
 ];
 
 export interface QrTargetInput {

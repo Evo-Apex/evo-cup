@@ -11,7 +11,6 @@ import {
   Gauge,
   Gavel,
   Inbox,
-  Vote,
   LayoutDashboard,
   Menu,
   Megaphone,
@@ -55,7 +54,6 @@ const QrCodePage = lazyPage(() => import("./pages/QrCode"));
 const EpAdmin = lazyPage(() => import("./pages/EpAdmin"));
 const FeedbackQueue = lazyPage(() => import("./pages/Feedback"));
 const Appeals = lazyPage(() => import("./pages/Appeals"));
-const CasualVotesAdmin = lazyPage(() => import("./pages/CasualVotes"));
 const Backup = lazyPage(() => import("./pages/Backup"));
 const Update = lazyPage(() => import("./pages/Update"));
 const Penalties = lazyPage(() => import("./pages/Penalties"));
@@ -150,7 +148,6 @@ const NAV_GROUPS: NavGroup[] = [
       { to: "/admin/preaudit", label: "预审", hint: "preaudit", icon: ScanLine, perms: ["users.manage", "users.password"] },
       { to: "/admin/applications", label: "办赛申请", hint: "apply", icon: ClipboardList, perms: ["applications.review"] },
       // 波 P9：娱乐赛投票反馈页紧跟办赛申请——投票收集档期、申请与申办落赛事，同一条主办动线。
-      { to: "/admin/casual-votes", label: "娱乐赛投票", hint: "casual", icon: Vote, perms: ["casualvotes.manage"] },
       { to: "/admin/elo", label: "ELO 和赛果", hint: "elo", icon: Gauge, perm: "elo.manage" },
       { to: "/admin/ep", label: "EP 结算", hint: "ep", icon: Coins, perm: "ep.manage" },
       // end（波 P110）：子路径 /admin/shop/brands 归「合作品牌」条目，
@@ -652,7 +649,6 @@ export function AdminApp() {
             <Route path="audit" element={gate("/admin/audit", <Audit />)} />
             <Route path="feedback" element={gate("/admin/feedback", <FeedbackQueue />)} />
             <Route path="appeals" element={gate("/admin/appeals", <Appeals />)} />
-            <Route path="casual-votes" element={gate("/admin/casual-votes", <CasualVotesAdmin />)} />
             <Route path="backup" element={gate("/admin/backup", <Backup />)} />
             <Route path="update" element={gate("/admin/update", <Update />)} />
             <Route path="permissions" element={gate("/admin/permissions", <PermissionsPage />)} />

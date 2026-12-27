@@ -12,7 +12,7 @@ import {
   LogOut,
   Menu,
   MessageSquare,
-  Vote,
+  Flag,
   Radio,
   ShieldHalf,
   ShoppingBag,
@@ -27,7 +27,6 @@ import { toast } from "sonner";
 
 import { LiveDot } from "@/components/hud";
 import { cupPath, cupTitle } from "@/features/worlds-edge/event";
-import { cupPreview } from "@/features/worlds-edge/preview";
 import cupLogo from "@/features/worlds-edge/assets/logo.webp";
 import { AnnouncementPopup } from "@/components/layout/AnnouncementPopup";
 import { InvitePopup } from "@/components/layout/InvitePopup";
@@ -77,7 +76,8 @@ const NAV: NavEntry[] = [
   { to: "/tournaments", labelKey: "nav.tournaments", icon: Trophy },
   // 波 P29：作战日历并进赛事页顶部，导航位让出来；「我的赛事」升级为全员
   // 可见的「参与的赛事」（审核中 / 待开始 / 已结束三段归档）。
-  { to: "/casual-votes", labelKey: "nav.casualVotes", icon: Vote },
+  // 波 P118：娱乐赛投票退役，杯赛字标接管这个导航位（PR #8 的转正）。
+  { to: cupPath, labelKey: "nav.worldsEdge", icon: Flag },
   { to: "/points", labelKey: "nav.points", icon: BarChart3 },
   { to: "/store", labelKey: "nav.store", icon: ShoppingBag },
   { to: "/teams", labelKey: "nav.teams", icon: Users },
@@ -94,7 +94,7 @@ const FOOTER_LINKS: { title: string; links: { to: string; label: string }[] }[] 
     links: [
       { to: "/tournaments", label: "赛事矩阵" },
       { to: "/my-tournaments", label: "参与的赛事" },
-      cupPreview ? { to: cupPath, label: cupTitle } : { to: "/casual-votes", label: "娱乐赛投票" },
+      { to: cupPath, label: cupTitle },
       { to: "/hall?type=lfg", label: "组队大厅" },
       { to: "/feedback", label: "反馈建议" },
     ],
@@ -545,7 +545,7 @@ export function AppShell() {
                   {/* mx-auto 内衬：内容窄时居中；超宽时 auto 边距归零，
                       左端也能滚到（justify-center + overflow 左端不可达的老坑）。 */}
                   <div className="mx-auto flex items-center">
-                    {nav.map((item) => cupPreview && item.to === "/casual-votes" ? (
+                    {nav.map((item) => item.to === cupPath ? (
                       <CupLink key={item.to} />
                     ) : (
                       <NavItem
@@ -664,7 +664,7 @@ export function AppShell() {
                 >
                     <nav className="max-h-[calc(100dvh-68px)] space-y-1 overflow-y-auto px-4 py-4">
                       {nav.map((item) => {
-                        if (cupPreview && item.to === "/casual-votes") return <CupLink key={item.to} mobile />;
+                        if (item.to === cupPath) return <CupLink key={item.to} mobile />;
                         const Icon = item.icon;
                         return (
                           <NavLink

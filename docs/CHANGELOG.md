@@ -1,5 +1,12 @@
 # ApexNexus 更新记录
 
+## v35.19.3 — 波 P118：娱乐赛投票删除 · 杯赛页转正（2026-12-28）
+
+- **删除（casualVotes 全链，波 P8 功能 + P10 办赛线）**：后端 `model/casual_vote.go` + `httpapi/casual_vote_handlers.go` + `service/casual_vote.go` 三文件、6 条路由（公开 3 / admin 3）、权限键 `casualvotes.manage`（34→33）、设置 `casual_vote.threshold`、备份表 `casualVotes` 及恢复链；前端投票页 + 后台反馈页 + 接线 + QR 预设（13→12）+ 8 个 locale 的 nav 键。**`mode=casual` 保留**——娱乐赛是赛事 mode（4 队 × 3 人）不是投票功能，Organizer 表单 / 地图白名单 / 报名表原样。**`casual_votes` 表留库不 DROP**，AutoMigrate 与备份白名单移除后成孤儿表。
+
+- **转正（PR #8 杯赛页）**：更新站点后找不到世界尽头杯——`cupPreview = DEV && MODE==="worlds-edge"`，生产 build 路由恒 null，设计就是纯预览态。路由注册改**无条件**，nav 字标与 footer 链接脱 cupPreview 门（顶掉的正是投票腾出的位）；cupPreview 只剩 `dev:cup` 关幕布/分析 + 示例票根两处。
+
+- **验证**：go build/vet + service/httpapi 单测全绿 · tsc 0 · vitest 140/140 · vite build 5.51s · 烟测：nav 字标 1 个 · 投票链接 0 个 · `/worlds-edge-cup` 标题对 · `/casual-votes` 落 404。
 ## v35.19.2 — 波 P117.1：三个生产暴露的 bug——列名扫空 / 无分页 / OCR 挂了压满 manual（2026-12-27）
 
 v35.19.0 上线后爸爸打开后台两个页面：预审界面截图全空、没有分页；选手审核页所有用户一律 70% 人工细看。三个独立 bug，都是本地自测抓不到的形状。

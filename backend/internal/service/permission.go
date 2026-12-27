@@ -91,10 +91,6 @@ const (
 	PermNewsManage = "news.manage"
 	// PermAnnouncementsManage 允许后台公告的创建 / 编辑 / 发布 / 下架 / 删除。
 	PermAnnouncementsManage = "announcements.manage"
-	// PermCasualVotesManage 是「娱乐赛投票管理」（波 P8）：后台反馈页看票 / 删票的闸，
-	// 与前台投票页的登录闸分开——投不投票跟登录走，管不管票跟这把键走。
-	// 键名全小写（权限键契约）；波 P8 刚上时写的是 casualVotes.manage，旧覆盖走别名展开。
-	PermCasualVotesManage = "casualvotes.manage"
 	// PermFeedbackRead 允许查看反馈详情（只读）。
 	PermFeedbackRead = "feedback.read"
 	// PermFeedbackManage 允许推进反馈状态（处置）。
@@ -179,7 +175,6 @@ var permissionCatalog = []PermissionInfo{
 	{Key: PermNewsPublish, Label: "发布资讯", Group: permissionGroupOps},
 	{Key: PermNewsManage, Label: "资讯管理（旧版）", Group: permissionGroupOps},
 	{Key: PermAnnouncementsManage, Label: "公告管理", Group: permissionGroupOps},
-	{Key: PermCasualVotesManage, Label: "娱乐赛投票管理", Group: permissionGroupCommunity},
 	// 站点级元权限：谁能改「谁有什么能力」、谁能改站点行为、谁能换皮。
 	// 放最后：这些是低频的「配置权限」，日常运营不该先看到它们。
 	{Key: PermRolesManage, Label: "角色管理", Group: permissionGroupSite},
@@ -281,7 +276,6 @@ var maintainerPermissions = []string{
 	PermAppealsRead,
 	PermAppealsReview,
 	PermAppealsManage,
-	PermCasualVotesManage,
 	PermAnalyticsRead,
 	PermAuditRead,
 }
@@ -325,15 +319,12 @@ func defaultPermissionsForRole(role string) map[string]bool {
 		out[PermTournamentsCreate] = true
 		out[PermTournamentsUpdate] = true
 		out[PermAnalyticsRead] = true
-		// 波 P8：主办按投票热度开娱乐赛，投票反馈页对组织者开放。
-		out[PermCasualVotesManage] = true
 	case string(model.RoleCaptain):
 		// 战队队长：带队的真队长在 PermissionsForUser 里被 applyCaptainGrants
 		// 现场自动授权；这里给 captain 角色与 base=captain 的自建角色打底，
 		// 矩阵页上这一列才不是全灰。
 		out[PermCaptainTournamentsCreate] = true
 		out[PermCaptainTournamentsManage] = true
-		out[PermCasualVotesManage] = true
 	}
 	// 旧键 → 新键的单向展开：维护员显式打开的旧键（以及线上覆盖）都能生效。
 	resolvePermissionAliases(out, nil)

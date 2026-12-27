@@ -80,8 +80,6 @@ func Migrate(db *gorm.DB) error {
 		&model.Tournament{},
 		&model.NewsPost{},
 		&model.Announcement{},
-		// 开黑时间投票（波 P8）：玩家投哪天哪段打娱乐赛，后台按热度开赛。
-		&model.CasualVote{},
 		&model.TournamentTeamInvite{},
 		&model.Registration{},
 		&model.TeamRosterDraft{},

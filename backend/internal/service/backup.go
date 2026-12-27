@@ -115,7 +115,7 @@ const (
 	backupTableRolePerms     = "rolePermissions"
 	backupTableRoles         = "roles"
 	// 波 P12：P6–P11 各波新增功能的数据表也进备份——
-	// 办赛申请、队级邀请、公告、通知、审计、娱乐投票、观战申请、落点两表。
+	// 办赛申请、队级邀请、公告、通知、审计、观战申请、落点两表。
 	// 少导它们的后果很具体：恢复出来「申请队列空了、邀请没了、公告下架了、
 	// 通知全丢」，而这些恰好是运营最不想重来的东西。
 	backupTableTournamentApplications = "tournamentApplications"
@@ -123,7 +123,6 @@ const (
 	backupTableAnnouncements          = "announcements"
 	backupTableNotifications          = "notifications"
 	backupTableAuditLogs              = "auditLogs"
-	backupTableCasualVotes            = "casualVotes"
 	backupTableSpectatorApplications  = "spectatorApplications"
 	backupTableLandingPicks           = "landingPicks"
 	backupTableLandingProgress        = "landingProgress"
@@ -156,7 +155,6 @@ var backupTableKeys = []string{
 	backupTableAnnouncements,
 	backupTableNotifications,
 	backupTableAuditLogs,
-	backupTableCasualVotes,
 	backupTableSpectatorApplications,
 	backupTableLandingPicks,
 	backupTableLandingProgress,
@@ -190,7 +188,6 @@ var backupTableLabels = map[string]string{
 	backupTableAnnouncements:          "公告",
 	backupTableNotifications:          "通知",
 	backupTableAuditLogs:              "审计日志",
-	backupTableCasualVotes:            "娱乐投票",
 	backupTableSpectatorApplications:  "观战申请",
 	backupTableLandingPicks:           "落点选择",
 	backupTableLandingProgress:        "选点进度",
@@ -244,7 +241,6 @@ type BackupTables struct {
 	Announcements          []model.Announcement          `json:"announcements"`
 	Notifications          []model.Notification          `json:"notifications"`
 	AuditLogs              []model.AuditLog              `json:"auditLogs"`
-	CasualVotes            []model.CasualVote            `json:"casualVotes"`
 	SpectatorApplications  []model.SpectatorApplication  `json:"spectatorApplications"`
 	LandingPicks           []model.LandingPick           `json:"landingPicks"`
 	LandingProgress        []model.LandingProgress       `json:"landingProgress"`
@@ -345,7 +341,6 @@ func newBackupTables() BackupTables {
 		Announcements:          []model.Announcement{},
 		Notifications:          []model.Notification{},
 		AuditLogs:              []model.AuditLog{},
-		CasualVotes:            []model.CasualVote{},
 		SpectatorApplications:  []model.SpectatorApplication{},
 		LandingPicks:           []model.LandingPick{},
 		LandingProgress:        []model.LandingProgress{},
@@ -483,7 +478,6 @@ type restorePlan struct {
 	Announcements          restoreBatch[model.Announcement]
 	Notifications          restoreBatch[model.Notification]
 	AuditLogs              restoreBatch[model.AuditLog]
-	CasualVotes            restoreBatch[model.CasualVote]
 	SpectatorApplications  restoreBatch[model.SpectatorApplication]
 	LandingPicks           restoreBatch[model.LandingPick]
 	LandingProgress        restoreBatch[model.LandingProgress]
@@ -657,10 +651,6 @@ func (s *Service) exportBackupTable(tables *BackupTables, key string) error {
 		}
 	case backupTableAuditLogs:
 		if err := s.DB.Order("id").Find(&tables.AuditLogs).Error; err != nil {
-			return ErrFromDB(err, "导出"+label+"失败")
-		}
-	case backupTableCasualVotes:
-		if err := s.DB.Order("id").Find(&tables.CasualVotes).Error; err != nil {
 			return ErrFromDB(err, "导出"+label+"失败")
 		}
 	case backupTableSpectatorApplications:
@@ -1010,8 +1000,6 @@ func backupTableModel(key string) (any, bool) {
 		return &model.Notification{}, true
 	case backupTableAuditLogs:
 		return &model.AuditLog{}, true
-	case backupTableCasualVotes:
-		return &model.CasualVote{}, true
 	case backupTableSpectatorApplications:
 		return &model.SpectatorApplication{}, true
 	case backupTableLandingPicks:
@@ -1469,12 +1457,6 @@ func (s *Service) restoreDifferences(plan *restorePlan) ([]RestoreDiff, error) {
 		return nil, err
 	}
 	out = appendRestoreDiff(out, auditDiff)
-	voteDiff, err := previewRestoreTable(s.DB, backupTableCasualVotes, "娱乐投票", plan.CasualVotes,
-		func(v *model.CasualVote) string { return v.ID })
-	if err != nil {
-		return nil, err
-	}
-	out = appendRestoreDiff(out, voteDiff)
 	specDiff, err := previewRestoreTable(s.DB, backupTableSpectatorApplications, "观战申请", plan.SpectatorApplications,
 		func(s *model.SpectatorApplication) string { return s.ID })
 	if err != nil {
@@ -1819,10 +1801,6 @@ func decodeBackupTables(raw map[string]json.RawMessage) (*restorePlan, error) {
 		func(a *model.AuditLog) string { return a.ID }); err != nil {
 		return nil, err
 	}
-	if plan.CasualVotes, err = decodeRestoreTable(raw, backupTableCasualVotes, "娱乐投票",
-		func(v *model.CasualVote) string { return v.ID }); err != nil {
-		return nil, err
-	}
 	if plan.SpectatorApplications, err = decodeRestoreTable(raw, backupTableSpectatorApplications, "观战申请",
 		func(s *model.SpectatorApplication) string { return s.ID }); err != nil {
 		return nil, err
@@ -1955,17 +1933,14 @@ func sanitizeRestorePlan(plan *restorePlan) {
 		plan.Appeals.items[i].Penalty = nil
 		plan.Appeals.items[i].User = nil
 	}
-	// 波 P12：功能表里的关联同理——队邀带着 tournament/team、观战与
-	// 娱乐投票带着 user，不清的话恢复时会把父行顺手 upsert 进来。
+	// 波 P12：功能表里的关联同理——队邀带着 tournament/team、
+	// 观战申请带着 user，不清的话恢复时会把父行顺手 upsert 进来。
 	for i := range plan.TournamentTeamInvites.items {
 		plan.TournamentTeamInvites.items[i].Tournament = nil
 		plan.TournamentTeamInvites.items[i].Team = nil
 	}
 	for i := range plan.SpectatorApplications.items {
 		plan.SpectatorApplications.items[i].User = nil
-	}
-	for i := range plan.CasualVotes.items {
-		plan.CasualVotes.items[i].User = nil
 	}
 }
 
@@ -2169,11 +2144,6 @@ func restoreAll(
 			inserted, skipped, err := restoreStep(tx, "审计日志", plan.AuditLogs,
 				func(a *model.AuditLog) string { return a.ID }, insert)
 			return backupTableAuditLogs, inserted, skipped, err
-		},
-		func() (string, int, int, error) {
-			inserted, skipped, err := restoreStep(tx, "娱乐投票", plan.CasualVotes,
-				func(v *model.CasualVote) string { return v.ID }, insertRestoreRows[model.CasualVote])
-			return backupTableCasualVotes, inserted, skipped, err
 		},
 		func() (string, int, int, error) {
 			inserted, skipped, err := restoreStep(tx, "观战申请", plan.SpectatorApplications,

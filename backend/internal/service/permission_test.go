@@ -79,7 +79,7 @@ func TestPermissionCatalogShape(t *testing.T) {
 		PermEPManage, PermShopManage,
 		PermNewsManage, PermFeedbackManage, PermAppealsManage,
 		PermApplicationsReview, PermAnnouncementsManage,
-		PermCaptainTournamentsCreate, PermCaptainTournamentsManage, PermCasualVotesManage,
+		PermCaptainTournamentsCreate, PermCaptainTournamentsManage,
 	}
 	for _, key := range keys {
 		if !seen[key] {
@@ -152,13 +152,12 @@ func TestDefaultRolePermissions(t *testing.T) {
 			PermRegistrationsManage, PermEloManage, PermNewsPublish, PermNewsManage,
 			PermAnnouncementsManage,
 			PermApplicationsReview,
-			PermCasualVotesManage,
 		}},
 		{role: string(model.RoleOrganizer), trueK: []string{
-			PermAnalyticsRead, PermTournamentsCreate, PermTournamentsUpdate, PermCasualVotesManage,
+			PermAnalyticsRead, PermTournamentsCreate, PermTournamentsUpdate,
 		}},
 		{role: string(model.RoleCaptain), trueK: []string{
-			PermCaptainTournamentsCreate, PermCaptainTournamentsManage, PermCasualVotesManage,
+			PermCaptainTournamentsCreate, PermCaptainTournamentsManage,
 		}},
 		{role: string(model.RolePlayer)},
 	}
@@ -435,10 +434,10 @@ func TestPermissionKeysForRole(t *testing.T) {
 		}
 	}
 
-	// organizer 只有四个新键（按目录顺序：建赛 → 改赛 → 娱乐赛投票 → 分析）；
+	// organizer 只有三个新键（按目录顺序：建赛 → 改赛 → 分析）；
 	// 旧版 tournaments.manage 不再自动派生 —— 细分后它只代表「整族全开」。
 	organizer := svc.PermissionKeysForRole("organizer")
-	wantOrganizer := []string{PermTournamentsCreate, PermTournamentsUpdate, PermCasualVotesManage, PermAnalyticsRead}
+	wantOrganizer := []string{PermTournamentsCreate, PermTournamentsUpdate, PermAnalyticsRead}
 	if len(organizer) != len(wantOrganizer) {
 		t.Fatalf("organizer 应只有 %d 个键，got %v", len(wantOrganizer), organizer)
 	}
