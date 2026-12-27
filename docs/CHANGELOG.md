@@ -1,5 +1,17 @@
 # ApexNexus 更新记录
 
+## v35.19.1 — 波 P117 补一刀：Dockerfile 的 Go 版本漂移把发布镜像卡死（2026-12-27）
+
+- **症状**：推完 `v35.19.0` 后台「版本更新」页最新还是 35.18.6，页面提示「刚推完 tag 但 Updater 的 5 分钟 manifest 缓存还没过期」——像是缓存没到，实际是 **release.json 压根没生成**，「发布清单」job 被 skip。
+
+- **根因一句话**：`go: go.mod requires go >= 1.26.0 (running go 1.25.14; GOTOOLCHAIN=local)`。P117 加 `golang.org/x/image` 时 `go get` 把 go.mod 的 `go 1.25` 抬到了 `go 1.26.0`（x/image v0.49.0 自己的 go.mod 就写着 `go 1.26.0`），顺带拉高 x/sync·x/sys·x/text 三个 indirect。`backend/Dockerfile` 还钉在 `golang:1.25-alpine`，`GOTOOLCHAIN=local` 不许自动下载工具链 → `go mod download` 6 秒拒。
+
+- **为什么同一次 run 里「后端测试」过了、镜像挂了**：release.yml 的测试 job 用 `go-version-file: backend/go.mod`，setup-go 读到 1.26 就装 1.26；镜像 job 用 Dockerfile 里写死的 1.25。**同一次 run 两个 Go 版本**，前者验的是 1.26 能编，后者编的时候是 1.25。ci.yml 也写死 1.25，但 tag push 只触发 release.yml，所以本地和 CI 的分支侧全程没人报警。
+
+- **两条修法选了改 Dockerfile 那条**。x/image v0.29.0 只要求 `go 1.23`，降版本也能绕，但要重扫 951 张图验 webp 解码（corpus 里 740 个 VP8 + 3 个 VP8X）——降版本省不了一行改动，还多一趟全量验证。Go 1.26 本来就该升：release.yml 早就用 `go-version-file` 让口径跟着 go.mod 走，**Dockerfile 写死版本号才是那个漂移点**。四处一起改：`backend/Dockerfile` · `ci.yml:47` · README badge · SPEC 技术栈行。
+
+- **教训**：`go get` 加一个依赖会顺手改 `go` 指令行，这一行是**跨进程口径**——Dockerfile、ci.yml、go-version-file 三处都读它，但只有一处会告诉你它变了。以后 `go get` 完 `git diff go.mod` 看一眼第一行。
+
 ## v35.19.0 — 波 P117：截图预审管线进生产——四档分流 + 高亮框（2026-12-27）
 
 - **场景**：650 个待审选手、951 张段位截图，审核员一张一张看图找「赛季行 / 排位表头 / 右上角拥有数 / 勋章墙侧边栏」。爸爸定调**「不是最终裁判，是帮助人工进行审核」**——先分档，auto 那半闭眼过，剩下的按档给动作。

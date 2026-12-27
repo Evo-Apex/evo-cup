@@ -6,7 +6,7 @@
 ARG APP_VERSION=dev
 ARG GIT_SHA=unknown
 
-FROM golang:1.25-alpine AS build
+FROM golang:1.26-alpine AS build
 # 多阶段 ARG 作用域（v34.0.5 铺设日实锤）：全局 ARG 只对 FROM 行可见，
 # 进了阶段就是空串——build-arg 喂得再满也蒸发在阶段边界上。每个用它的阶段
 # 必须各自 re-declare（无值 re-declare = 继承全局 ARG 的值）。
