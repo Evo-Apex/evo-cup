@@ -14,6 +14,7 @@ import {
   Loader2,
   Pencil,
   Plus,
+  QrCode,
   RefreshCw,
   Search,
   ShieldAlert,
@@ -2972,6 +2973,15 @@ export default function Tournaments({ canPostReview }: { canPostReview: boolean 
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                       </a>
+                      {/* 波 P116：二维码——带 slug 深链 /admin/qr?t=…，生成页预填这场赛事 */}
+                      <Link
+                        to={`/admin/qr?t=${encodeURIComponent(tournament.slug || tournament.id)}`}
+                        title="二维码"
+                        aria-label={`生成《${tournament.title}》的二维码`}
+                        className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "h-8 w-8")}
+                      >
+                        <QrCode className="h-3.5 w-3.5" />
+                      </Link>
                       <Button
                         variant="ghost"
                         size="icon"

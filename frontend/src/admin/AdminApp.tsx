@@ -17,6 +17,7 @@ import {
   Megaphone,
   Medal,
   Palette,
+  QrCode,
   Rocket,
   ScrollText,
   Settings,
@@ -48,6 +49,7 @@ const Audit = lazyPage(() => import("./pages/Audit"));
 const EloPage = lazyPage(() => import("./pages/Elo"));
 const ShopAdmin = lazyPage(() => import("./shop/ShopAdmin"));
 const BrandHall = lazyPage(() => import("./shop/BrandHall"));
+const QrCodePage = lazyPage(() => import("./pages/QrCode"));
 const EpAdmin = lazyPage(() => import("./pages/EpAdmin"));
 const FeedbackQueue = lazyPage(() => import("./pages/Feedback"));
 const Appeals = lazyPage(() => import("./pages/Appeals"));
@@ -153,6 +155,9 @@ const NAV_GROUPS: NavGroup[] = [
       // 波 P108.1：合作品牌从商城管理 tab 拆成独立页后，侧边栏给一级入口。
       { to: "/admin/shop/brands", label: "合作品牌", hint: "brands", icon: Store, perm: "shop.manage" },
       { to: "/admin/analytics", label: "站点分析", hint: "flow", icon: BarChart3, perm: "analytics.read" },
+      // 波 P116：二维码生成页——纯前端零接口零私密数据，nav 不挂 perm（D3：
+      // 最坏泄露一条公开 URL，没有可保护的面）。挂运营工具组：它是投喂工具不是数据页。
+      { to: "/admin/qr", label: "二维码", hint: "qr", icon: QrCode },
     ],
   },
   {
@@ -651,6 +656,8 @@ export function AdminApp() {
             <Route path="penalties" element={gate("/admin/penalties", <Penalties />)} />
             <Route path="design" element={gate("/admin/design", <DesignPage />)} />
             <Route path="settings" element={gate("/admin/settings", <SettingsPage />)} />
+            {/* 波 P116：二维码生成页（赛事行「二维码」按钮 ?t=slug 深链进来） */}
+            <Route path="qr" element={gate("/admin/qr", <QrCodePage />)} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
             </Routes>
             </Suspense>

@@ -1,4 +1,18 @@
 # ApexNexus 更新记录
+## v35.18.5 — 波 P116：后台二维码生成页——站内任意页面扫码直达（2026-12-27）
+
+- **场景**（宝宝两条链）：桌贴 / 易拉宝 / 群公告 / 直播覆盖层放码，扫码直达报名页；爸爸点名「不是单纯赛事——反馈页、组队页，选哪个页面出哪个码」。页面选择器因此从设计稿的 9 项预设扩成**站内公开页全量地图**（13 预设分四组：站点 / 赛事与战队 / 选手 / 社区），赛事详情是带 slug 的动态项。
+
+- **做法**：纯前端零后端（`requires_db_migrate:false`）——`frontend/src/features/qr/`：`qr-target.ts` 纯函数层（`QR_PRESETS` 是页面地图事实源；`buildQrTarget` 拼 slug / 自定义 URL / utm；**自定义 URL 白名单**只放行 http(s) 绝对地址与 `/` 开头站内路径，`javascript:` 这类扫出来是攻击面的码挡在纯函数层）；`QrPanel.tsx` 面板（左：预设下拉 + 赛事选择器 + 自定义 URL + utm 开关；右：`QRCodeSVG` 预览 + 导出）。打印三条硬规矩：`marginSize=4` 静默区、logo 开自动升 H + 挖除填充、反色实时警告。
+
+- **接线**：`AdminApp.tsx` 三处——nav 项挂运营工具组尾、`lazyPage`、`<Route path="qr">`。**不挂权限键**（D3 拍板）：零接口零私密数据，最坏泄露一条公开 URL，没有可保护的面；nav 可见即可用。赛事行「二维码」按钮（前台查看之后）跳 `/admin/qr?t=<slug>` 深链预填。
+
+- **导出**：PNG 走 SVG→canvas 栅格化（512/1024/2048，垫背景色）；SVG 直接序列化下载（打印用）。`DOMParser` 补 `xmlns`——React 渲染的 `<svg>` 没有命名空间，Image 解 data:URI 时直接白图。logo 先转 dataURL 再进 `imageSettings`，导出的 SVG 单独打开也不丢图。
+
+- **测试**：`qr-target.test.ts` 16 例——13 预设拼装 / slug 拼接 / base 尾斜杠容错 / 爸爸点名的 feedback 与 teams 在图里 / 自定义白名单三件套挡 `javascript:`·`data:`·裸主机名 / utm 三件套与显式 campaign 与已有参数不覆盖 / logo 面积比。
+
+- **烟测**：本地 vite + 生产铸 token 套路进后台——`/admin/qr` 默认预设、`?t=fanout-8aded886` 深链预填均对，console 0 错；tsc 0 · vitest 140/140（124+16）· vite build 5.40s。
+
 ## v35.18.4 — 波 P115.1d 补一刀：填池不再看名单是否公布 + 关闸真身是时间闸（2026-12-26）
 
 - **「是否完善」问出来的两个发现**：
