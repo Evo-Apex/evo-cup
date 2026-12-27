@@ -21,11 +21,21 @@ import type { FavoriteTournamentView } from "@/lib/types";
 import { useAuthStore } from "@/store/auth";
 import { toast } from "sonner";
 import { entrySlots } from "@/lib/entry_slots";
+import { cupPreview } from "@/features/worlds-edge/preview";
+import { cupId } from "@/features/worlds-edge/event";
+import { CupTicket } from "@/features/worlds-edge/CupTicket";
 import { countdown, formatDateTime, formatLabel, hasStarted } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { TournamentView } from "@/lib/types";
 
-export function TournamentCard({ tournament, className }: { tournament: TournamentView; className?: string }) {
+type CardProps = { tournament: TournamentView; className?: string };
+
+export function TournamentCard(props: CardProps) {
+  if (cupPreview && props.tournament.id === cupId) return <CupTicket />;
+  return <StandardTournamentCard {...props} />;
+}
+
+function StandardTournamentCard({ tournament, className }: CardProps) {
   const [coverBroken, setCoverBroken] = useState(false);
   const queryClient = useQueryClient();
 
@@ -150,7 +160,12 @@ export function TournamentCard({ tournament, className }: { tournament: Tourname
       <article className="hud-frame clip-notch-sm relative flex h-full flex-col overflow-hidden border border-line/80 bg-panel/70 transition-all duration-300 group-hover:-translate-y-1 group-hover:border-ember/50 group-hover:shadow-[0_26px_70px_-34px_var(--accent)]">
         <Link to={`/tournaments/${tournament.id}`} aria-label={`进入赛场 · ${tournament.title}`}
           className="absolute inset-0 z-[5] focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ember"
-          onMouseEnter={prefetchDetail} onFocus={prefetchDetail} />
+          onClick={cupPreview ? (event) => {
+            event.preventDefault();
+            toast.info("示例赛事，仅供对比卡片样式");
+          } : undefined}
+          onMouseEnter={cupPreview ? undefined : prefetchDetail}
+          onFocus={cupPreview ? undefined : prefetchDetail} />
         {/* 顶部边缘光 */}
         <span className="pointer-events-none absolute inset-x-0 top-0 z-20 h-px bg-gradient-to-r from-transparent via-transparent to-transparent transition-all duration-300 group-hover:via-ember/90" />
 

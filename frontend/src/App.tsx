@@ -13,6 +13,8 @@ import { useAuthStore } from "@/store/auth";
 import { ThemeEntry } from "@/components/theme/ThemeEntry";
 import { BrandContext, brandForSkin } from "@/lib/brand";
 import { usePreferencesStore } from "@/store/preferences";
+import { cupPath } from "@/features/worlds-edge/event";
+import { cupPreview } from "@/features/worlds-edge/preview";
 
 /**
  * 懒加载页统一入口（波 P12）。
@@ -41,6 +43,7 @@ const Teams = lazyPage(() => import("@/pages/Teams"));
 const Transfers = lazyPage(() => import("@/pages/Transfers"));
 const TournamentDetail = lazyPage(() => import("@/pages/TournamentDetail"));
 const Tournaments = lazyPage(() => import("@/pages/Tournaments"));
+const WorldsEdgeCup = cupPreview ? lazyPage(() => import("@/features/worlds-edge/WorldsEdgeCup")) : null;
 const Tools = lazyPage(() => import("@/pages/Tools"));
 
 /**
@@ -92,7 +95,7 @@ export default function App() {
     <BrandContext.Provider value={brand}>
       <>
       {/* 开场幕布：只在本次会话第一次访问、且未关闭动效时播放 */}
-      <WelcomeCurtain />
+      {!cupPreview && <WelcomeCurtain />}
       <AuthBootstrap />
 
       <Suspense
@@ -102,6 +105,7 @@ export default function App() {
       >
         <RouteErrorBoundary resetKey={location.pathname + location.search}>
         <Routes>
+          {WorldsEdgeCup && <Route path={cupPath} element={<WorldsEdgeCup />} />}
           <Route element={<AppShell />}>
             <Route index element={<Home />} />
             <Route path="tournaments" element={<Tournaments />} />
@@ -158,7 +162,7 @@ export default function App() {
       </Suspense>
 
       {/* ⌘K 命令面板：用到 useNavigate，必须挂在 Router 内部 */}
-      <AnalyticsTracker />
+      {!cupPreview && <AnalyticsTracker />}
       <CommandPalette />
       </>
     </BrandContext.Provider>

@@ -5,6 +5,7 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
+        "dev:cup": "vite --config vite.cup.ts --mode worlds-edge",
         "build": "tsc -p tsconfig.json --noEmit && vite build",
         "preview": "vite preview",
         "perf:load": "node scripts/load-test.mjs",

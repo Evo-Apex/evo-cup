@@ -1,0 +1,712 @@
+.worlds-edge {
+  --ink: #11386e;
+  --deep: #083b86;
+  --blue: #1061d5;
+  --sky: #f1faff;
+  --muted: #456282;
+  --display: 900 1rem/1.35 "Alibaba PuHuiTi", "Microsoft YaHei", sans-serif;
+  --border: #bbdefb;
+  --shadow: 0 5px 0 #b8dcfa80, 0 10px 25px #1262b20e;
+}
+.worlds-edge {
+  background:
+    linear-gradient(90deg, #97c7eb1f 1px, transparent 1px) center top/32px 32px,
+    linear-gradient(#97c7eb1f 1px, transparent 1px) center top/32px 32px,
+    var(--sky);
+  color: var(--ink);
+  margin: 0;
+  font:
+    16px/1.6 "Microsoft YaHei",
+    sans-serif;
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+.worlds-edge button,
+.worlds-edge a,
+.worlds-edge input {
+  font: inherit;
+  color: inherit;
+}
+.worlds-edge a {
+  text-decoration: none;
+}
+.worlds-edge button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+.worlds-edge a,
+.worlds-edge button {
+  transition:
+    transform 0.18s,
+    filter 0.18s,
+    color 0.18s;
+  touch-action: manipulation;
+}
+.worlds-edge a:focus-visible,
+.worlds-edge button:focus-visible,
+.worlds-edge input:focus-visible {
+  outline: 3px solid #004cd8;
+  outline-offset: 4px;
+}
+.worlds-edge a:active,
+.worlds-edge button:active {
+  transform: scale(0.97);
+}
+.worlds-edge svg:not(.drift) {
+  width: 1.18em;
+  height: 1.18em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.worlds-edge .actions,
+.worlds-edge .btn,
+.worlds-edge .heading,
+.worlds-edge .eyebrow,
+.worlds-edge .slogan,
+.worlds-edge .note,
+.worlds-edge .team,
+.worlds-edge .search,
+.worlds-edge .listtop,
+.worlds-edge #mine {
+  display: flex;
+  align-items: center;
+}
+.worlds-edge .btn,
+.worlds-edge .eyebrow,
+.worlds-edge .heading,
+.worlds-edge .slogan,
+.worlds-edge h1,
+.worlds-edge h2,
+.worlds-edge h3,
+.worlds-edge legend,
+.worlds-edge .team strong {
+  font: var(--display);
+}
+.worlds-edge .sticker {
+  display: block;
+  flex: none;
+  width: 54px;
+  aspect-ratio: 1;
+  background: url(./assets/pack.webp) 0 50%/300% 100% no-repeat;
+  filter: drop-shadow(0 3px 2px #08378321);
+}
+.worlds-edge .dino {
+  background-position: 50% 50%;
+}
+.worlds-edge .cup {
+  background-position: 100% 50%;
+}
+.worlds-edge .hero {
+  position: relative;
+  background: url(./assets/hero.webp) center/100% 100% no-repeat #91cfff;
+}
+.worlds-edge .hero {
+  height: 40vw;
+  isolation: isolate;
+}
+.worlds-edge .intro {
+  position: absolute;
+  inset: 0 auto 3% 6.8%;
+  width: 44%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.worlds-edge .intro {
+  flex-direction: column;
+}
+.worlds-edge .eyebrow {
+  gap: 0.7em;
+  font-size: clamp(14px, 1.3vw, 32px);
+  color: #114790;
+  font-style: italic;
+  letter-spacing: 0.11em;
+  text-shadow: 0 1px white !important;
+}
+.worlds-edge .eyebrow i {
+  width: 2.25em;
+  height: 0.65em;
+  transform: skew(-30deg);
+  background: repeating-linear-gradient(90deg, #166bd4 0 18%, transparent 18% 30%);
+  mask-image: linear-gradient(90deg, #0003, black);
+}
+.worlds-edge .eyebrow i:last-child {
+  transform: skew(-30deg) scaleX(-1);
+}
+.worlds-edge h1 {
+  margin: 0.65vw 0 0;
+  width: 100%;
+}
+.worlds-edge h1 img {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 0.38vw 0 #0d6ce077) drop-shadow(0 0.55vw 0.8vw #075fad2e);
+  transform: rotate(-3deg);
+}
+.worlds-edge .slogan {
+  margin: 0.65vw 0 2.2vw;
+  color: #0b3a7e;
+  font-size: clamp(19px, 1.85vw, 45px);
+  letter-spacing: 0.055em;
+  text-shadow:
+    0 2px 0 white,
+    0 0 8px white !important;
+}
+.worlds-edge .slogan strong {
+  font:
+    italic 1000 1.47em/1.3 Arial,
+    sans-serif;
+  color: #065acc;
+  letter-spacing: -0.04em;
+  margin-right: 0.24em;
+}
+.worlds-edge .actions {
+  justify-content: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.worlds-edge .btn {
+  justify-content: center;
+  min-height: 50px;
+  gap: 0.65em;
+  padding: 0.65em 1.6em;
+  border: 2px solid white;
+  background: var(--blue);
+  color: white;
+  border-radius: 99px !important;
+  box-shadow:
+    0 4px #094db2,
+    0 8px 13px #1757ab25 !important;
+  font-size: 18px;
+}
+.worlds-edge .light {
+  background: white;
+  color: #0d57b9;
+  box-shadow:
+    0 4px #90c6f7,
+    0 8px 13px #1757ab25 !important;
+  border-color: #c0e7ff;
+}
+.worlds-edge .gold {
+  background: linear-gradient(#ffe872, #ffbf28);
+  border-color: #fff9cc;
+  color: #623200;
+  box-shadow:
+    0 5px #ed8a13,
+    0 9px 14px #62551625 !important;
+}
+.worlds-edge .hero .btn {
+  font-size: clamp(17px, 1.53vw, 36px);
+  min-width: 13vw;
+  min-height: 4vw;
+  padding: 0.65em 1.4em;
+}
+.worlds-edge .hero .gold {
+  min-width: max(19vw, 200px);
+}
+.worlds-edge .gold svg:first-child {
+  fill: currentColor;
+}
+.worlds-edge .hero .actions {
+  gap: 1.5vw;
+}
+.worlds-edge .drift {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 9%;
+  z-index: -1;
+}
+.worlds-edge .heading {
+  justify-content: center;
+  gap: 0.65em;
+  font-size: clamp(28px, 2.45vw, 42px);
+  color: var(--deep);
+  letter-spacing: 0.045em;
+  margin: 0 auto 0.88em;
+  text-shadow: 0 3px white !important;
+}
+.worlds-edge .heading i {
+  width: 2em;
+  height: 0.8em;
+  position: relative;
+  background:
+    linear-gradient(90deg, transparent, #5caef5) left 40%/51% 10% no-repeat,
+    linear-gradient(90deg, transparent, #5caef5) 25% 65%/38% 10% no-repeat;
+}
+.worlds-edge .heading i:after {
+  content: "";
+  background: #ffbc20;
+  position: absolute;
+  inset: 0 0 0 60%;
+  clip-path: polygon(50% 0, 65% 36%, 100% 50%, 65% 63%, 50% 100%, 34% 63%, 0 50%, 34% 36%);
+}
+.worlds-edge .heading i:last-child {
+  transform: scaleX(-1);
+}
+.worlds-edge footer {
+  font-size: 13px;
+  color: #436181;
+  text-align: center;
+  padding: 25px 10px;
+  letter-spacing: 0.04em;
+}
+.worlds-edge footer span {
+  color: var(--blue);
+  margin: 0 0.4em;
+}
+.worlds-edge .team-shield {
+  flex: none;
+  width: 52px;
+  height: 56px;
+  color: white;
+  font: italic 900 20px/50px Arial;
+  text-align: center;
+  clip-path: polygon(50% 0, 98% 12%, 92% 72%, 50% 100%, 8% 72%, 2% 12%);
+  background: linear-gradient(125deg, #ffffff45 45%, transparent 45%), transparent;
+}
+
+.worlds-edge .wrap {
+  width: min(90%, 900px);
+  margin: auto;
+}
+.worlds-edge section:not(#home),
+.worlds-edge #mine {
+  scroll-margin-top: 32px;
+}
+.worlds-edge .wrap section {
+  margin-top: clamp(42px, 4.2vw, 72px);
+}
+.worlds-edge #lineup {
+  margin-top: clamp(16px, 1.6vw, 30px);
+}
+.worlds-edge .credits {
+  display: flex;
+  margin: 0;
+  background: white;
+  border: 2px solid var(--border);
+  border-radius: 26px !important;
+  padding: 22px 0;
+  box-shadow: var(--shadow) !important;
+}
+.worlds-edge .credits > div {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  padding: 0 12px;
+}
+.worlds-edge .credits > div + div {
+  border-left: 2px dashed var(--border);
+}
+.worlds-edge .credits dt {
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+.worlds-edge .credits dd,
+.worlds-edge .sponsors span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+.worlds-edge .credits dd {
+  margin: 6px 0 0;
+  font: var(--display);
+  font-size: 24px;
+  min-height: 34px;
+  color: var(--deep);
+}
+.worlds-edge .credits dd svg {
+  color: var(--blue);
+  stroke-width: 2;
+}
+.worlds-edge .sponsors {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.worlds-edge .sponsors img {
+  width: clamp(110px, 16vw, 158px);
+  height: auto;
+  object-fit: contain;
+}
+.worlds-edge .sponsors small {
+  white-space: nowrap;
+  background: #fff1c1;
+  color: #814509;
+  padding: 4px 9px;
+  border-radius: 8px !important;
+  font:
+    700 13px/1.35 "Microsoft YaHei",
+    sans-serif;
+}
+.worlds-edge .paper {
+  background: white;
+  border: 2px solid var(--border);
+  border-radius: 28px !important;
+  padding: clamp(20px, 3vw, 40px);
+  box-shadow: var(--shadow) !important;
+}
+.worlds-edge .note {
+  gap: 5%;
+  background: linear-gradient(110deg, #dcf1ff, white 78%);
+  border: 3px solid white;
+  box-shadow:
+    0 0 0 2px #9dd4ff,
+    0 6px #9dd4ff !important;
+}
+.worlds-edge .note .sticker {
+  width: 16%;
+  transform: rotate(-9deg);
+}
+.worlds-edge #schedule .paper {
+  background: linear-gradient(110deg, #ffedb8, #fffdf6);
+  box-shadow:
+    0 0 0 2px #ffda88,
+    0 6px #ffda88 !important;
+}
+.worlds-edge #schedule h3 {
+  color: #974415;
+}
+.worlds-edge h3,
+.worlds-edge legend {
+  font-size: clamp(20px, 1.6vw, 26px);
+  color: var(--deep);
+  margin: 0;
+}
+.worlds-edge p {
+  margin: 0.55em 0;
+  line-height: 1.85;
+  font-size: 17px;
+}
+.worlds-edge small,
+.worlds-edge .players,
+.worlds-edge #progress {
+  color: var(--muted);
+  font-size: 15px;
+}
+.worlds-edge fieldset {
+  padding: 0;
+  margin: 0;
+  border: none;
+  min-width: 0;
+}
+.worlds-edge legend {
+  padding: 0 0 18px;
+}
+.worlds-edge .team {
+  gap: 18px;
+  padding: 15px 12px;
+  min-height: 80px;
+}
+.worlds-edge .team strong {
+  font-size: 19px;
+}
+.worlds-edge .players {
+  margin-left: auto;
+  display: flex;
+  gap: 26px;
+}
+.worlds-edge .players span {
+  min-width: 108px;
+}
+.worlds-edge .teamlist .team {
+  border-top: 1px solid #d9eafa;
+}
+.worlds-edge label.team {
+  border: 2px solid transparent;
+  border-radius: 18px !important;
+  background: var(--sky);
+  margin-bottom: 12px;
+  cursor: pointer;
+  padding-inline: 20px;
+}
+.worlds-edge label.team:has(:checked) {
+  background: #eaf5ff;
+  border-color: var(--blue);
+}
+.worlds-edge input[type="radio"] {
+  margin: 0;
+  width: 21px;
+  height: 21px;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+.worlds-edge form {
+  text-align: center;
+  padding-bottom: 32px;
+}
+.worlds-edge form small {
+  display: block;
+  margin: 10px 0 18px;
+}
+.worlds-edge #submit {
+  margin: auto;
+}
+.worlds-edge #mine {
+  gap: 20px;
+  outline: none;
+  text-align: left;
+}
+.worlds-edge form + #mine {
+  border-top: 2px dashed var(--border);
+  padding-top: 24px;
+}
+.worlds-edge #mine .sticker {
+  width: 84px;
+}
+.worlds-edge #mine h3 {
+  color: #086d64;
+  margin-bottom: 5px;
+}
+.worlds-edge #reset {
+  margin-left: auto;
+}
+.worlds-edge .listtop {
+  gap: 15px;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+.worlds-edge .search {
+  gap: 10px;
+  border-radius: 28px !important;
+  border: 2px solid var(--border);
+  padding-inline: 15px;
+}
+.worlds-edge .search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+.worlds-edge .search:focus-within {
+  border-color: var(--blue);
+}
+.worlds-edge footer {
+  margin-top: 38px;
+}
+@media (hover: hover) {
+  .worlds-edge .btn:hover {
+    transform: translateY(-3px);
+    filter: brightness(1.035);
+  }
+  .worlds-edge label.team:hover {
+    border-color: #78bcff;
+  }
+}
+@media (max-width: 1050px) {
+  .worlds-edge .intro {
+    width: 48%;
+    left: 4%;
+  }
+}
+@media (max-width: 860px) {
+  .worlds-edge .hero .btn {
+    font-size: 16px;
+    min-height: 46px;
+    padding: 8px 16px;
+  }
+  .worlds-edge .hero {
+    height: 44vw;
+    background-size: cover;
+    background-position: 66% center;
+  }
+  .worlds-edge .intro {
+    left: 2%;
+    width: 50%;
+  }
+  .worlds-edge .slogan {
+    font-size: 2.3vw;
+  }
+}
+@media (max-width: 650px) {
+  .worlds-edge .wrap {
+    width: 91%;
+  }
+  .worlds-edge .hero {
+    height: calc(76vw + min(28vw, 118px) + 179px);
+    background: #479ff9;
+    overflow: hidden;
+  }
+  .worlds-edge .hero:before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: calc(100% - 76vw);
+    background: url(./assets/hero.webp) left top/330% auto;
+    mask-image: linear-gradient(black 60%, transparent);
+    z-index: -2;
+  }
+  .worlds-edge .hero:after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 76.1vw;
+    background: url(./assets/hero.webp) right bottom/190% auto no-repeat;
+    mask-image: linear-gradient(transparent, #000 5%);
+    z-index: -2;
+  }
+  .worlds-edge .intro {
+    inset: 0 0 auto;
+    width: 100%;
+    padding-top: 22px;
+  }
+  .worlds-edge .eyebrow {
+    font-size: 13px;
+  }
+  .worlds-edge h1 {
+    width: min(83vw, 350px);
+    margin: 8px auto;
+  }
+  .worlds-edge .slogan {
+    font-size: clamp(16px, 4.6vw, 21px);
+    margin: 0 0 17px;
+  }
+  .worlds-edge .hero .actions {
+    gap: 12px;
+  }
+  .worlds-edge .hero .btn {
+    font-size: 17px;
+    min-height: 48px;
+    padding: 9px 18px;
+  }
+  .worlds-edge .drift {
+    height: 6%;
+  }
+  .worlds-edge .credits {
+    display: block;
+    padding: 4px 20px;
+    border-radius: 22px !important;
+  }
+  .worlds-edge .credits > div {
+    display: flex;
+    align-items: center;
+    padding: 12px 0;
+    text-align: left;
+  }
+  .worlds-edge .credits > div + div {
+    border-left: 0;
+    border-top: 1px dashed var(--border);
+  }
+  .worlds-edge .credits dt {
+    width: 36%;
+    flex: none;
+    font-size: 14px;
+  }
+  .worlds-edge .credits dd {
+    margin: 0;
+    justify-content: flex-start;
+    min-height: 28px;
+    font-size: 19px;
+  }
+  .worlds-edge .credits dd img {
+    width: 24px;
+    height: 24px;
+  }
+  .worlds-edge .credits .sponsors img {
+    width: clamp(90px, calc(57vw - 96px), 136px);
+    height: auto;
+  }
+
+  .worlds-edge .paper {
+    padding: 18px;
+    border-radius: 22px !important;
+  }
+  .worlds-edge .note {
+    flex-direction: column;
+    gap: 12px;
+    text-align: center;
+    padding: 24px 18px;
+  }
+  .worlds-edge .note .sticker {
+    width: 88px;
+  }
+  .worlds-edge p {
+    font-size: 16px;
+  }
+  .worlds-edge small,
+  .worlds-edge .players,
+  .worlds-edge #progress {
+    font-size: 14px;
+  }
+  .worlds-edge .team,
+  .worlds-edge label.team {
+    padding: 12px 8px;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 12px;
+    text-align: left;
+  }
+  .worlds-edge label.team {
+    grid-template-columns: auto auto 1fr;
+  }
+  .worlds-edge .team .team-shield,
+  .worlds-edge .team input {
+    grid-row: 1/3;
+  }
+  .worlds-edge .team-shield {
+    width: 39px;
+    height: 44px;
+    font-size: 16px;
+    line-height: 40px;
+  }
+  .worlds-edge .players {
+    margin: 0;
+    flex-direction: column;
+    gap: 0;
+  }
+  .worlds-edge .listtop {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .worlds-edge .search {
+    width: 100%;
+  }
+  .worlds-edge #mine {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .worlds-edge #mine .sticker {
+    width: 64px;
+  }
+  .worlds-edge #mine div {
+    flex: 1;
+    min-width: 56%;
+  }
+  .worlds-edge #reset {
+    margin: 8px auto;
+    flex-basis: 100%;
+  }
+  .worlds-edge .btn {
+    font-size: 16px;
+  }
+}
+@media (max-width: 365px) {
+  .worlds-edge .team,
+  .worlds-edge label.team {
+    column-gap: 6px;
+  }
+  .worlds-edge .paper {
+    padding: 14px;
+  }
+  .worlds-edge .team strong {
+    font-size: 17px;
+  }
+}
+
+.worlds-edge {
+  color-scheme: light;
+}
+.worlds-edge .search input::placeholder {
+  color: var(--muted);
+}
