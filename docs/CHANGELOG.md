@@ -1,4 +1,44 @@
 # ApexNexus 更新记录
+
+## v35.19.0 — 波 P117：截图预审管线进生产——四档分流 + 高亮框（2026-12-27）
+
+- **场景**：650 个待审选手、951 张段位截图，审核员一张一张看图找「赛季行 / 排位表头 / 右上角拥有数 / 勋章墙侧边栏」。爸爸定调**「不是最终裁判，是帮助人工进行审核」**——先分档，auto 那半闭眼过，剩下的按档给动作。
+
+- **为什么 OCR 留 Python**：规则全是在 RapidOCR 的词表上调出来的（赛季正则 v2.5 双向 `(?:第?\s*(\d{1,2})\s*赛季|赛季\s*(\d{1,2})\s*)[：:\s]*(\S{1,8})`、排位家族 6 个词、生涯硬词），Go 侧换 ONNX 等于整套 token 重调。所以是 **Go worker + Python RapidOCR sidecar**：Go 出规则/分档/pHash/NCC 和落库，sidecar 只做 OCR 加返回 width/height（`POST {base}/ocr`）。像素解码在 Go 侧是**可选路径**——sidecar 挂了只丢 pHash/NCC/dup 三个信号，OCR 照常出档。
+
+- **落点**：`backend/internal/preaudit/`（engine.go 规则 · image.go 解码+pHash+NCC+OCR 客户端 · runner.go 队列）+ `model/preaudit.go` 三张表 + `service/preaudit.go` + `httpapi/preaudit_handlers.go` 14 个端点 + `cmd/preaudit-worker` + `cmd/preaudit-selftest`（不连库的回归台架）。前端 `admin/components/PreauditKit.tsx`（徽章 · 详情 · 高亮框 · 双图对比）+ `admin/pages/Preaudit.tsx`（统计/队列/设置/密钥四 tab）。选手审核行挂 `<PreauditBadge>` + 面板内 `DialogPreaudit`。**三表分权**：`preaudit_results` 可重算（派生）· `preaudit_verdicts` 是人工事实 · `preaudit_keys` 是训练拉取令牌。设置复用 `model.Setting` KV（`preaudit.<name>` 35 键），**加字段不用迁移**。
+
+- **高亮框**：审核员点开图找四件事，框直接画在图上。坐标归一化 0-1，画在 `<svg viewBox="0 0 1 1" preserveAspectRatio="none">` 上——img 是 `object-cover` 铺满的，svg 得跟着一起拉伸才对得上。6 种颜色分赛季/排位表头/拥有数/侧边栏/生涯/第三方 app，默认只画 5 个要害框，点开才全画（MiNorLin 那张 135 行拼接长图全铺开就是一片糊）。
+
+- **四档实测**（477 人全量，77 人已有人工判决）：
+
+  | 档 | 判定 | 人数 | 占比 | 已审 | 错 | 动作 |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | auto | 置信度 >= 88 且无规则命中 | 230 | 48.2% | 19 | **0** | 直接过 |
+  | fast | 置信度 >= 74 | 119 | 25.0% | 7 | **0** | 略缩图扫一眼 |
+  | look | 五路投票分歧 | 64 | 13.4% | 19 | **0** | 打开图看 |
+  | manual | 同图 ∨ 规则命中 ∨ 两槽同型 | 64 | 13.4% | 32 | **0** | 逐条对 |
+
+  **77 人 0 错，auto 那 48.2% 是预审的全部价值。**
+
+- **移植时三个口径错**（951 张语料跑全量才暴露，77 人抽样看不出来）：① **`split()` 比的是分数值不是票**——header 取 0/3/6、nav 取 0/1，量纲本来就不同，6 和 1 不相等是必然的，真勋章墙 `header=6 + nav=1` 也判分歧扣 30 掉到 70%。**477 人 249 个 70%，auto 档从 247 塌到 1 个**。改法：分数是权重，`Ballots map[string]string` 才是票，分歧只看票。② **`solo` 打在生涯页身上**——`len(Ballots) <= 1` 就扣 8，可生涯页天然只命中 career 一路，1922/19yy 两个真驳回被这 8 分从 auto 拖到 fast；改成「只有一路投票 **且** 判型本身也是猜的」。③ **非排位模式的豁免是错的**——原来带 `!isKnownNonRanked` 把破译天机排除掉，理由是「S31 正当模式」，反标推翻：**rank 槽是破译天机的 6 个人全驳**，诸神烙印 2 驳 2 过；交「非排位模式的生涯页 + 勋章墙」= 缺的正是真正的排位数据页。
+
+- **v5 收口的两条规则**：拿 kind 组合交叉表反查——`career + career` 24 例**已审 5 驳 1 过**（两张都是生涯页，勋章墙一张都没有），只认「两槽都是」不认「hist 是」，因为 `badge-wall + career` 那 7 例是**槽放反了**可互换（39 例 5 驳 5 过没区分力）；`empty + empty` 13 例，`empty` 不是空图——mew 的 rank 槽 86 行字读出来了，只是既无赛季行也无计数器也无硬词，tiebreak 走到底。顺带查了赛季信号：80 例命中，赛季差 ±1 的占 49 个（61%），已审里差 1 的是 1 驳 2 过，**没区分力**，留在 soft 扣 10 分不升硬规则。
+
+- **同图是硬拦截不是扣分**：pHash 距离 <= 4 且 NCC >= 0.93 → 强制 manual + 置信度上限 50。已审 12 例同图 7 驳 5 过——**压档对，当驳回理由不对**（KNOX 81 行全同、305 32 行全同，人审照样放过）。截图 bug 也在这条上：`100% 可直接通过` 和 `两槽同图` 两个 chip 并排，DUP 优先级最高。
+
+- **`Stats()` 的 agreement 语义错了**：`(vp-vb)/vp*100` 算的是**通过率**，4 判决 3 驳回显示 25%，看着像分档崩了。预审的核心指标是「auto 档能不能闭眼过」，拆成两个方向：`autoBad/autoTotal`（auto+fast 档驳回占比，越低越好）+ `manualBad/manualTotal`（look+manual 档驳回占比，越高越好）。
+
+- **接线四个 HTTP bug**：`GET /admin/preaudit/:userId` **路由漏注册**（只注册了两个 POST，前端弹窗 404；静态段 `summary`/`stats` 必须排在 `:userId` 前面）· `QueueItem.Verdict` 被 gorm 当关联关系（队列 500 `invalid field`，加 `gorm:"-"`）· `Stats()` 扫 `[]string`（`unsupported data type: &[]`，SQL 里 `jsonb_array_length(...) AS rule_n`）· nav 框把整句话框了——「账户等级徽章上。」8 个字里含 nav 词「账户等级」，先试 `len(runes) <= 8` 挡住但会误杀 7-8 字的真标签，正解是 `hasEndPunct(t)`（真 nav 标签不带句末标点）。
+
+- **自测台架两个坑**：`-json` 是**相对 cwd**，`cd backend && ... -json out.json` 写在 `backend/` 不是 review-lab（踩了两次，第二次拿 v2 的 JSON 当 v3 分析）；**`-v` 会卡死 13 分钟**不是卡住，是 MSYS stdout 全缓冲攒不满 4KB，加 `stdbuf -oL` 能治但那个 `stdbuf.exe` 塞进三级管道会让进程压根起不来。**批前必须 `curl /health`**——sidecar 被 `job_kill` 顺带杀掉时 951 张图全 ConnectionRefused，两个槽全 nil，381 个假 look 48%。
+
+- **infra**：`docker-compose.yml` 新增 `ocr-sidecar` 服务（healthcheck + 40s start_period），api 加 `PREAUDIT_OCR` / `PREAUDIT_UPLOAD_DIR` 两个环境变量（版本注入仍走 Dockerfile build-arg，compose 无条件注入 `${APP_VERSION:-dev}` 会盖掉镜像里的真值）。`golang.org/x/image v0.49.0` 补 webp/gif 解码。
+
+- **验收**：go build + go vet 全绿 · tsc 0 · eslint 0 · vite build 7.95s（Preaudit chunk 22458 字节）· **477 人全量 5 轮**（v2 auto 1 → v3 213 → v4 240 → v5 230 全档 0 错）· dev 库 4 真用户端到端 8 端点全通（queue/stats/summary/detail/settings 35 键/run/keys/training-export 带 scope 令牌 4 条）· 计数刷实测：269→**283 路由** · 69→**72 张表** · 后台页 25→**26**。规格 [docs/PREAUDIT.md](PREAUDIT.md) 16 个坑，全记录 [review-lab REPORT.md](../.tmp/review-lab/REPORT.md) §11。
+
+  **迁移**：3 张新表走 AutoMigrate（`requires_db_migrate: true`），无 SQL 迁移文件、无破坏性变更——老库跑一次 worker 就落齐，`preaudit_results` 空表不影响任何现有页面。
+
 ## v35.18.6 — 波 P116 补一刀：二维码中心 logo 换成 EVO CUP 的 E 标（2026-12-27）
 
 - **宝宝扫出来对的**：QrPanel 的 `LOGO_SRC` 取了 `/assets/brand/apexnexus.png`——ApexNexus 的 A 标，品牌位拿错。`brand.ts` 里两个品牌对象并存：`BRAND_APEXNEXUS`（A 标）与 `BRAND_EVO_CUP`（E 标，`logo: /assets/evo/evo.png`，brand.ts:75）。**改成引用 `BRAND_EVO_CUP.logo` 常量**，以后换品牌只动 brand.ts 一处。

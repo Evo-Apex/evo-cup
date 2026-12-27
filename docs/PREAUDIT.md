@@ -1,0 +1,314 @@
+# 选手截图预审（波 P110）
+
+OCR + pHash/NCC 分析选手提交的段位截图，给审核员做**预分流**，不是自动判决。
+口径来自 650 个用户 / 951 张图 / 三轮人工反标出来的 77 条判决。
+
+```
+选手提交两张截图
+  rank 槽  上赛季排位数据页
+  hist 槽  历史段位勋章墙
+        │
+        ▼
+  ┌─────────────────────────────────────────┐
+  │  ocr-sidecar (Python, RapidOCR PP-OCRv4) │  图 URL 进
+  │  POST /ocr -> 带坐标的文本框出            │  {text, box[4], score}[]
+  └─────────────────────────────────────────┘
+        │
+        ▼
+  ┌─────────────────────────────────────────┐
+  │  preaudit.Engine (Go)                    │
+  │   1. pHash 8x8 + NCC 96x96  → 同图判定   │
+  │   2. 五路投票 → 判型 career/badge-wall   │
+  │   3. 赛季正则 → 赛季号 + 模式家族         │
+  │   4. 硬规则 + 软信号 → 置信度             │
+  │   5. 分档 auto/fast/look/manual          │
+  └─────────────────────────────────────────┘
+        │
+        ▼
+  preaudit_results (JSONB) ──┬── 选手审核行内徽章
+                             ├── /admin/preaudit 队列 + 带框图
+                             └── preaudit_verdicts ── 密钥导出训练对
+```
+
+## 为什么 OCR 是 Python 而不是 Go
+
+词表不是引擎无关的。赛季正则、勋章墙导航词、N/N 计数器的阈值，全是在
+RapidOCR 的输出上调出来的 —— 换引擎等于换词表，77 条反标要重跑一遍。
+所以 sidecar 只做「图 → 带坐标的框」这一件事，无状态，随时可以杀。
+
+Go 侧不装 ONNX 的第二个原因是静态编译：`x/image/webp` 是纯 Go 的 Blender
+移植版，pHash 和 NCC 都不需要 cgo，worker 能直接 `go build` 出来扔进容器。
+
+## 目录
+
+| 路径 | 是什么 |
+| --- | --- |
+| `backend/internal/model/preaudit.go` | 三张表：结果 / 判决 / 密钥 |
+| `backend/internal/preaudit/image.go` | 解码、pHash、NCC、读图（含扁平路径回退） |
+| `backend/internal/preaudit/engine.go` | Settings + 判型 + 规则 + 置信度 + 分档 + 高亮框 |
+| `backend/internal/preaudit/runner.go` | 批处理 + 队列查询 + 统计 |
+| `backend/internal/service/preaudit.go` | service 层：设置 / 判决 / 密钥 / 训练导出 |
+| `backend/internal/httpapi/preaudit_handlers.go` | 后台 10 条 + 密钥拉取 2 条 |
+| `backend/cmd/preaudit-worker/` | 批处理二进制（`-loop` 常驻） |
+| `backend/cmd/preaudit-selftest/` | 拿本地语料验引擎，不碰数据库 |
+| `tools/ocr-sidecar/` | Python sidecar + Dockerfile |
+| `frontend/src/admin/components/PreauditKit.tsx` | 徽章 + 详情块 + 带框截图 |
+| `frontend/src/admin/pages/Preaudit.tsx` | `/admin/preaudit` 队列 / 阈值 / 密钥 |
+
+## 四档分流
+
+477 人全量跑批（生产引擎 v2.6），77 人已有人工判决：
+
+| 档 | 判定 | 人数 | 占比 | 已审 | 错 | 审核员动作 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `auto` | 置信度 >= 88 且无规则命中 | 230 | 48.2% | 19 | **0** | 直接过 |
+| `fast` | 置信度 >= 74 | 119 | 25.0% | 7 | **0** | 略缩图扫一眼 |
+| `look` | 五路投票分歧 | 64 | 13.4% | 19 | **0** | 打开图看 |
+| `manual` | 同图 ∨ 规则命中 ∨ 两槽同型 | 64 | 13.4% | 32 | **0** | 逐条对 |
+
+`auto` 那 48.2% 是预审的全部价值 —— 一半用户不用看图。
+
+审核员真正要花时间的是 `manual`：32 人里有 12 例同图、5 例两槽都非排位模式、
+5 例两槽都是生涯页。同图那一类最省事，两张图并排一眼就完。
+
+分档阈值的来历（review-lab 侧的单调性验证）：
+
+| 档 | 判定 | 人数 | 实测错误率 |
+| --- | --- | --- | --- |
+| `auto` | 置信度 >= 88 | 247 | **0%**（20 人 0 错） |
+| `fast` | 置信度 >= 74 | 27 | 0%（3 人 0 错） |
+| `look` | 五路投票分歧 | 146 | **12%**（24 人 3 错） |
+| `manual` | 同图 ∨ 规则命中 ∨ 分歧且小图 | 57 | **57%**（30 人 17 错） |
+
+错误率随档位递增，没有交叉 —— 这是分档有效的证据。
+
+## 两条按 kind 组合判的规则
+
+`career + career` 和 `empty + empty` 是拿 kind 组合交叉表反查出来的：
+
+| kind 组合 | 全量 | 已审判决 | 含义 |
+| --- | --- | --- | --- |
+| career + badge-wall | 149 | 9 过 1 驳 | 标准提交 |
+| career + other | 46 | 2 过 2 驳 | |
+| **career + career** | **24** | **5 驳 1 过** | 两张都是生涯页，勋章墙没有 |
+| **empty + empty** | **13** | 2 驳 6 过 | 两槽 tiebreak 都走到兜底 |
+| badge-wall + career | 7 | 4 过 | 槽放反了，可互换 |
+
+`career + career` 只认「两槽都是」不认「hist 是」——
+`badge-wall + career` 那 7 例是槽放反了，可互换，压 manual 会误伤。
+`empty` 不是「空图」，mew 的 rank 槽 86 行字读出来了，只是既无赛季行也无
+计数器也无硬词，tiebreak 走到底。
+
+## 同图为什么是硬拦截而不是扣分
+
+第一轮踩过：`100% 可直接通过` 和 `两槽同图` 两枚徽章并排出现在同一张卡上。
+
+原因是同图走软信号扣 6 分，100 − 6 = 94 仍然 >= 88，留在 auto。
+
+已审的 12 个同图用户里驳回 7 / 通过 5（58%，基线是 26%）—— 是**压力向下的
+信号，不是驳回理由**：
+
+- 通过：KNOX（81 行完全相同）、305（32）、C1ouD（82，繁体 `赛季30:横分赛`）、MiNorLin、test —— 两张一样的图算一份排位证据
+- 驳回：ikun2542（30 vs 31）、rapeterwu（31破译天机 vs 30诸神烙印）、beokayyy、manfall1、Beiyu、GGbonddd、Suzuka
+
+所以 `Engine.Tier` 第一行就是同图硬拦截：
+
+```go
+if dup { return model.PreauditTierManual, "人工细看" }
+```
+
+外加 `cf = min(cf, dupCapConf)`（默认 50）双保险。
+
+## 高亮框
+
+审核员点开图，第一眼要找的是四件事：赛季行在哪、排位表头在哪、右上角
+拥有数是多少、有没有勋章墙侧边栏。框就是给这四件事的。
+
+| kind | 颜色 | 含义 |
+| --- | --- | --- |
+| `season` | 红 `#f0506e` | 赛季行 `第30赛季：排位` |
+| `rank-header` | 绿 `#3fb950` | 排位表头 |
+| `counter` | 黄 `#d29922` | `N/N` 拥有数（两数相等才算） |
+| `nav` | 蓝 `#58a6ff` | 勋章墙侧边导航（只框前 4 个） |
+| `career` | 黄 `#e3b341` | 账号等级 / 经验值（只框前 3 个） |
+| `tp-app` | 紫 `#bc8cff` | 第三方 app |
+
+坐标归一化到 0-1，前端画在 `<svg viewBox="0 0 1 1" preserveAspectRatio="none">`
+上 —— 缩略图和全图共用一份数据，`preserveAspectRatio="none"` 是必须的，
+img 是 `object-cover` 铺满的，svg 得跟着一起拉伸才对得上。
+
+默认只显示 5 个要害框（`season` / `rank-header` / `counter` / `nav` / `career`），
+点开才全显示 —— MiNorLin 那张 135 行的拼接长图全铺开就是一片糊。
+
+## 起起来
+
+### 生产（docker compose）
+
+```bash
+docker compose up -d ocr-sidecar
+docker compose exec api ./preaudit-worker          # 或者 -loop 3600 常驻
+```
+
+`ocr-sidecar` 只读挂 `apexnexus-uploads` 卷，不开宿主端口，只有 api 容器打它。
+
+### 本机验引擎（不碰数据库）
+
+```bash
+# 1. 起 sidecar，图指向本地语料
+cd tools/ocr-sidecar
+UPLOAD_DIR="D:/ApexNexus/.tmp/review-lab/corpus" \
+  python -m uvicorn app:app --port 8123
+
+# 2. 跑已知案例
+cd ../../backend
+PREAUDIT_OCR="http://127.0.0.1:8123" \
+PREAUDIT_UPLOAD_DIR="D:/ApexNexus/.tmp/review-lab/corpus" \
+  go run ./cmd/preaudit-selftest -v KNOX ikun2542 beokayyy rapeterwu
+
+# 3. 全量回归
+... go run ./cmd/preaudit-selftest -all -json /tmp/all.json
+```
+
+### 拉训练数据
+
+后台 `/admin/preaudit` → 密钥 → 新建，然后：
+
+```bash
+curl -H "X-Preaudit-Key: pa_xxx" \
+  "$BASE/api/v1/preaudit/training/export?limit=5000" \
+  | jq '.items[] | {userId, decision, note, confidence, tier, rules}'
+```
+
+`?since=2026-12-01T00:00:00Z` 按判决时间切，`?status=rejected` 只看驳回。
+`GET /api/v1/preaudit/training/manifest` 是自描述清单，脚本先打它。
+
+## 已知坑
+
+1. **`decodeImage` 的 webp 分支**。webp 和 png 合成一个分支后，webp 走了
+   `png.Decode`，报 `not a PNG file`。951 张语料里只有 .png 的那批能读，
+   .webp 全静默变成「槽为 nil」→ 置信度 100% → 全落 auto。跑三轮才浮出来。
+
+2. **`resizeGray` 的 `PixOffset`**。写成 `y0 * src.PixOffset(x0, y0)` 多乘了
+   一个 `y0`，越界 panic。`PixOffset` 是绝对坐标不是行内偏移。
+
+3. **赛季正则必须双向**。游戏内是 `第30赛季：排位`，OCR 常读成 `赛季30:分赛`。
+   只认前一个方向时 HoseaYoung 整行匹配不上 → 当成「没有赛季行」→ 再当成
+   「有赛季但非排位」→ 三个通过的被误判。
+
+4. **`scan()` 是三态**。`(0,"",None)` 是「没找到赛季行」，不是「有赛季但非排位」。
+   混起来产生 99 个假的「两槽都非排位」。
+
+5. **扁平路径回退**。语料导出工具把 `uploads/<kind>/<name>.webp` 拍平成
+   `<dir>/<name>.webp`。Go 和 sidecar 两边都要有回退，少一边就是「一边读得到
+   一边读不到」。
+
+6. **`kind_v25.py` 判型器有 62% 勋章墙污染**，没启用，留档在 review-lab。
+   Go 侧的 `tiebreak` 是重写版，用「导航词数 >= badgeNavN」做门槛而不是投票。
+
+7. **`image/png` 的注册 import**。清理 `image/gif` 时顺手删了 `"image/png"`，
+   标准库的注册是 import 副作用 —— 141 张 png 全变 `unknown format`，槽判型
+   整条空转，置信度 100% 全落 auto。951 张里 png 141 + jpeg 67 共 208 张静默失败。
+
+8. **扣分按槽扣了两遍**。review-lab 是「按用户扣一次，取最差槽」，我写成每槽
+   各扣。双槽都分歧扣 60，100 掉到 40，整个语料挤在 38/48 两档，分档失去意义。
+   赛季因子是唯一按槽扣的（只有 rank 槽该是排位数据）。
+
+9. **图读失败让槽判型整条废掉**。改成 OCR 先跑（sidecar 回传宽高存
+   `Engine.dims`），Go 解不出像素就跳过 pHash/NCC，槽判型照完。
+   降级丢的是同图信号，不是结论。
+
+## 接线时的坑
+
+10. **`GET /admin/preaudit/:userId` 路由漏注册**。只注册了 `:userId/recompute`
+    和 `:userId/verdict` 两个 POST，前端弹窗打 GET 拿到 404。静态段
+    （`/summary` `/stats`）必须排在 `:userId` 前面，gin 才优先匹配。
+
+11. **`QueueItem.Verdict` 被 gorm 当成关联关系**。它是结构体指针，gorm 解析
+    struct 时找不到外键就报
+    `invalid field found for struct ... field Verdict: define a valid foreign key`，
+    整条队列查询 500。加 `gorm:"-"` —— `Scan` 只认列名，不走关联。
+
+12. **`Stats()` 里 `type row struct { Rules []string }`**。`Find` 扫裸 slice
+    报 `unsupported data type: &[]`。改成在 SQL 里数完：
+    `jsonb_array_length(coalesce(rules,'[]'::jsonb)) AS rule_n`。
+
+13. **`agreement` 算的是通过率不是错误率**。原来是 `(判决数 - 驳回数) / 判决数 * 100`
+    —— 4 条判决 3 条驳回就显示 25%，看着像分档崩了，其实只是抽样里驳回多。
+    拆成两个方向：
+
+    | 字段 | 含义 | 方向 |
+    | --- | --- | --- |
+    | `autoBad` / `autoTotal` | auto+fast 档里驳回的数量与总数 | 越低越好 |
+    | `manualBad` / `manualTotal` | look+manual 档里驳回的数量与总数 | 越高越好 |
+
+    预审的全部价值就是「这两档能不能闭眼过」，所以 `auto` 那两个才是核心指标。
+
+14. **`duration_ms` 和 `ocr_version` 没落库**。`Analyze` 里没记计时，
+    `ocrClient.ocr` 的返回值没带 sidecar 的 `version`。出回归时要能一眼看出
+    「这批结果是哪版 OCR 出的」。
+
+15. **nav 框把正文句框了**。侧边栏正文里有一句 `账户等级徽章上。` 含导航词
+    `账户等级`，框住就是一块长条糊在图上。判据用「无句末标点」而不是「够短」：
+    真导航词最长 6 字（急救队友次数），但那句正文刚好 8 字，按长度卡会把
+    7-8 字的合法标签一起挡掉。标点才是分界。
+
+16. **设置字段前后端各自漂移**。后端 `Settings()` 出 35 键、`saveSettings`
+    白名单 35 键，前端 `INT/LIST/TEXT_FIELDS` 只有 31 —— `careerTokens`
+    `nonRankedModes` `ocrTimeout` `workers` 四个改了没界面调。加一段脚本对
+    `GET /settings` 的键集合和前端三个数组做 diff，别再靠眼数。
+
+## 验证记录
+
+`2026-12-27` 端到端跑通：dev 库塞 4 个真用户（knox / ikun2542 / beokayyy /
+rapeterwu），sidecar 指本地 951 张语料。
+
+```
+worker -user <4 ids> -force        # v5
+  beokayyy  manual  10%  铁同图   6 行
+  ikun2542  manual  40%  近同图   双槽 76 行  第30赛季：排位 vs 第31赛季：排位
+  knox      manual  50%  铁同图   两槽都是生涯页
+  rapeterwu manual  74%  无 dup   两槽都非排位模式
+```
+
+knox 的详情返回：
+
+```json
+"rules": ["两槽都是生涯页", "两槽同一张图"],
+"suggestions": [
+  "两个槽是同一张图，只交了一份证据",
+  "历史段位槽是生涯页，缺勋章墙",
+  "两张都是生涯数据页，缺勋章墙"
+],
+"rankSlot": {"ballots": {"career": "career"}, "split": false, "width": 2559, "height": 1599}
+```
+
+训练导出（`?token=` 带 scope `training:read`）：
+
+```
+knox      approved  manual  50  铁同图
+rapeterwu rejected  manual  74
+ikun2542  rejected  manual  40  近同图
+beokayyy  rejected  manual  10  铁同图
+```
+
+HTTP 层：
+
+| 端点 | 结果 |
+| --- | --- |
+| `GET /admin/preaudit?limit=8` | total 168，按 pending + confidence 排序 |
+| `GET /admin/preaudit/stats` | 7 条结果，auto 3 / manual 4，dup 3 |
+| `GET /admin/preaudit/summary?ids=` | 4 人批量返回 |
+| `GET /admin/preaudit/:userId` | knox 详情，人话建议 2 条，框 4+4 |
+| `GET /admin/preaudit/settings` | 35 键，ocrBase 从 env 读到 |
+| `POST /admin/preaudit/run` | 4 人重算全 manual |
+| `GET /v1/preaudit/training/export` | 无密钥 401，带 `?token=` 200，4 条 |
+| `GET /v1/preaudit/training/manifest` | 自描述清单 |
+
+`training/export` 一条的完整形状：`userId` / `username` / `decision` / `note` /
+`verdictAt` / `engineVersion` / `confidenceAt` / `tierAt` + 完整 result
+（`confidence` / `tier` / `rules` / `softSignals` / `dupKind` / `dupNcc` /
+`rankSlot` / `histSlot` 含全部 OCR 行）。
+
+**教训**：跑批前必须先 `curl /health`。中途 `job_kill` 收 uvicorn 时把 sidecar
+连带杀了，951 张全程 ConnectionRefused，跑出来 381 个 look 48% 全是无 OCR 的
+产物 —— 结果长得还挺合理，不看进度条根本发现不了。
