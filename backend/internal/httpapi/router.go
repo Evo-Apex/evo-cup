@@ -70,6 +70,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	adminExtra := &adminExtraHandler{svc: svc}
 	adminTeam := &adminTeamHandler{svc: svc}
 	adminVerify := &adminVerifyHandler{svc: svc}
+	preaudit := &preauditHandler{svc: svc}
 	transfers := &transferHandler{svc: svc}
 	elo := &eloHandler{svc: svc}
 	merc := &mercenaryHandler{svc: svc}
@@ -105,6 +106,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	})
 
 	api := router.Group("/api")
+	_ = api // 波 P110 训练拉取路由在下方 admin 组之后单独注册（走密钥不走 JWT）
 	registerEPRoutes(api, svc)
 	registerShopRoutes(api, svc)
 
@@ -381,6 +383,23 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.POST("/post-review/:id/settle", players.settlePostReview)
 	admin.PATCH("/laurels/:id", players.adjustLaurel)
 	admin.PATCH("/player-verifications/:id", adminVerify.review)
+	// 波 P110：选手截图预审。队列 / 设置 / 跑批 / 密钥四组。
+	// 队列走 adminOnly 门禁（跟 player-verifications 同一组中间件）；
+	// 下面的 training/* 走密钥，所以单独开一组不挂 authRequired。
+	admin.GET("/preaudit", preaudit.queue)
+	admin.GET("/preaudit/summary", preaudit.summaries)
+	admin.GET("/preaudit/stats", preaudit.stats)
+	// 单人详情放 stats 后面：gin 的静态段优先于 :userId 参数段，
+	// 顺序反了 /summary /stats 会被 :userId 吃掉。
+	admin.GET("/preaudit/:userId", preaudit.detail)
+	admin.GET("/preaudit/settings", preaudit.getSettings)
+	admin.PUT("/preaudit/settings", preaudit.saveSettings)
+	admin.POST("/preaudit/run", preaudit.run)
+	admin.POST("/preaudit/:userId/recompute", preaudit.recompute)
+	admin.POST("/preaudit/:userId/verdict", preaudit.recordVerdict)
+	admin.GET("/preaudit/keys", preaudit.listKeys)
+	admin.POST("/preaudit/keys", preaudit.createKey)
+	admin.POST("/preaudit/keys/:id/revoke", preaudit.revokeKey)
 	admin.GET("/transfers", transfers.adminList)
 	admin.GET("/mercenary-loans", merc.adminList)
 	// 后台批量删除与代建账号
@@ -497,6 +516,13 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.DELETE("/users/:id/permissions", permissions.userPermsReset)
 	admin.PUT("/roles/:key/permissions", roles.setPermissions)
 	admin.DELETE("/roles/:key/permissions", roles.resetPermissions)
+
+	// 波 P110：预审训练数据拉取。挂 /api/v1 而不是 /api/admin ——
+	// 鉴权走 X-Preaudit-Key 不走 JWT，所以不能落进 admin 组（那里 authRequired
+	// 会先一步 401）。manifest 自描述，脚本先打它知道该打哪些路。
+	pa := api.Group("/v1/preaudit")
+	pa.GET("/training/export", preaudit.trainingExport)
+	pa.GET("/training/manifest", preaudit.trainingManifest)
 
 	return router
 }

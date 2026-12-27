@@ -31,3 +31,18 @@ services:
   web:
     build:
       context: ./frontend
+  # ---- 波 P110：截图预审 OCR sidecar ----
+  # 本地开发叠这层就够：主文件的 build 段只管 api/web，sidecar 只有
+  # tools/ocr-sidecar 一个 build context，主文件已经写了，这里不用重复。
+  #
+  # 想在本机跑 uvicorn 而不是容器（改 sidecar 代码要即时生效）时，
+  # 起 sidecar 容器 + 把 api 的 PREAUDIT_OCR 指到 host.docker.internal：
+  #   PREAUDIT_OCR=http://host.docker.internal:8123 docker compose up -d
+  #   docker compose up -d ocr-sidecar        # 起它只为占住 uploads 挂载
+  #   cd tools/ocr-sidecar && UPLOAD_DIR=/path/to/uploads python -m uvicorn app:app --port 8123
+  #
+  # 或者干脆 --no-start 掉 sidecar：Go 侧解不出图时槽判型照跑，只是丢了
+  # 同图信号，结论会落 look 档 —— 降级路径见 docs/PREAUDIT.md。
+  ocr-sidecar:
+    build:
+      context: ./tools/ocr-sidecar

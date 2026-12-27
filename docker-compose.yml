@@ -76,6 +76,13 @@ services:
       # 目录挂在命名卷上，重建 / 升级 api 容器都不会丢图。
       UPLOAD_DIR: /app/uploads
       UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-2097152}
+      # ---- 波 P110：截图预审 ----
+      # worker 与 sidecar 同栈时走容器名；sidecar 部署在别处就改这个 URL。
+      PREAUDIT_OCR: ${PREAUDIT_OCR:-http://ocr-sidecar:8000}
+      # 图路径前缀兜底：URL 是 /uploads/... 而 resolvePath 相对 CWD 落盘时，
+      # 用这个绝对目录再试一次。跟 UPLOAD_DIR 同值，分开写是为了 sidecar
+      # 换机器时只改一处。
+      PREAUDIT_UPLOAD_DIR: ${PREAUDIT_UPLOAD_DIR:-/app/uploads}
       # ---- 自动更新（契约 §3）----
       # 版本号真值是 CI 构建时 ldflags 注入的二进制变量，这里的 env 只是展示兜底
       # 版本注入不在这里传：镜像 build 时 Dockerfile 已 ENV 烘焙 APP_VERSION/GIT_SHA
@@ -128,6 +135,41 @@ services:
       # 干净卷第一次是 root:root 0755，chown 晚到一步首张头像就 500（CI 新卷必踩）。
       uploads-init:
         condition: service_completed_successfully
+
+  # ---- 波 P110：截图预审 OCR sidecar ----
+  #
+  # Go 侧不装 ONNX，中文 OCR 全交给这个 Python 容器。理由是词表不是引擎无关的：
+  # 赛季正则、勋章墙导航词、N/N 计数器规则全是在 RapidOCR 的输出上调出来的
+  # （77 人三轮反标），换引擎等于换词表，规则要重调一遍。
+  #
+  # 它只做一件事：图 URL 进，带坐标的文本框出。无状态，可以随时杀。
+  # sidecar 挂了不整条判死 —— 图还在，尺寸 / pHash / NCC 照算，只是少了
+  # 文字信号，置信度会低一截落 look 档，不会漏。
+  ocr-sidecar:
+    image: ${OCR_IMAGE:-apexnexus-ocr}
+    build:
+      context: ./tools/ocr-sidecar
+      dockerfile: Dockerfile
+    container_name: apexnexus-ocr
+    environment:
+      UPLOAD_DIR: /data/uploads
+      MAX_SIDE: ${OCR_MAX_SIDE:-2000}
+      DETECT_LIMIT: ${OCR_DETECT_LIMIT:-800}
+    # 不对外开端口：只有 api 容器（跑 worker 时）打它。
+    expose:
+      - "8000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=4)\" || exit 1"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      # 模型加载约 3s，加上 torch/onnx 首次 import，给足 40s
+      start_period: 40s
+    volumes:
+      # 只读挂 api 那份 uploads：sidecar 不需要写。
+      - apexnexus-uploads:/data/uploads:ro
+
 
   web:
     # 与 api 同理：镜像拉取模式，WEB_IMAGE 整引用优先，否则 GHCR_OWNER + WEB_TAG 拼

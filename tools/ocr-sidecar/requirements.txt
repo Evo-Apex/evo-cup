@@ -1,0 +1,6 @@
+# OCR sidecar 依赖。rapidocr_onnxruntime 会带上 onnxruntime、opencv-python-headless、
+# pyclipper、shapely —— 最后两个是 PP-OCR 文本框多边形的依赖，必须留。
+rapidocr-onnxruntime==1.3.24
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pillow==11.1.0
