@@ -26,6 +26,9 @@ import {
 import { toast } from "sonner";
 
 import { LiveDot } from "@/components/hud";
+import { cupPath, cupTitle } from "@/features/worlds-edge/event";
+import { cupPreview } from "@/features/worlds-edge/preview";
+import cupLogo from "@/features/worlds-edge/assets/logo.webp";
 import { AnnouncementPopup } from "@/components/layout/AnnouncementPopup";
 import { InvitePopup } from "@/components/layout/InvitePopup";
 import { Button } from "@/components/ui/button";
@@ -91,7 +94,7 @@ const FOOTER_LINKS: { title: string; links: { to: string; label: string }[] }[] 
     links: [
       { to: "/tournaments", label: "赛事矩阵" },
       { to: "/my-tournaments", label: "参与的赛事" },
-      { to: "/casual-votes", label: "娱乐赛投票" },
+      cupPreview ? { to: cupPath, label: cupTitle } : { to: "/casual-votes", label: "娱乐赛投票" },
       { to: "/hall?type=lfg", label: "组队大厅" },
       { to: "/feedback", label: "反馈建议" },
     ],
@@ -342,6 +345,15 @@ function EvoFooter() {
   );
 }
 
+function CupLink({ mobile = false }: { mobile?: boolean }) {
+  return (
+    <Link to={cupPath} className={mobile ? "flex min-h-[50px] items-center px-3" : "flex h-16 shrink-0 items-center px-2"}>
+      <img src={cupLogo} alt={cupTitle} width={mobile ? 110 : 104} height={35}
+        className="-rotate-3 motion-safe:transition-transform motion-safe:hover:scale-105" />
+    </Link>
+  );
+}
+
 function NavItem({
   to,
   label,
@@ -533,7 +545,9 @@ export function AppShell() {
                   {/* mx-auto 内衬：内容窄时居中；超宽时 auto 边距归零，
                       左端也能滚到（justify-center + overflow 左端不可达的老坑）。 */}
                   <div className="mx-auto flex items-center">
-                    {nav.map((item) => (
+                    {nav.map((item) => cupPreview && item.to === "/casual-votes" ? (
+                      <CupLink key={item.to} />
+                    ) : (
                       <NavItem
                         key={item.to}
                         to={item.to}
@@ -650,6 +664,7 @@ export function AppShell() {
                 >
                     <nav className="max-h-[calc(100dvh-68px)] space-y-1 overflow-y-auto px-4 py-4">
                       {nav.map((item) => {
+                        if (cupPreview && item.to === "/casual-votes") return <CupLink key={item.to} mobile />;
                         const Icon = item.icon;
                         return (
                           <NavLink
