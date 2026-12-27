@@ -257,6 +257,85 @@ curl -H "X-Preaudit-Key: pa_xxx" \
     `nonRankedModes` `ocrTimeout` `workers` 四个改了没界面调。加一段脚本对
     `GET /settings` 的键集合和前端三个数组做 diff，别再靠眼数。
 
+17. **`gorm` 推的列名跟 Select 出的对不上，静默零值**。`QueueItem` 的
+    `RankURL` / `HistURL` / `SubmAt` 没写 `column:` tag，gorm 从字段名推出
+    `rank_url` / `hist_url` / `subm_at`，而 `Queue()` 的 Select 出的是
+    `u.rank_screenshot_url` / `u.history_rank_screenshot_url` / `u.created_at`。
+    **一个都对不上，三个全扫成零值，不报错不警告**。生产上的形状很怪：
+    截图全空但 `rankSlot.url` 有值 —— 因为图走 `row` 的扁平字段、框和结论走
+    `pr.rank_slot` 那个 jsonb（列名恰好对得上）。图本身 HTTP 200、
+    264158 字节、`RIFF/WEBP/VP8` 头正常，`-thumb.webp` 也在。
+    跟坑 16 是一对：一个前后端漂移，一个 ORM 列名漂移，**都是「工具替你做了
+    决定，只在一个地方告诉你」**。
+
+18. **`ocrVersion == ""` 不是「图里没字」，是 sidecar 没回话**。`oneSlot` 里
+    `oerr` 只被用来把 `boxes` 置 nil 就丢掉了，然后 0 个 box 照样走 tiebreak
+    落到 `empty`。两个 `empty` 撞中「两槽都判不出型」这条硬规则 ——
+    详见下面那一节。
+
+## 生产第一轮暴露（波 P117.1）
+
+v35.19.0 上线当天，爸爸打开后台两个页面：预审界面截图全空、没有分页；选手审核页
+所有用户一律 70% 人工细看。三个独立 bug，全是本地自测抓不到的形状 ——
+自测走的是 `phash_report.json` 的扁平语料 + 本机 sidecar，生产走的是
+`users` 表的两列 URL + 容器里的 sidecar。
+
+**截图全空**是坑 17。生产 API 上最直接的证据：
+
+```
+rankScreenshotUrl        = ''                          ← QueueItem 顶层空
+historyRankScreenshotUrl = ''
+rankSlot.url             = '/uploads/rank-proof/…'     ← jsonb 里有值
+```
+
+**没有分页**是前端 `limit=50` 写死、没有 offset 也没有翻页控件，`total` 后端老实
+返回了 652 但没人用。「没有分页」准确说是「没有第二页」—— 数据只取了 50 条。
+
+**全 70% manual** 是坑 18 加上 `oneSlot` 吞掉 `oerr`：
+
+```
+stats: total 387 · byTier {'manual': 387} · ruleHits 387
+rules: ["两槽都判不出型"]   confidence: 70   ocrVersion: ""   errorReason: ""
+```
+
+70 拆得开：`fewLines 14 + soloWeak 8 + penNoSeasonR 8`。两个槽都 `empty` →
+撞中硬规则 → manual。**这跟下面「教训」里那次 381 个 look 48% 是同一个根因的
+两次现形**：上次是本地 review-lab、`solo`/`fewLines` 口径还是旧的，无 OCR 的槽
+落到 look 48%；这次是生产 v2.6，多了「两槽都判不出型」硬规则，同样一批无 OCR
+的槽被推进 manual。**结果长得都还挺合理** —— 这才是最阴的地方。
+
+修法三层：
+
+1. `oneSlot` 记住 `ocrDead`，槽 kind 标成新的 `no-ocr` 而不是 `empty`。这一步顺带
+   修掉两个连带的错扣：`soloWeak` 的 case 列表不含 `no-ocr`，不再白扣 8 分；
+   硬规则那条只认 `empty`，不再命中。
+2. `Tier` 加 `ocrDead` 参数，**落 look 不落 manual**。manual 是「规则抓到了东西，
+   逐条对」，这里是证据缺失、规则一条都没抓到。落 look 之后审核员的工作量等于
+   没上预审，而不是被推进细看档挨个查。同图硬拦截排在 `ocrDead` 前面，
+   优先级更高 —— 同图是「有证据说明只交了一份」。
+3. `Analyze` 末尾把被吞的 `oerr` 写进 `errorReason`：
+   `OCR sidecar 无响应——本条只有图没有文字结论`。
+
+**验证**。把 `PREAUDIT_OCR` 指向废端口 8999 打 60 人：
+
+| | auto | fast | look | manual |
+|---|---|---|---|---|
+| 改前（生产实际） | 0 | 0 | 0 | **60** |
+| 改后 | 0 | 0 | **59** | 1 |
+
+那唯一的 manual 是 `305` 的铁同图 —— 同图 > no-ocr，顺序对。11 秒跑完（没 OCR，
+纯 Go 解码）。
+
+全量 477 人回归：
+
+| 轮 | auto | fast | look | manual | 已审错判 | 477 人档位差 |
+|---|---|---|---|---|---|---|
+| v5（P117 原版） | 230 | 119 | 64 | 64 | 0 | — |
+| v6（P117.1） | 230 | 119 | 64 | 64 | 0 | **0 人** |
+
+逐人比对 477 条，档位和置信度变化都是 0 —— no-ocr 那条路径只在 OCR 真挂时才进，
+正常轮次完全透明。
+
 ## 验证记录
 
 `2026-12-27` 端到端跑通：dev 库塞 4 个真用户（knox / ikun2542 / beokayyy /
@@ -312,3 +391,8 @@ HTTP 层：
 **教训**：跑批前必须先 `curl /health`。中途 `job_kill` 收 uvicorn 时把 sidecar
 连带杀了，951 张全程 ConnectionRefused，跑出来 381 个 look 48% 全是无 OCR 的
 产物 —— 结果长得还挺合理，不看进度条根本发现不了。
+
+**这个坑生产上又现了一次**（波 P117.1）：同样是 sidecar 没回话，v2.6 的
+「两槽都判不出型」硬规则把 387 人全推进 manual 档 70%，页面上一样的看不出异常。
+所以 `no-ocr` 这个 kind 是必须的 —— 让「没证据」和「有证据说图里没字」在数据上
+分得开，`errorReason` 也要写进去。
