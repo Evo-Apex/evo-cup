@@ -106,6 +106,7 @@ export default function PreauditPage() {
   const [tab, setTab] = useState<"queue" | "settings" | "keys">("queue");
   const [open, setOpen] = useState<QueueRow | null>(null);
   const [running, setRunning] = useState(false);
+  const [jobId, setJobId] = useState<string | null>(null);
   const [toast, setToast] = useState<string>("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -156,12 +157,26 @@ export default function PreauditPage() {
     enabled: Boolean(open),
   });
 
+  // 全量重算走后台、前端轮进度。652 人走 sidecar 要几分钟，同步跑必然撞网关的
+  // 响应超时——生产上实锤过一次：点「全部重算」拿到 504，回后台一看 total 429、
+  // byTier 全是 look。跑批其实还在后台跑，只是响应丢了，页面上完全读不出来。
+  const job = useQuery({
+    queryKey: ["preaudit", "job", jobId],
+    queryFn: () => api.get<JobState>(`/admin/preaudit/run/${jobId}`),
+    enabled: Boolean(jobId),
+    refetchInterval: (q) => ((q.state.data as JobState | undefined)?.finished ? false : 2000),
+  });
+
   const runMut = useMutation({
     mutationFn: (vars: { force: boolean }) =>
-      api.post<RunReport>("/admin/preaudit/run", { force: vars.force }),
-    onSuccess: (rep) => {
+      api.post<RunResp>("/admin/preaudit/run", { force: vars.force }),
+    onSuccess: (r) => {
+      if (r.async && r.job) {
+        setJobId(r.job.id);
+        return;
+      }
       setRunning(false);
-      flash(`跑完 ${rep.done}/${rep.scanned}，用时 ${Math.round(rep.duration / 1e6)}s`);
+      flash(`跑完 ${r.done}/${r.scanned}，用时 ${Math.round((r.duration ?? 0) / 1e6)}s`);
       void qc.invalidateQueries({ queryKey: ["preaudit"] });
     },
     onError: (e) => {
@@ -169,6 +184,21 @@ export default function PreauditPage() {
       flash(apiError(e));
     },
   });
+
+  // 跑完收尾：停轮询、清 jobId、刷新队列与统计。
+  const jobDone = Boolean(job.data?.finished);
+  useEffect(() => {
+    if (!jobDone) return;
+    const j = job.data!;
+    setRunning(false);
+    setJobId(null);
+    flash(
+      j.err
+        ? `跑批出错：${j.err}`
+        : `跑完 ${j.done}/${j.scanned}${j.failed ? `，失败 ${j.failed}` : ""}，用时 ${j.elapsed}`,
+    );
+    void qc.invalidateQueries({ queryKey: ["preaudit"] });
+  }, [jobDone, job.data, qc]);
 
   const saveMut = useMutation({
     mutationFn: (body: Record<string, string>) =>
@@ -209,8 +239,12 @@ export default function PreauditPage() {
               onClick={() => runMut.mutate({ force: true })}
               className="inline-flex items-center gap-1.5 border border-line px-3 py-1.5 text-xs text-muted transition-colors hover:border-ember/50 hover:text-fg disabled:opacity-50"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              全部重算
+              <RefreshCw className={cn("h-3.5 w-3.5", running && "animate-spin")} />
+              {running && job.data
+                ? `${job.data.done}/${job.data.scanned}`
+                : running
+                  ? "排队中…"
+                  : "全部重算"}
             </button>
           </div>
         }
@@ -779,6 +813,23 @@ interface RunReport {
   skipped: number;
   duration: number;
 }
+
+/** 后台跑批的进度快照，对应后端 preaudit.JobState。 */
+interface JobState {
+  id: string;
+  startedAt: string;
+  elapsed: string;
+  scanned: number;
+  done: number;
+  failed: number;
+  finished: boolean;
+  err?: string;
+  last?: { user: string; tier: string; conf: number; dup?: string };
+}
+
+/** POST /admin/preaudit/run 的两种返回：同步给 RunReport，异步给 {async, job}。 */
+type RunResp = Partial<RunReport> & { async?: boolean; job?: JobState };
+
 interface DetailResp {
   result?: PreauditResult;
   verdicts: { decision: string; note: string; confidenceAt: number; createdAt: string }[];

@@ -1,5 +1,42 @@
 # ApexNexus 更新记录
 
+## v35.19.6 — 波 P118.3：全部重算 504——同步跑批转异步（2026-12-28）
+
+后台点「全部重算」，浏览器控制台一条 504。**图不是从网上读的**——`ocr-sidecar` 挂 `apexnexus-uploads:/data/uploads:ro`、`PREAUDIT_OCR` 指 `http://ocr-sidecar:8000`，全程 docker 网络；卡住的是**点按钮那一跳**：浏览器 → CF → 源站 :48773 → nginx (web 容器) → api:8080，而 `POST /api/admin/preaudit/run` 是**同步**的，注释里自己写着「全量 951 张图走 sidecar 大概 8 分钟」，652 人必然撞上链路里某一层的响应超时。
+
+- **排查**：先怀疑 nginx，结果 `frontend/nginx.conf:285` 的 `/api/` location 早就设了 `proxy_read_timeout 3600s`——不是它。而且 CF 源站超时的专用码是 **524 A Timeout**，浏览器拿到的是 **504**，两个码不是一回事：504 说明是链路上某一层「等上游」等出来的。api 48880 / web 48773 都不在 CF 的代理端口表里，进 CF 那一跳走的是 Tunnel。
+
+- **修法：run 分同步/异步**。判据是「`force` + 没指定 userIds + 没 limit」三条同时成立 → 必然是全量重算 → 走后台返回 `{async:true, job:{id,...}}`；`limit:1` 那类抽查仍然同步。新增 `GET /admin/preaudit/run/:jobId` 给前端每 2 秒轮、`finished` 之后停。要显式压回同步传 `async:false`。
+
+- **Runner 必须单例**。job 进度表挂在 `Runner` 上，而 `service.(*Preaudit).runner()` 原来每次调用都 `NewRunner`——挂那儿等于每次查进度都是空表，永远 404。改成 `sync.Once` 包一个包级单例。进度只放内存不落库：跑批十几分钟，重启丢一次重跑就行。
+
+- **顺带修掉一个更老的 bug**。`Run` 的取消分支：
+
+  ```go
+  select {
+  case <-ctx.Done():
+      log.Printf("[preaudit] 取消")
+      break          // ← 只跳出 select，for 继续
+  }
+  ```
+
+  `break` 在 `select` 里只跳 `select`。**504 之后 Go 把 request context cancel 掉，这里只打一行「取消」日志，循环照样把剩下几百个 goroutine 全启动跑完**——生产上「页面 504、库里写了 429 个、byTier 全是 look」就是这么来的。改成 `break queue`。异步那条传 `context.Background()`，浏览器刷新页面不会误杀。
+
+- **两个小的**。`ProgressTick` 没 json tag，`JobState.Last` 序列化出来是 `{"User":...,"Conf":...}`，前端读 `last.conf` 永远 undefined。`JobProgress` 里 `out := *st` 复制了一份 `sync.Mutex`，go vet 的 copylocks 点这个名——锁挪到 `Runner.jmu`，`JobState` 变纯数据。
+
+- **验证**（本地 dev DB 7 人 + sidecar 8123 真跑 OCR）：
+
+| 用例 | 结果 |
+|---|---|
+| `force=true` | 200 `{async:true, job:{id:prd566b6..., scanned:7, finished:false}}` |
+| 轮询 0→8 次 | done 走 `0 0 0 0 0 5 5 7 7`，finished=true，8 秒 |
+| `limit=1` | 同步 `{scanned:1, done:1, duration:3.0s}` |
+| 不存在的 jobId | 404「跑批任务不存在——可能进程重启过」 |
+| `async=false` | 同步 `{scanned:7, duration:5.45s, byTier:{auto:3, manual:4}}` |
+| 指定 userIds | 同步 `{scanned:1, duration:0.2s}` |
+
+进度最后三条正好是分析过的三个人：`ikun2542` manual 40%、`beokayyy` manual 10% 铁同图、`rapeterwu` manual 74%。
+
 ## v35.19.5 — 波 P118.2：世界尽头杯测试闸——设计设置总开关 + 角色白名单（2026-12-28）
 
 - **两把闸进设计设置**：`cup.enabled` 总开关 + `cup.roles` 角色白名单（主题矩阵同一份五角色键，空 = 全员）。设计设置页新增「世界尽头杯 · 测试期」卡片；走 `PATCH /admin/settings/theme` 现成端点（theme.manage），不新增权限键。缺键 = 关——最保守惯例。

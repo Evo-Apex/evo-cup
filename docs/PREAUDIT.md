@@ -471,7 +471,73 @@ hist 槽 12 行也是英文：`RANKEDSEASON30` / `DisplaysyourRankedSeason30Tier
 disagree 的价值在于「模型说是勋章墙、规则读不出」是一条具体线索，而
 `两槽都判不出型` 只是「没证据」—— 审核员看到前者知道去查什么。
 
+## 全部重算为什么是 504（波 P118.3）
+
+爸爸在后台点「全部重算」，浏览器控制台一条 `504`。图不是从网上读的 —— `ocr-sidecar`
+挂的是 `apexnexus-uploads:/data/uploads:ro`，`PREAUDIT_OCR` 指 `http://ocr-sidecar:8000`，
+全程在 docker 网络里。**卡住的不是读图那一跳，是点按钮那一跳**：
+
+```
+浏览器 → Cloudflare → 源站 :48773 → nginx (web 容器) → api:8080
+```
+
+`POST /api/admin/preaudit/run` 是**同步**的，注释里自己写着「全量 951 张图走 sidecar
+大概 8 分钟」。652 人全量必然撞上链路里某一层的响应超时。
+
+排查时先怀疑 nginx，结果 `frontend/nginx.conf:285` 的 `/api/` location 早就设了
+`proxy_read_timeout 3600s` —— 不是它。Cloudflare 源站超时的专用码是 **524 A Timeout**，
+而浏览器拿到的是 504，两个码不是一回事：504 说明是链路上某一层「等上游」等出来的，
+不是 CF 边缘的 524。api 端口 48880、web 48773 都不在 CF 的代理端口表里，所以进 CF
+那一跳走的是 Tunnel。
+
+- **修法：run 分同步/异步**。判据是「`force` + 没指定 userIds + 没 limit」三个条件
+  同时成立 → 必然是全量重算 → 走后台返回 `{async:true, job:{id,...}}`；
+  `limit:1` 那类抽查仍然同步。新增 `GET /admin/preaudit/run/:jobId` 给前端每 2 秒轮，
+  `finished` 之后停。要显式压回同步传 `async:false`。
+
+- **Runner 必须单例**。job 进度表挂在 `Runner` 上，而 `service.(*Preaudit).runner()`
+  原来每次调用都 `NewRunner` —— 挂那儿等于每次查进度都是空表，永远 404。改成 `sync.Once`
+  包一个包级单例。进度只放内存不落库：跑批十几分钟，重启丢一次重跑就行。
+
+- **顺带修掉一个更老的 bug**。`Run` 里那个取消分支：
+
+  ```go
+  for _, c := range cands {
+      select {
+      case <-ctx.Done():
+          log.Printf("[preaudit] 取消")
+          break          // ← 只跳出 select，for 继续
+      case sem <- struct{}{}:
+      }
+  ```
+
+  `break` 在 `select` 里只跳 `select`。**504 之后 Go 把 request context cancel 掉，
+  这里只打一行「取消」日志，循环照样把剩下几百个 goroutine 全启动跑完** —— 生产上
+  「页面 504、库里写了 429 个、byTier 全是 look」就是这么来的。改成带 label 的
+  `break queue`。异步那条传的是 `context.Background()`，浏览器刷新页面不会误杀。
+
+- **`ProgressTick` 要 json tag**。`JobState.Last` 要序列化给前端，没 tag 就是
+  `{"User":...,"Conf":...}` 这种 Go 字段名，前端读 `last.conf` 永远 undefined。
+
+- **`go vet` 抓到的一个**：`JobProgress` 里 `out := *st` 把 `sync.Mutex` 复制了一份，
+  copylocks 点这个名。锁挪到 `Runner.jmu` 上，`JobState` 变纯数据。
+
+**验证**（本地 dev DB 7 人，sidecar 8123 真跑 OCR）：
+
+```
+① force=true         → 200 {async:true, job:{id:prea7f470..., scanned:7, finished:false}}
+② 轮询 0→8 次        → done 0 0 0 0 0 1 5 6 7，finished=true，elapsed 6s
+③ limit=1            → 同步 {scanned:1, done:1, duration:3.0s}
+④ 不存在的 jobId     → 404「跑批任务不存在——可能进程重启过」
+⑤ async=false        → 同步 {scanned:7, done:7, duration:5.45s, byTier:{auto:3, manual:4}}
+⑥ 指定 userIds       → 同步 {scanned:1, duration:0.2s}
+```
+
+进度里最后三条正好是分析过的三个人：`ikun2542` manual 40%、`beokayyy` manual 10%
+铁同图、`rapeterwu` manual 74%。
+
 ## 验证记录
+
 
 `2026-12-27` 端到端跑通：dev 库塞 4 个真用户（knox / ikun2542 / beokayyy /
 rapeterwu），sidecar 指本地 951 张语料。

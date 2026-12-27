@@ -92,20 +92,43 @@ func (h *preauditHandler) stats(c *gin.Context) {
 
 // ================================================================ 跑批
 
-// run 跑一轮。body 可选 {userIds, force, limit}。
+// run 跑一轮。body 可选 {userIds, force, limit, async}。
 //
-// 同步跑：审核员点一下就该看到结果。全量 951 张图走 sidecar 大概 8 分钟，
-// 单人重算走这条（limit 1）。
+// 什么时候走后台：`async` 显式给了就听它的；没给时看「force + 没指定人 + 没限流」
+// 这三个条件——同时成立就必然是全量重算，652 人走 sidecar 要几分钟，同步跑必然
+// 撞网关的响应超时。生产上实锤过：审核员点「全部重算」拿到 504，回后台一看
+// total 429、byTier 全是 look，跑批其实还在后台跑，只是响应丢了，页面上完全
+// 读不出来。返回 `{async: true, job: {...}}`，前端轮 runStatus。
+//
+// 单人重算 / 抽查 N 人仍然同步（limit 1 那类一秒就回）。
 func (h *preauditHandler) run(c *gin.Context) {
 	var in struct {
 		UserIDs []string `json:"userIds"`
 		Force   bool     `json:"force"`
 		Limit   int      `json:"limit"`
+		Async   *bool    `json:"async"`
 	}
 	_ = bindJSONOptional(c, &in)
-	rep, err := h.svc.Preaudit().PreauditRun(c.Request.Context(), service.PreauditRunInput{
-		UserIDs: in.UserIDs, Force: in.Force, Limit: in.Limit,
-	})
+	input := service.PreauditRunInput{UserIDs: in.UserIDs, Force: in.Force, Limit: in.Limit}
+
+	async := in.Async != nil && *in.Async
+	if in.Async == nil && in.Force && len(in.UserIDs) == 0 && in.Limit == 0 {
+		async = true
+	}
+
+	if async {
+		st, err := h.svc.Preaudit().PreauditRunAsync(input)
+		if err != nil {
+			respondError(c, err)
+			return
+		}
+		h.svc.RecordAudit(currentUser(c), "preaudit.run", "preaudit", "",
+			"预审跑批转后台 job "+st.ID+"：队列 "+strconv.Itoa(st.Scanned)+" 人")
+		respondOK(c, http.StatusOK, gin.H{"async": true, "job": st})
+		return
+	}
+
+	rep, err := h.svc.Preaudit().PreauditRun(c.Request.Context(), input)
 	if err != nil {
 		respondError(c, err)
 		return
@@ -113,6 +136,20 @@ func (h *preauditHandler) run(c *gin.Context) {
 	h.svc.RecordAudit(currentUser(c), "preaudit.run", "preaudit", "",
 		"预审跑批："+strconv.Itoa(rep.Done)+"/"+strconv.Itoa(rep.Scanned))
 	respondOK(c, http.StatusOK, rep)
+}
+
+// runStatus 查后台跑批的进度。前端每 2 秒轮一次，finished 之后停。
+func (h *preauditHandler) runStatus(c *gin.Context) {
+	id, ok := pathID(c, "jobId")
+	if !ok {
+		return
+	}
+	st, err := h.svc.Preaudit().PreauditJobProgress(id)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, st)
 }
 
 // recompute 重算一个人。

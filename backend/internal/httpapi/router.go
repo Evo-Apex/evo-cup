@@ -390,6 +390,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.GET("/preaudit/settings", preaudit.getSettings)
 	admin.PUT("/preaudit/settings", preaudit.saveSettings)
 	admin.POST("/preaudit/run", preaudit.run)
+	admin.GET("/preaudit/run/:jobId", preaudit.runStatus)
 	admin.POST("/preaudit/:userId/recompute", preaudit.recompute)
 	admin.POST("/preaudit/:userId/verdict", preaudit.recordVerdict)
 	admin.GET("/preaudit/keys", preaudit.listKeys)

@@ -2,7 +2,10 @@ package preaudit
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"log"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,11 +44,107 @@ type candidate struct {
 }
 
 // Runner 是批处理执行器。
+//
+// jobs 是后台跑批的进度表。**Runner 必须单例**——job 表挂在它身上，而
+// `service.(*Preaudit).runner()` 原来每次调用都 NewRunner，挂那儿等于每次都是
+// 空表，查进度永远 404。单例化在 service 那边做。
 type Runner struct {
-	db *gorm.DB
+	db   *gorm.DB
+	jobs sync.Map // jobID → *JobState
+	// jmu 保护所有 JobState 的读写字段。锁放 Runner 不放 JobState：
+	// JobProgress 要返回快照，`out := *st` 一拷贝就把 mutex 复制了一份，
+	// go vet 的 copylocks 会点这个名。
+	jmu sync.Mutex
 }
 
 func NewRunner(db *gorm.DB) *Runner { return &Runner{db: db} }
+
+// JobState 是一次跑批的进度快照。
+//
+// 放内存不落库：全量十几分钟，进程重启丢一次重跑就行，不值得为它开一张表加一套
+// 迁移。审核员刷新页面丢进度，比丢结果难受不到哪去。
+type JobState struct {
+	ID        string        `json:"id"`
+	StartedAt time.Time     `json:"startedAt"`
+	Elapsed   string        `json:"elapsed"`
+	Scanned   int           `json:"scanned"`
+	Done      int           `json:"done"`
+	Failed    int           `json:"failed"`
+	Finished  bool          `json:"finished"`
+	Err       string        `json:"err,omitempty"`
+	Last      *ProgressTick `json:"last,omitempty"`
+}
+
+// RunAsync 后台跑一轮，立刻返回 job id。
+//
+// 为什么必须异步。run 那个 handler 是 HTTP 同步跑的，注释里自己写着「全量 951 张
+// 图走 sidecar 大概 8 分钟」，而 Cloudflare 的 504 上限是 100 秒 —— 652 人全量
+// 必然超。更难看的是 Run 里那个取消分支：
+//
+//	select {
+//	case <-ctx.Done():
+//		log.Printf("[preaudit] 取消")
+//		break        // ← 只跳出 select，for 继续
+//	...
+//
+// 504 之后 Go 把 request context cancel 掉，打一行「取消」，循环照样把剩下的人全
+// 跑完。生产上真出现过：审核员点一下拿到 504，回后台一看 total 429、byTier 全是
+// look —— 跑批其实还在后台跑，只是响应丢了，页面上完全读不出来。
+//
+// ctx 故意传 Background 而不是 request 的。绑了 request 客户端一断就 cancel，而
+// 审核员刷新页面就会断；那个 break 修好之后 cancel 是真能停的，误杀成本反而更高。
+func (r *Runner) RunAsync(s Settings, job Job) (*JobState, error) {
+	cands, err := r.pick(job)
+	if err != nil {
+		return nil, err
+	}
+	st := &JobState{ID: newJobID(), StartedAt: time.Now(), Scanned: len(cands)}
+	r.jobs.Store(st.ID, st)
+	go func() {
+		ticks := 0
+		rep, rerr := r.Run(context.Background(), s, job, func(t ProgressTick) {
+			r.jmu.Lock()
+			ticks++
+			st.Done = ticks
+			st.Last = &t
+			r.jmu.Unlock()
+		})
+		r.jmu.Lock()
+		st.Finished = true
+		st.Elapsed = time.Since(st.StartedAt).Round(time.Second).String()
+		if rerr != nil {
+			st.Err = rerr.Error()
+		} else {
+			st.Done, st.Failed = rep.Done, rep.Failed
+		}
+		r.jmu.Unlock()
+	}()
+	return st, nil
+}
+
+// JobProgress 查一个后台跑批的进度，找不到返回 ok=false。
+func (r *Runner) JobProgress(id string) (*JobState, bool) {
+	v, ok := r.jobs.Load(id)
+	if !ok {
+		return nil, false
+	}
+	r.jmu.Lock()
+	out := *(v.(*JobState))
+	r.jmu.Unlock()
+	if !out.Finished {
+		out.Elapsed = time.Since(out.StartedAt).Round(time.Second).String()
+	}
+	return &out, true
+}
+
+// newJobID 是 8 字节随机 hex 加个前缀，够撞不撞就行。
+func newJobID() string {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return "pr" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	return "pr" + hex.EncodeToString(b)
+}
 
 // Run 跑一轮。并发由 Settings.Workers 控制，图下载和 OCR 都在 sidecar 那边排队。
 func (r *Runner) Run(ctx context.Context, s Settings, job Job, onProgress func(ProgressTick)) (*JobReport, error) {
@@ -66,11 +165,17 @@ func (r *Runner) Run(ctx context.Context, s Settings, job Job, onProgress func(P
 	var failed int64
 	var done int64
 
+	// 取消得用 label 跳：`break` 在 select 里只跳出 select，for 照样继续。
+	// 504 之后 Go 把 request context cancel 掉，没 label 的话只打一行「取消」
+	// 日志，剩下几百个 goroutine 全启动照样跑完——生产上「页面 504、库里写了
+	// 429 个」就是这么来的。
+queue:
 	for _, c := range cands {
 		select {
 		case <-ctx.Done():
-			log.Printf("[preaudit] 取消")
-			break
+			log.Printf("[preaudit] 取消：已落 %d/%d",
+				atomic.LoadInt64(&done)+atomic.LoadInt64(&failed), rep.Scanned)
+			break queue
 		case sem <- struct{}{}:
 		}
 		go func(c candidate) {
@@ -126,10 +231,12 @@ done:
 
 // ProgressTick 是跑批时逐条回吐的进度，给 worker 打日志 / 给 handler 推 SSE 用。
 type ProgressTick struct {
-	User string
-	Tier string
-	Conf int
-	Dup  string
+	// json tag 不是装饰：JobState.Last 要序列化给前端轮询用，没 tag 就是
+	// `{"User":...,"Conf":...}` 这种 Go 字段名，前端读 last.conf 永远是 undefined。
+	User string `json:"user"`
+	Tier string `json:"tier"`
+	Conf int    `json:"conf"`
+	Dup  string `json:"dup"`
 }
 
 func (r *Runner) pick(job Job) ([]candidate, error) {
@@ -183,11 +290,11 @@ func maxInt(a, b int) int {
 // QueueItem 是后台预审队列的一行：用户信息 + 预审摘要 + 最近判决。
 type QueueItem struct {
 	model.PreauditResult
-	Username     string                 `json:"username"`
-	Nickname     string                 `json:"nickname"`
-	EAID         string                 `json:"eaId"`
-	QQ           string                 `json:"qq"`
-	AvatarURL    string                 `json:"avatarUrl"`
+	Username  string `json:"username"`
+	Nickname  string `json:"nickname"`
+	EAID      string `json:"eaId"`
+	QQ        string `json:"qq"`
+	AvatarURL string `json:"avatarUrl"`
 	// 这三个必须带 column tag。
 	//
 	// gorm 从字段名推列名：RankURL → rank_url、HistURL → hist_url、
@@ -196,10 +303,10 @@ type QueueItem struct {
 	// 生产上表现为「截图全空但 rankSlot.url 有值」：前端图走 row.rankScreenshotUrl
 	// 拿到空串，框和结论走 pr.rank_slot 那个 jsonb（列名对得上）反而都在。
 	// 不报错、不警告，扫不进去就是静默零值。
-	RankURL      string                 `json:"rankScreenshotUrl" gorm:"column:rank_screenshot_url"`
-	HistURL      string                 `json:"historyRankScreenshotUrl" gorm:"column:history_rank_screenshot_url"`
-	VerifyStatus string                 `json:"verifyStatus"`
-	SubmAt       time.Time              `json:"submittedAt" gorm:"column:subm_at"`
+	RankURL      string    `json:"rankScreenshotUrl" gorm:"column:rank_screenshot_url"`
+	HistURL      string    `json:"historyRankScreenshotUrl" gorm:"column:history_rank_screenshot_url"`
+	VerifyStatus string    `json:"verifyStatus"`
+	SubmAt       time.Time `json:"submittedAt" gorm:"column:subm_at"`
 	// Verdict 是「最近一次人工判决」，从 join 里拍平的那几列扫进来。
 	//
 	// 必须 gorm:"-"：不加的话 gorm 看它是结构体指针就当关联关系解析，
@@ -210,12 +317,12 @@ type QueueItem struct {
 
 // Stats 是后台预审页顶部的统计。
 type Stats struct {
-	Total         int            `json:"total"`
-	ByTier        map[string]int `json:"byTier"`
-	ByConf        map[string]int `json:"byConf"`
-	Dup           int            `json:"dup"`
-	RuleHits      int            `json:"ruleHits"`
-	Verdicts      int            `json:"verdicts"`
+	Total    int            `json:"total"`
+	ByTier   map[string]int `json:"byTier"`
+	ByConf   map[string]int `json:"byConf"`
+	Dup      int            `json:"dup"`
+	RuleHits int            `json:"ruleHits"`
+	Verdicts int            `json:"verdicts"`
 	// AutoBad / AutoTotal：auto+fast 档里被人审判驳回的数量与总数。
 	// 这两个是**核心指标** —— 预审的全部价值就是「这两档能不能闭眼过」。
 	AutoBad   int `json:"autoBad"`

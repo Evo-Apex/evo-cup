@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/YtMour/ApexNexus/backend/internal/model"
@@ -25,7 +26,18 @@ type Preaudit struct{ s *Service }
 // Preaudit 返回预审服务句柄。
 func (s *Service) Preaudit() *Preaudit { return &Preaudit{s: s} }
 
-func (p *Preaudit) runner() *preaudit.Runner { return preaudit.NewRunner(p.s.DB) }
+// 跑批的 Runner 必须单例。job 进度表挂在 Runner 上，而 Preaudit 是
+// `Service.Preaudit()` 每次 new 出来的——跟着 new 就等于每次查进度都是空表，
+// 永远 404。
+var (
+	runOnce   sync.Once
+	runRunner *preaudit.Runner
+)
+
+func (p *Preaudit) runner() *preaudit.Runner {
+	runOnce.Do(func() { runRunner = preaudit.NewRunner(p.s.DB) })
+	return runRunner
+}
 
 func (p *Preaudit) get(key string) (string, bool) {
 	var st model.Setting
@@ -158,6 +170,24 @@ type PreauditRunInput struct {
 func (p *Preaudit) PreauditRun(ctx context.Context, in PreauditRunInput) (*preaudit.JobReport, error) {
 	s := p.Settings()
 	return p.runner().Run(ctx, s, preaudit.Job{UserIDs: in.UserIDs, Force: in.Force, Limit: in.Limit}, nil)
+}
+
+// PreauditRunAsync 后台跑一轮，立刻返回 job 进度快照。
+//
+// 跟 PreauditRun 的区别只是「谁等结果」：这条把 Run 扔进 goroutine 就返回，
+// 前端轮 GET /admin/preaudit/run/:jobId 看进度。全量 652 人走 sidecar 要几分钟，
+// 同步跑必然撞网关的响应超时。
+func (p *Preaudit) PreauditRunAsync(in PreauditRunInput) (*preaudit.JobState, error) {
+	return p.runner().RunAsync(p.Settings(), preaudit.Job{UserIDs: in.UserIDs, Force: in.Force, Limit: in.Limit})
+}
+
+// PreauditJobProgress 查一个后台跑批的进度。
+func (p *Preaudit) PreauditJobProgress(id string) (*preaudit.JobState, error) {
+	st, ok := p.runner().JobProgress(id)
+	if !ok {
+		return nil, NotFound("跑批任务不存在——可能进程重启过")
+	}
+	return st, nil
 }
 
 // PreauditRecompute 重算一个人。
