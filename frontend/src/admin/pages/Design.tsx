@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Grid3x3, Loader2, Lock, Palette, Save, ShieldOff } from "lucide-react";
+import { Flag, Grid3x3, Loader2, Lock, Palette, Save, ShieldOff } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,10 @@ interface ThemeSettingsPayload {
   evoLock: boolean;
   /** 主题×角色矩阵：皮肤 → 允许的角色键列表；缺键 = 全员开放。 */
   roleAccess: Record<string, string[]>;
+  /** 世界尽头杯总闸（测试期）：关 = 前台入口与路由全收。 */
+  cupEnabled: boolean;
+  /** 杯赛可见角色白名单；空 = 全员。 */
+  cupRoles: string[];
 }
 
 /** 矩阵列：与后端 model.Roles() 同一份口径，顺序按权限从高到低。 */
@@ -54,6 +58,8 @@ const EMPTY: ThemeSettingsPayload = {
   evoDomains: [],
   evoLock: false,
   roleAccess: {},
+  cupEnabled: false,
+  cupRoles: [],
 };
 
 function isSkin(value: string): value is Skin {
@@ -82,6 +88,8 @@ export default function DesignPage() {
   const [roleAccess, setRoleAccess] = useState<Record<string, string[]>>({});
   const [domainsText, setDomainsText] = useState("");
   const [evoLock, setEvoLock] = useState(false);
+  const [cupEnabled, setCupEnabled] = useState(false);
+  const [cupRoles, setCupRoles] = useState<string[]>([]);
 
   // 回包落表单：默认主题空串按 evo 起步（与前端存储回落同一口径）。
   useEffect(() => {
@@ -92,6 +100,8 @@ export default function DesignPage() {
     setRoleAccess(normalizeRoleAccess(data.roleAccess));
     setDomainsText(data.evoDomains.join("\n"));
     setEvoLock(data.evoLock);
+    setCupEnabled(data.cupEnabled);
+    setCupRoles((data.cupRoles ?? []).filter((role) => ALL_ROLE_KEYS.includes(role)));
   }, [query.data]);
 
   const mutation = useMutation({
@@ -134,6 +144,8 @@ export default function DesignPage() {
         .map((item) => item.trim())
         .filter(Boolean),
       evoLock,
+      cupEnabled,
+      cupRoles,
     });
   };
 
@@ -299,6 +311,55 @@ export default function DesignPage() {
                   </span>
                 </span>
               </label>
+            </div>
+          </Panel>
+
+          <Panel className="lg:col-span-12">
+            <PanelHead title="世界尽头杯 · 测试期" hint="cup.enabled / cup.roles" icon={Flag} />
+            <div className="space-y-3 px-4 py-3">
+              <label className="flex cursor-pointer items-center gap-3 border border-line px-3 py-2.5 transition-colors hover:border-ember/40">
+                <input
+                  type="checkbox"
+                  checked={cupEnabled}
+                  onChange={(event) => setCupEnabled(event.target.checked)}
+                  className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-medium text-ink">显示世界尽头杯</span>
+                  <span className="block font-mono text-[11px] text-muted">
+                    杯赛预览单页的总闸：关闭时导航字标、页脚链接、/worlds-edge-cup 路由全部收起，路由落 404。
+                  </span>
+                </span>
+              </label>
+              <div>
+                <Label>可见角色</Label>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {MATRIX_ROLES.map((role) => {
+                    const checked = cupRoles.includes(role.key);
+                    return (
+                      <label
+                        key={role.key}
+                        className={`flex cursor-pointer items-center gap-1.5 border px-2 py-1 text-[12px] transition-colors ${
+                          checked ? "border-ember/40 bg-panel-2 text-ink" : "border-line text-muted hover:border-ember/30"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setCupRoles((prev) =>
+                              prev.includes(role.key) ? prev.filter((item) => item !== role.key) : [...prev, role.key],
+                            )
+                          }
+                          className="h-3 w-3 accent-[var(--accent)]"
+                        />
+                        {role.label}
+                      </label>
+                    );
+                  })}
+                </div>
+                <Meta>一个都不勾 = 全员可见；勾了 = 白名单（未登录一律收起）。只挡前台入口与路由闸，页面本身是纯预览，无数据接口。</Meta>
+              </div>
             </div>
           </Panel>
         </div>

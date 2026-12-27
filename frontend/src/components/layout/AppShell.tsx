@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
 import { useTranslation } from "react-i18next";
 import { isAdmin, useAuthStore } from "@/store/auth";
+import { cupVisible } from "@/lib/siteSettings";
 import { setSkinRole, usePreferencesStore } from "@/store/preferences";
 import { EVO_LOGO, useSkinIcon } from "@/lib/skinIcon";
 import { useBrand } from "@/lib/brand";
@@ -135,6 +136,7 @@ function FooterStatusList({ className }: { className?: string }) {
 
 /** APEX：4 列遥测风格 */
 function ApexFooter() {
+  const cupOn = cupVisible(useAuthStore.getState().user?.role);
   return (
     <footer className="relative border-t border-line/70 bg-panel">
       <div className="fx-tel-line h-px w-full opacity-50" />
@@ -167,7 +169,7 @@ function ApexFooter() {
                 {group.title}
               </div>
               <ul className="mt-3 space-y-2">
-                {group.links.map((link) => (
+                {group.links.map((link) => (link.to === cupPath && !cupOn ? null : (
                   <li key={`${group.title}-${link.label}`}>
                     <Link
                       to={link.to}
@@ -176,7 +178,7 @@ function ApexFooter() {
                       {link.label}
                     </Link>
                   </li>
-                ))}
+                )))}
               </ul>
             </div>
           ))}
@@ -198,6 +200,7 @@ function ApexFooter() {
 
 /** EMBER：居中品牌 + 缎带分隔 + 两列链接 + 暖色大圆角 */
 function EmberFooter() {
+  const cupOn = cupVisible(useAuthStore.getState().user?.role);
   return (
     <footer className="relative mt-6 overflow-hidden border-t border-line/70 bg-panel [border-top-left-radius:var(--radius-lg)] [border-top-right-radius:var(--radius-lg)]">
       <div className="ember-divider h-[3px] w-full opacity-80" />
@@ -226,7 +229,7 @@ function EmberFooter() {
                 {group.title}
               </div>
               <ul className="mt-3.5 space-y-2.5">
-                {group.links.map((link) => (
+                {group.links.map((link) => (link.to === cupPath && !cupOn ? null : (
                   <li key={`${group.title}-${link.label}`}>
                     <Link
                       to={link.to}
@@ -235,7 +238,7 @@ function EmberFooter() {
                       {link.label}
                     </Link>
                   </li>
-                ))}
+                )))}
               </ul>
             </div>
           ))}
@@ -272,6 +275,7 @@ function EmberFooter() {
 
 /** EVO：黑 / 白 / 蓝 三平面横条，0 圆角、左对齐大字号 */
 function EvoFooter() {
+  const cupOn = cupVisible(useAuthStore.getState().user?.role);
   const brand = useBrand();
   return (
     <footer className="relative border-t border-line/70">
@@ -303,7 +307,7 @@ function EvoFooter() {
                     {group.title}
                   </div>
                   <ul className="mt-3.5 space-y-2.5">
-                    {group.links.map((link) => (
+                    {group.links.map((link) => (link.to === cupPath && !cupOn ? null : (
                       <li key={`${group.title}-${link.label}`}>
                         <Link
                           to={link.to}
@@ -312,7 +316,7 @@ function EvoFooter() {
                           {link.label}
                         </Link>
                       </li>
-                    ))}
+                    )))}
                   </ul>
                 </div>
               ))}
@@ -402,6 +406,7 @@ export function AppShell() {
   const location = useLocation();
   const inStore = !!useMatch("/store/*");
   const user = useAuthStore((state) => state.user);
+  const cupOn = cupVisible(user?.role);
   const logout = useAuthStore((state) => state.logout);
   // 主题×角色矩阵闸：登录态变化时把角色喂进偏好模块，重算 SKINS 并弹走越权皮肤。
   const skinRole = user?.role ?? null;
@@ -496,7 +501,7 @@ export function AppShell() {
   }
 
   // 隐藏模块先滤掉，顶部导航与移动端抽屉共用这一份（后面 /organizer 另外追加）。
-  const nav = NAV.filter((item) => !isEvoHidden(item.to));
+  const nav = NAV.filter((item) => !isEvoHidden(item.to) && (item.to !== cupPath || cupOn));
 
   return (
     <div className="relative min-h-screen">

@@ -42,8 +42,8 @@ const Teams = lazyPage(() => import("@/pages/Teams"));
 const Transfers = lazyPage(() => import("@/pages/Transfers"));
 const TournamentDetail = lazyPage(() => import("@/pages/TournamentDetail"));
 const Tournaments = lazyPage(() => import("@/pages/Tournaments"));
-// 波 P118：杯赛页转正——路由无条件注册（原先只有 dev:cup 模式才挂）。
-const WorldsEdgeCup = lazyPage(() => import("@/features/worlds-edge/WorldsEdgeCup"));
+// 波 P118 转正无条件注册；波 P118.1 起过 CupGate 测试闸（设计设置开 + 角色白名单）。
+const CupGate = lazyPage(() => import("@/features/worlds-edge/CupGate"));
 const Tools = lazyPage(() => import("@/pages/Tools"));
 
 /**
@@ -104,7 +104,7 @@ export default function App() {
       >
         <RouteErrorBoundary resetKey={location.pathname + location.search}>
         <Routes>
-          <Route path={cupPath} element={<WorldsEdgeCup />} />
+          <Route path={cupPath} element={<CupGate />} />
           <Route element={<AppShell />}>
             <Route index element={<Home />} />
             <Route path="tournaments" element={<Tournaments />} />

@@ -22,6 +22,10 @@ export interface SiteSettings {
    * 缺键 = 全员开放；有键 = 白名单。默认主题由 preferences 侧恒开放。
    */
   roleAccess: Record<string, string[]>;
+  /** 世界尽头杯总闸（波 P118.1 测试期）：后台设计设置控制；缺键 = 收起。 */
+  cupEnabled: boolean;
+  /** 杯赛可见角色白名单；空 = 全员可见（开关打开时）。 */
+  cupRoles: string[];
 }
 
 /** 回落值必须永远是「最保守」的那套：不认域名、不锁皮肤、不屏蔽、默认交给前端。 */
@@ -31,7 +35,19 @@ const EMPTY_SETTINGS: SiteSettings = {
   defaultSkin: "",
   disabledSkins: [],
   roleAccess: {},
+  cupEnabled: false,
+  cupRoles: [],
 };
+
+/**
+ * 杯赛单页对某个角色是否可见：总闸打开，且（白名单为空 或 命中白名单）。
+ * 未登录传 null——白名单非空时对游客收起。导航、footer、路由闸三处共用。
+ */
+export function cupVisible(role?: string | null): boolean {
+  if (!current.cupEnabled) return false;
+  if (current.cupRoles.length === 0) return true;
+  return !!role && current.cupRoles.includes(role);
+}
 
 /** 全站请求都走 /api 前缀（见 lib/api.ts）。这是公开接口，不带登录态。 */
 const SETTINGS_PATH = "/api/public/settings";
@@ -134,6 +150,10 @@ interface RawSiteSettings {
   disabled_skins?: unknown;
   roleAccess?: unknown;
   role_access?: unknown;
+  cupEnabled?: unknown;
+  cup_enabled?: unknown;
+  cupRoles?: unknown;
+  cup_roles?: unknown;
   /** 统一响应信封 {data: ...}（见后端 respond.go）。 */
   data?: unknown;
 }
@@ -156,7 +176,30 @@ function readSiteSettings(payload: unknown): SiteSettings {
     defaultSkin: readSkin(inner.defaultSkin ?? inner.default_skin),
     disabledSkins: readSkinList(inner.disabledSkins ?? inner.disabled_skins),
     roleAccess: readRoleAccess(inner.roleAccess ?? inner.role_access),
+    cupEnabled: readBool(inner.cupEnabled ?? inner.cup_enabled),
+    cupRoles: readRoleList(inner.cupRoles ?? inner.cup_roles),
   };
+}
+
+/** 布尔开关：只认明确的 true——缺失 / 写错按关处理（杯赛闸缺省收起）。 */
+function readBool(value: unknown): boolean {
+  return value === true;
+}
+
+/** 角色列表：数组或逗号串都认；脏项跳过，白名单校验由后端写口兜住。 */
+function readRoleList(value: unknown): string[] {
+  const raw = Array.isArray(value)
+    ? value
+    : typeof value === "string"
+      ? value.split(/[\s,]+/)
+      : [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") continue;
+    const role = item.trim().toLowerCase();
+    if (role && !out.includes(role)) out.push(role);
+  }
+  return out;
 }
 
 /** 皮肤名：小写去空；认不出的值原样返回，由 preferences 的白名单再挡一层。 */

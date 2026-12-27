@@ -272,7 +272,7 @@ func (s *Service) PublicSettings() (PublicSettings, error) {
 		return PublicSettings{EVODomains: []string{}}, databaseUnavailable()
 	}
 	var rows []model.Setting
-	if err := s.DB.Where("key IN ?", []string{SettingEVODomains, SettingEVOLock, SettingThemeDefaultSkin, SettingThemeDisabledSkins, SettingThemeRoleAccess}).
+	if err := s.DB.Where("key IN ?", []string{SettingEVODomains, SettingEVOLock, SettingThemeDefaultSkin, SettingThemeDisabledSkins, SettingThemeRoleAccess, SettingCupEnabled, SettingCupRoles}).
 		Find(&rows).Error; err != nil {
 		return PublicSettings{EVODomains: []string{}}, ErrFromDB(err, "读取站点设置失败")
 	}
@@ -298,6 +298,11 @@ type PublicSettings struct {
 	// RoleAccess 是「主题 × 角色」矩阵：皮肤 → 允许使用该皮肤的角色键列表。
 	// 缺键 = 全员开放；有键 = 白名单（空列表 = 谁都用不了，默认主题除外）。
 	RoleAccess map[string][]string `json:"roleAccess"`
+	// CupEnabled 是世界尽头杯单页的总闸（波 P118.1）：测试期由后台设计设置控制，
+	// 缺键 = false（收起）——新键缺省走「最保守」惯例，勾上才放出去。
+	CupEnabled bool `json:"cupEnabled"`
+	// CupRoles 是杯赛可见角色白名单（与主题矩阵同一份角色键口径）；空 = 全员。
+	CupRoles []string `json:"cupRoles"`
 }
 
 const (
@@ -312,6 +317,11 @@ const (
 	SettingThemeDisabledSkins = "theme.disabledSkins"
 	// SettingThemeRoleAccess 是主题×角色矩阵键（JSON：皮肤 → 角色键列表）。
 	SettingThemeRoleAccess = "theme.roleAccess"
+
+	// SettingCupEnabled 是世界尽头杯单页总闸（"true" / "false"，波 P118.1 测试期）。
+	SettingCupEnabled = "cup.enabled"
+	// SettingCupRoles 是杯赛可见角色白名单（逗号分隔角色键；空 = 全员）。
+	SettingCupRoles = "cup.roles"
 
 	// evoDomainMaxCount 是域名列表上限。
 	//
@@ -332,6 +342,7 @@ func settingsFromRows(rows []model.Setting) PublicSettings {
 		EVODomains:    []string{},
 		DisabledSkins: []string{},
 		RoleAccess:    map[string][]string{},
+		CupRoles:      []string{},
 	}
 	for _, row := range rows {
 		switch row.Key {
@@ -345,6 +356,10 @@ func settingsFromRows(rows []model.Setting) PublicSettings {
 			out.DisabledSkins = parseSkinList(row.Value)
 		case SettingThemeRoleAccess:
 			out.RoleAccess = parseRoleAccess(row.Value)
+		case SettingCupEnabled:
+			out.CupEnabled = row.Value == "true"
+		case SettingCupRoles:
+			out.CupRoles = parseCupRoles(row.Value)
 		}
 	}
 	return out
@@ -446,6 +461,9 @@ type ThemeSettingsView struct {
 	EVOLock       bool     `json:"evoLock"`
 	// RoleAccess 是主题×角色矩阵（与 PublicSettings 同形状，设计设置页直接编辑）。
 	RoleAccess map[string][]string `json:"roleAccess"`
+	// CupEnabled / CupRoles 是世界尽头杯测试闸（波 P118.1）：设计设置页直接编辑。
+	CupEnabled bool     `json:"cupEnabled"`
+	CupRoles   []string `json:"cupRoles"`
 }
 
 // ThemeSettingsInput 是 UpdateThemeSettings 的入参。
@@ -456,6 +474,8 @@ type ThemeSettingsInput struct {
 	EVODomains    *[]string
 	EVOLock       *bool
 	RoleAccess    *map[string][]string
+	CupEnabled    *bool
+	CupRoles      *[]string
 }
 
 // themeSkins 是皮肤白名单：与前端 preferences.ts 的 ALL_SKINS 同一份口径。
@@ -479,6 +499,7 @@ func (s *Service) themeSettings() (ThemeSettingsView, error) {
 	var rows []model.Setting
 	if err := s.DB.Where("key IN ?", []string{
 		SettingEVODomains, SettingEVOLock, SettingThemeDefaultSkin, SettingThemeDisabledSkins, SettingThemeRoleAccess,
+		SettingCupEnabled, SettingCupRoles,
 	}).Find(&rows).Error; err != nil {
 		return empty, ErrFromDB(err, "读取设计设置失败")
 	}
@@ -489,6 +510,8 @@ func (s *Service) themeSettings() (ThemeSettingsView, error) {
 		EVODomains:    pub.EVODomains,
 		EVOLock:       pub.EVOLock,
 		RoleAccess:    pub.RoleAccess,
+		CupEnabled:    pub.CupEnabled,
+		CupRoles:      pub.CupRoles,
 	}, nil
 }
 
@@ -498,7 +521,8 @@ func (s *Service) themeSettings() (ThemeSettingsView, error) {
 // 屏蔽列表里出现默认主题属于自相矛盾，整笔 400，不做静默取舍。
 func (s *Service) UpdateThemeSettings(actor *model.User, in ThemeSettingsInput) (ThemeSettingsView, error) {
 	empty := ThemeSettingsView{DisabledSkins: []string{}, EVODomains: []string{}, RoleAccess: map[string][]string{}}
-	if in.DefaultSkin == nil && in.DisabledSkins == nil && in.EVODomains == nil && in.EVOLock == nil && in.RoleAccess == nil {
+	if in.DefaultSkin == nil && in.DisabledSkins == nil && in.EVODomains == nil && in.EVOLock == nil && in.RoleAccess == nil &&
+		in.CupEnabled == nil && in.CupRoles == nil {
 		return empty, BadRequest("没有要更新的设计设置")
 	}
 	if err := s.RequirePermissionForUser(actor, PermThemeManage); err != nil {
@@ -574,6 +598,20 @@ func (s *Service) UpdateThemeSettings(actor *model.User, in ThemeSettingsInput) 
 		rows = append(rows, &model.Setting{Key: SettingThemeRoleAccess, Value: string(encoded), UpdatedBy: actor.ID, UpdatedAt: now})
 		detail = append(detail, "roleAccess="+string(encoded))
 	}
+	if in.CupEnabled != nil {
+		current.CupEnabled = *in.CupEnabled
+		rows = append(rows, &model.Setting{Key: SettingCupEnabled, Value: strconv.FormatBool(*in.CupEnabled), UpdatedBy: actor.ID, UpdatedAt: now})
+		detail = append(detail, "cupEnabled="+strconv.FormatBool(*in.CupEnabled))
+	}
+	if in.CupRoles != nil {
+		list, err2 := normalizeCupRoles(*in.CupRoles)
+		if err2 != nil {
+			return empty, err2
+		}
+		current.CupRoles = list
+		rows = append(rows, &model.Setting{Key: SettingCupRoles, Value: strings.Join(list, ","), UpdatedBy: actor.ID, UpdatedAt: now})
+		detail = append(detail, "cupRoles=["+strings.Join(list, ",")+"]")
+	}
 
 	if s.DB == nil {
 		return empty, databaseUnavailable()
@@ -595,6 +633,52 @@ func (s *Service) UpdateThemeSettings(actor *model.User, in ThemeSettingsInput) 
 
 	s.RecordAudit(actor, "settings.theme", "setting", "", strings.Join(detail, " "))
 	return current, nil
+}
+
+// cupRoleKeys 是杯赛可见角色的合法键：与前端 Design.tsx 的 MATRIX_ROLES /
+// 后端 model.Roles() 同一份口径（波 P118.1 起杯赛闸复用主题矩阵的角色键）。
+var cupRoleKeys = []string{"admin", "maintainer", "organizer", "captain", "player"}
+
+// normalizeCupRoles 写路径校验：小写、去重、只认白名单键。空列表 = 全员可见。
+func normalizeCupRoles(list []string) ([]string, error) {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(list))
+	for _, raw := range list {
+		role := strings.ToLower(strings.TrimSpace(raw))
+		if role == "" {
+			continue
+		}
+		known := false
+		for _, key := range cupRoleKeys {
+			if key == role {
+				known = true
+				break
+			}
+		}
+		if !known {
+			return nil, BadRequest("杯赛可见角色不合法：%s", role)
+		}
+		if !seen[role] {
+			seen[role] = true
+			out = append(out, role)
+		}
+	}
+	return out, nil
+}
+
+// parseCupRoles 读路径解析：逗号分隔、去空、去重，不做白名单（读口宽容）。
+func parseCupRoles(value string) []string {
+	out := make([]string, 0, 3)
+	seen := map[string]bool{}
+	for _, part := range strings.Split(value, ",") {
+		role := strings.ToLower(strings.TrimSpace(part))
+		if role == "" || seen[role] {
+			continue
+		}
+		seen[role] = true
+		out = append(out, role)
+	}
+	return out
 }
 
 // isThemeSkin 是皮肤白名单判定。

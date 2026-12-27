@@ -162,6 +162,8 @@ type themeSettingsInput struct {
 	EVODomains    *[]string            `json:"evoDomains"`
 	EVOLock       *bool                `json:"evoLock"`
 	RoleAccess    *map[string][]string `json:"roleAccess"`
+	CupEnabled    *bool                `json:"cupEnabled"`
+	CupRoles      *[]string            `json:"cupRoles"`
 }
 
 // updateTheme 保存设计设置：PATCH /api/admin/settings/theme。
@@ -179,6 +181,8 @@ func (h *settingsHandler) updateTheme(c *gin.Context) {
 		EVODomains:    in.EVODomains,
 		EVOLock:       in.EVOLock,
 		RoleAccess:    in.RoleAccess,
+		CupEnabled:    in.CupEnabled,
+		CupRoles:      in.CupRoles,
 	})
 	if err != nil {
 		respondError(c, err)

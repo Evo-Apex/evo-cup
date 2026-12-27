@@ -52,6 +52,7 @@
 |---|---|---|---|
 | **P116** | **二维码生成页**（占用 · 已完成 v35.18.5） | 后台 `/admin/qr`：13 预设页面地图 + 赛事选择器 + 自定义 URL 白名单 + utm + PNG/SVG 导出；赛事行按钮 `?t=slug` 深链 | 小 |
 | **P118** | **娱乐赛投票删除 + 杯赛页转正**（占用 · 已完成 v35.19.3） | casualVotes 全链删除（model/handler/两页/权限键/阈值设置/备份表/locale），**mode=casual 保留**；PR #8 世界尽头杯路由无条件注册、nav 字标接管投票位 | 小 |
+| **P118.2** | **杯赛测试闸**（占用 · 已完成 v35.19.5） | 设计设置加 cup.enabled 总开关 + cup.roles 角色白名单（theme 端点复用）；CupGate 路由闸 + 导航/footer 过滤 | 小 |
 | **P117** | **JWT 密钥隔离与轮换** | dev/prod 分密钥 + 生产轮换 + `iss/jti` 校验 + 铸 token 工具护栏 + 轮换后老 token 宽限窗（双密钥并行 N 小时）+ api-e2e 加「铸的 token 打不进来」断言 | 中 |
 | P118 | nil-slice / 分页残留收尾 | `maxTournamentOffset`、`transferHallMaxLimit` 两处定性或上分页；nil slice 全库扫荡第二遍（P102 之后新增的 handler） | 小 |
 | P119 | lint 进门禁 | 22 处 warn 逐条判修 → 规则升 `error` → `ci-local.ps1` + release.yml 加 eslint 步（跟 version-gate 并列） | 小 |
