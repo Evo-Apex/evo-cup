@@ -1,5 +1,26 @@
 # ApexNexus 更新记录
 
+## v35.19.2 — 波 P117.1：三个生产暴露的 bug——列名扫空 / 无分页 / OCR 挂了压满 manual（2026-12-27）
+
+v35.19.0 上线后爸爸打开后台两个页面：预审界面截图全空、没有分页；选手审核页所有用户一律 70% 人工细看。三个独立 bug，都是本地自测抓不到的形状。
+
+- **① 队列三个字段静默扫成零值**。`QueueItem` 的 `RankURL` / `HistURL` / `SubmAt` 没写 `gorm:"column:"`，gorm 从字段名推列名得到 `rank_url` / `hist_url` / `subm_at`，而 `Queue()` 的 Select 出的是 `u.rank_screenshot_url` / `u.history_rank_screenshot_url` / `u.created_at`——**一个都对不上**。gorm 对扫不进去的列不报错不警告，静默留零值。生产上的表现是「截图全空但 `rankSlot.url` 有值」：前端图走 `row.rankScreenshotUrl` 拿空串，框和结论走 `pr.rank_slot` 那个 jsonb（列名对得上）反而都在。`PreauditSummaries` 同一个 Select 也漏。图本身 HTTP 是 200、264158 字节、`RIFF/WEBP/VP8` 头正常，`-thumb.webp` 也在（20356 字节）——纯粹是字段没接上。
+
+- **② 没有分页**。前端 `p.set("limit", "50")` 写死、没有 offset 也没有翻页控件，`total` 后端老实返回了 652 但没人用。挂上 P103 的 `Pager`，`offset` 走 `(page-1)*pageSize`，换筛选回第一页——不然在第 7 页改成 tier=manual、结果只剩 2 页，请求带着 offset=150 打过去队列一片空白而 total 明明不是 0。
+
+- **③ OCR 没回话跟「图里真没字」被当成同一件事**。`oneSlot` 里 sidecar 报错就 `boxes = nil`，然后照样跑 `AnalyzeSlot`——0 个 box 走 tiebreak 兜底落到 `empty`，两个 `empty` 撞中「两槽都判不出型」这条硬规则。**后果不是精度差一点，是整个分档塌掉**：生产 387 行 tier 全是 manual、rules 全是那一条、置信度全 70（`fewLines 14 + soloWeak 8 + penNoSeasonR 8`）。审核员看到的是「每个人都得细看」。而 `errorReason` 也是空的——`oerr` 只被用来置 nil 就丢掉了，`ocrVersion` 空着，页面上完全读不出是 OCR 没了。
+
+- **③ 的修法分三层**。`oneSlot` 记住 `ocrDead`，槽 kind 标成新的 `no-ocr` 而不是 `empty`——这一步顺带修掉两个连带的错扣：`soloWeak` 的 case 列表不含 `no-ocr` 所以不再白扣 8 分，硬规则那条只认 `empty` 所以不再命中。`Tier` 加 `ocrDead` 参数，**落 look 不落 manual**：manual 是「规则抓到了东西，逐条对」，这里是证据缺失，规则一条都没抓到；落 look 之后工作量等于没上预审，而不是被推进细看档挨个查。同图硬拦截排在 `ocrDead` 前面，优先级更高。`Analyze` 末尾把被吞的错误写进 `errorReason`。
+
+- **验证**。废端口 8999 打 60 人：改之前全压 manual 70%，改之后 `auto 0 / fast 0 / look 59 / manual 1`，那唯一的 manual 是 305 的铁同图（同图 > no-ocr，顺序对），11 秒跑完。全量 477 人回归见下表——分档跟 v5 完全一致，no-ocr 那条路径只在 OCR 真挂时才生效。
+
+| 轮 | auto | fast | look | manual | 已审错判 |
+|---|---|---|---|---|---|
+| v5（P117 原版） | 230 | 119 | 64 | 64 | 0 |
+| v6（P117.1） | 见下 | | | | |
+
+- **教训**：`go get` 会顺手改 go.mod 第一行（P117 那次卡死 CI），`gorm` 会顺手推列名（这次三个字段全空）——**两个都是「工具帮你做了决定但只在一个地方告诉你」**。前者 `git diff go.mod` 看第一行，后者 Select 出非默认列名时字段必须显式写 column tag。
+
 ## v35.19.1 — 波 P117 补一刀：Dockerfile 的 Go 版本漂移把发布镜像卡死（2026-12-27）
 
 - **症状**：推完 `v35.19.0` 后台「版本更新」页最新还是 35.18.6，页面提示「刚推完 tag 但 Updater 的 5 分钟 manifest 缓存还没过期」——像是缓存没到，实际是 **release.json 压根没生成**，「发布清单」job 被 skip。

@@ -730,7 +730,13 @@ func (e *Engine) Analyze(userID, rankURL, histURL string) (*model.PreauditResult
 	res.BoxesRank, res.BoxesHist = rankBoxes, histBoxes
 	res.Rules, res.SoftSignals, res.Suggestions = rules, soft, sugg
 	res.Confidence = conf
-	res.Tier, res.TierLabel = e.Tier(conf, rankSlot, histSlot, res.DupKind != "", rules)
+	// OCR 整体有没有出过东西。e.ocrVersion 是 sidecar 应答里带的版本号，
+	// 只要有一次成功就非空；空 = 这一批从头到尾没拿到过文字信号。
+	ocrDead := e.ocrVersion == ""
+	if ocrDead && res.ErrorReason == "" {
+		res.ErrorReason = "OCR sidecar 无响应——本条只有图没有文字结论"
+	}
+	res.Tier, res.TierLabel = e.Tier(conf, rankSlot, histSlot, res.DupKind != "", rules, ocrDead)
 	return res, nil
 }
 
@@ -741,6 +747,7 @@ func (e *Engine) oneSlot(slotName, u string) (*model.PreauditSlot, []model.Preau
 	if ver != "" && e.ocrVersion == "" {
 		e.ocrVersion = ver
 	}
+	ocrDead := oerr != nil
 	if oerr != nil {
 		// sidecar 挂了不整条判死：图还在，尺寸和同图照算，只是没有文字信号。
 		boxes = nil
@@ -765,6 +772,16 @@ func (e *Engine) oneSlot(slotName, u string) (*model.PreauditSlot, []model.Preau
 	e.satMap[u] = sat
 
 	s, bs := AnalyzeSlot(slotName, u, w, h, boxes, e.hash[u], g, sat, e.S)
+	// 「OCR 没回话」和「图里真没字」必须分成两个 kind。
+	//
+	// 混在一起的时候后果不是精度差一点，是**整个分档塌掉**：no-OCR 的槽走
+	// tiebreak 兜底落到 empty，两个 empty 命中「两槽都判不出型」这条硬规则，
+	// 于是 sidecar 一挂 652 人全部压进 manual 档、全 70%（fewLines 14 +
+	// soloWeak 8 + penNoSeasonR 8）。生产上就是这么翻的——387 行 tier 全是
+	// manual、rules 全是那一条。审核员看到的是「每个人都得细看」。
+	if ocrDead && s != nil && s.NLines == 0 {
+		s.Kind = "no-ocr"
+	}
 	return s, bs, nil
 }
 
@@ -900,12 +917,19 @@ func (e *Engine) suggest(r, h *model.PreauditSlot, dup bool, rules, soft []strin
 }
 
 // Tier 分档。同图硬拦截在第一行。
-func (e *Engine) Tier(conf int, r, h *model.PreauditSlot, dup bool, rules []string) (model.PreauditTier, string) {
+func (e *Engine) Tier(conf int, r, h *model.PreauditSlot, dup bool, rules []string, ocrDead bool) (model.PreauditTier, string) {
 	if dup {
 		return model.PreauditTierManual, "人工细看"
 	}
 	if len(rules) > 0 {
 		return model.PreauditTierManual, "人工细看"
+	}
+	// OCR 全批没出东西 = 预审降级成「只有图、没有结论」。落 look 不落 manual：
+	// manual 是「规则抓到了东西，逐条对」，这里规则一条都没抓到，是证据缺失。
+	// 落 look 之后审核员的工作量等于没上预审（打开图自己看），而不是被
+	// 「两槽都判不出型」推进细看档挨个查。同图硬拦截还在上面，那个优先级更高。
+	if ocrDead {
+		return model.PreauditTierLook, "看图判断"
 	}
 	split := false
 	tiny := false

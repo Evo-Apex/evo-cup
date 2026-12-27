@@ -108,6 +108,7 @@ func (p *Preaudit) PreauditSummaries(userIDs []string) (map[string]preaudit.Queu
 		Where("u.id IN ?", userIDs).
 		Select(`u.id, u.username, u.nickname, u.ea_id, u.qq, u.avatar_url,
 			u.rank_screenshot_url, u.history_rank_screenshot_url, u.verify_status,
+			u.created_at AS subm_at,
 			pr.user_id, pr.tier, pr.tier_label, pr.confidence, pr.rules, pr.soft_signals, pr.suggestions,
 			pr.dup_kind, pr.dup_distance, pr.dup_ncc, pr.engine_version, pr.computed_at`).
 		Scan(&rows).Error

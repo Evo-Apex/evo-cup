@@ -188,10 +188,18 @@ type QueueItem struct {
 	EAID         string                 `json:"eaId"`
 	QQ           string                 `json:"qq"`
 	AvatarURL    string                 `json:"avatarUrl"`
-	RankURL      string                 `json:"rankScreenshotUrl"`
-	HistURL      string                 `json:"historyRankScreenshotUrl"`
+	// 这三个必须带 column tag。
+	//
+	// gorm 从字段名推列名：RankURL → rank_url、HistURL → hist_url、
+	// SubmAt → subm_at。可下面 Scan 的 Select 出的是 u.rank_screenshot_url /
+	// u.history_rank_screenshot_url / u.updated_at——**一个都对不上，三个全扫成零值**。
+	// 生产上表现为「截图全空但 rankSlot.url 有值」：前端图走 row.rankScreenshotUrl
+	// 拿到空串，框和结论走 pr.rank_slot 那个 jsonb（列名对得上）反而都在。
+	// 不报错、不警告，扫不进去就是静默零值。
+	RankURL      string                 `json:"rankScreenshotUrl" gorm:"column:rank_screenshot_url"`
+	HistURL      string                 `json:"historyRankScreenshotUrl" gorm:"column:history_rank_screenshot_url"`
 	VerifyStatus string                 `json:"verifyStatus"`
-	SubmAt       time.Time              `json:"submittedAt"`
+	SubmAt       time.Time              `json:"submittedAt" gorm:"column:subm_at"`
 	// Verdict 是「最近一次人工判决」，从 join 里拍平的那几列扫进来。
 	//
 	// 必须 gorm:"-"：不加的话 gorm 看它是结构体指针就当关联关系解析，
@@ -256,7 +264,8 @@ func (r *Runner) Queue(status, tier, q string, limit, offset int) ([]QueueItem, 
 	var rows []QueueItem
 	if err := scope(r.db.Model(&model.User{})).
 		Select(`u.id, u.username, u.nickname, u.ea_id, u.qq, u.avatar_url,
-			u.rank_screenshot_url, u.history_rank_screenshot_url, u.verify_status, u.updated_at,
+			u.rank_screenshot_url, u.history_rank_screenshot_url, u.verify_status,
+			u.created_at AS subm_at,
 			pr.user_id, pr.tier, pr.tier_label, pr.confidence, pr.rules, pr.soft_signals, pr.suggestions,
 			pr.dup_kind, pr.dup_distance, pr.dup_ncc, pr.rank_slot, pr.hist_slot, pr.boxes_rank, pr.boxes_hist,
 			pr.engine_version, pr.ocr_version, pr.duration_ms, pr.error_reason, pr.computed_at,

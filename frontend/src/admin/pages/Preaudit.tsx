@@ -46,6 +46,7 @@ import {
   type PreauditSummary,
 } from "@/admin/components/PreauditKit";
 import { VERIFY_FILTERS } from "@/admin/components/verifyStatus";
+import { Pager } from "@/admin/components/Pager";
 
 /**
  * /admin/preaudit —— 选手截图预审的设置页与队列页。
@@ -106,6 +107,8 @@ export default function PreauditPage() {
   const [open, setOpen] = useState<QueueRow | null>(null);
   const [running, setRunning] = useState(false);
   const [toast, setToast] = useState<string>("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const flash = useCallback((m: string) => {
     setToast(m);
@@ -117,8 +120,18 @@ export default function PreauditPage() {
     if (status) p.set("status", status);
     if (tier && tier !== "all") p.set("tier", tier);
     if (q.trim()) p.set("q", q.trim());
-    p.set("limit", "50");
+    p.set("limit", String(pageSize));
+    // offset 而不是 page：后端 Queue 收的是 offset（P117 就是收了 limit 没给
+    // 前端翻页的入口，652 人硬塞进 limit=50 的一屏，「没有分页」其实是
+    // 「没有第二页」——数据只取了 50 条，total 倒是老实返回了 652）。
+    if (page > 1) p.set("offset", String((page - 1) * pageSize));
     return p.toString();
+  }, [status, tier, q, page, pageSize]);
+
+  // 换筛选就回第一页。不然在第 7 页改成 tier=manual、结果只剩 2 页，
+  // 请求带着 offset=150 打过去，队列一片空白而 total 明明不是 0。
+  useEffect(() => {
+    setPage(1);
   }, [status, tier, q]);
 
   const queue = useQuery({
@@ -321,6 +334,14 @@ export default function PreauditPage() {
               </tbody>
             </TableWrap>
           )}
+          <Pager
+            total={queue.data?.total ?? 0}
+            page={page}
+            pageSize={pageSize}
+            onPage={setPage}
+            onPageSize={setPageSize}
+            sizes={[25, 50, 100, 200]}
+          />
         </Panel>
       )}
 
@@ -402,8 +423,8 @@ function QueueTr({
       </TD>
       <TD>
         <div className="flex items-center gap-1.5">
-          <Thumb src={row.rankScreenshotUrl} label="排位数据页" />
-          <Thumb src={row.historyRankScreenshotUrl} label="勋章墙" />
+          <Thumb src={shotURL(row, "rank")} label="排位数据页" />
+          <Thumb src={shotURL(row, "hist")} label="勋章墙" />
         </div>
       </TD>
       <TD className="max-w-[340px]">
@@ -474,7 +495,24 @@ function PreauditBadgeInline({
   );
 }
 
+/** 截图 URL 取值顺序：预审结果里的 slot.url → users 表的当前值。
+ *
+ *  slot.url 是「算这条结论时那张图」，row.rankScreenshotUrl 是「现在填的那张」。
+ *  两者在选手换过图之后会不一致，而框和 OCR 结论都是对着 slot.url 那张算的——
+ *  以 slot 为准才对得上。生产上前者才是有值的那个：QueueItem.RankURL 少了
+ *  gorm column tag，三个字段全扫成零值（详见 runner.go 那段注释）。 */
+function shotURL(row: QueueRow, which: "rank" | "hist"): string {
+  const slot = which === "rank" ? row.rankSlot : row.histSlot;
+  if (slot?.url) return slot.url;
+  return which === "rank" ? row.rankScreenshotUrl : row.historyRankScreenshotUrl;
+}
+
+/** 截图缩略图。thumbUrl 把 .webp 换成 -thumb.webp，那是头像上传管线的产物；
+ *  rank-proof / history-rank 的上传端点是波 P110 新写的，**没有生成缩略图**，
+ *  所以 -thumb.webp 直接 404。这里加一道 onError 退回原图：缩略图能用就用，
+ *  不能用就退，别再让审核员看一列空格。 */
 function Thumb({ src, label }: { src: string; label: string }) {
+  const [full, setFull] = useState(false);
   if (!src) {
     return (
       <span className="flex h-8 w-11 items-center justify-center border border-dashed border-line text-[10px] text-muted/60">
@@ -484,7 +522,13 @@ function Thumb({ src, label }: { src: string; label: string }) {
   }
   return (
     <span className="block h-8 w-11 overflow-hidden border border-line bg-void/60" title={label}>
-      <img src={thumbUrl(src)} alt={label} loading="lazy" className="h-full w-full object-cover" />
+      <img
+        src={full ? src : thumbUrl(src)}
+        alt={label}
+        loading="lazy"
+        className="h-full w-full object-cover"
+        onError={() => setFull(true)}
+      />
     </span>
   );
 }
@@ -570,8 +614,8 @@ function DetailDialog({
           <div className="space-y-2">
             <BoxLegend />
             <AnnotatedCompare
-              rank={row.rankScreenshotUrl}
-              hist={row.historyRankScreenshotUrl}
+              rank={shotURL(row, "rank")}
+              hist={shotURL(row, "hist")}
               boxesRank={res?.boxesRank}
               boxesHist={res?.boxesHist}
             />
@@ -629,6 +673,18 @@ function DetailDialog({
   );
 }
 
+/** 判型结果的中文。no-ocr 是波 P117.1 新加的：sidecar 没回话的槽
+ *  以前跟「图里真没字」一样落到 empty，两条 empty 又撞中「两槽都判不出型」
+ *  硬规则，sidecar 一挂整库压 manual。分开之后这里能直接读出来是哪种。 */
+const KIND_LABEL: Record<string, string> = {
+  "badge-wall": "勋章墙",
+  career: "生涯数据页",
+  "crop-guess": "裁切猜测",
+  "no-ocr": "OCR 无输出",
+  empty: "判不出型",
+  other: "其他",
+};
+
 function SlotCard({ title, slot }: { title: string; slot?: PreauditResult["rankSlot"] }) {
   if (!slot) {
     return (
@@ -644,7 +700,7 @@ function SlotCard({ title, slot }: { title: string; slot?: PreauditResult["rankS
         </span>
       </div>
       <div className="flex flex-wrap gap-1 text-[10px]">
-        <Chip>{slot.kind}</Chip>
+        <Chip>{KIND_LABEL[slot.kind] ?? slot.kind}</Chip>
         {slot.season > 0 && <Chip>赛季 {slot.season}</Chip>}
         {slot.mode && <Chip>模式 {slot.mode}</Chip>}
         {slot.isRanked ? <Chip tone="ok">排位</Chip> : <Chip tone="warn">非排位</Chip>}

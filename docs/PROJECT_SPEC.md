@@ -3,7 +3,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 项目名称 | ApexNexus（EVO CUP · Apex 枢纽） |
-| 文档版本 | v35.19.1 / 随代码同步（波 P117：截图预审管线进生产——四档分流 auto 48.2% 零错 + 高亮框，Go 规则引擎 + Python OCR sidecar） |
+| 文档版本 | v35.19.2 / 随代码同步（波 P117.1：预审生产三修——gorm 列名扫空 / 队列分页 / OCR 挂掉降级 look，Go 规则引擎 + Python OCR sidecar） |
 | 状态 | 生产运行（evo.apexcup.xyz，v35.17.19）；283 路由 · 72 张 AutoMigrate 表 · 34 权限键 · 47 个 SQL 迁移 · 26 个后台页 |
 | 技术栈 | React 19 + TypeScript + Vite 6 + Tailwind CSS 4 / Go 1.26 + Gin + GORM / PostgreSQL 16 + Redis 7 |
 | 部署形态 | Docker Compose（web + api + postgres + redis）+ Updater 自更新守护进程，冷门高位端口 |
@@ -202,6 +202,9 @@ ApexNexus 是面向 Apex 玩家的**社区赛报名、小队集结与自动化�
 
 
 139. 发布链 Go 版本口径统一（波 P117 补一刀 · v35.19.1）：推完 v35.19.0 后台最新还是 35.18.6，「发布清单」job 被 skip——release.json 压根没生成，不是页面说的 manifest 缓存没过期。根因 `go: go.mod requires go >= 1.26.0 (running go 1.25.14; GOTOOLCHAIN=local)`：P117 加 `golang.org/x/image` 时 go get 把 go.mod 的 `go 1.25` 抬到 `go 1.26.0`（x/image v0.49.0 自己的 go.mod 就写着 1.26.0），而 `backend/Dockerfile` 还钉 `golang:1.25-alpine`。**同一次 run 两个 Go 版本**——测试 job 用 `go-version-file: backend/go.mod` 装 1.26 所以过了，镜像 job 用 Dockerfile 写死的 1.25 所以 `go mod download` 6 秒拒；ci.yml 也写死 1.25 但 tag push 不触发它，全程无人报警。修法选升 Dockerfile 不降 x/image：v0.29.0 只要求 go 1.23 能绕，但要重扫 951 张图验 webp 解码（740 VP8 + 3 VP8X），省不了一行改动还多一趟全量验证；且 release.yml 早就用 go-version-file 让口径跟 go.mod 走，**Dockerfile 写死版本号才是漂移点**。四处同改：Dockerfile · ci.yml · README badge · SPEC 技术栈。**教训：`go get` 加依赖会顺手改 go 指令行，这一行是跨进程口径，三处读它只有一处会告诉你它变了。**
+
+
+140. 预审生产三修（波 P117.1 · v35.19.2）：v35.19.0 上线后预审界面截图全空、无分页，选手审核页所有用户一律 70% 人工细看。三个独立 bug。**① `QueueItem` 的 `RankURL`/`HistURL`/`SubmAt` 没写 `gorm:"column:"`**，gorm 推列名得 `rank_url`/`hist_url`/`subm_at`，而 Select 出的是 `u.rank_screenshot_url`/`u.history_rank_screenshot_url`/`u.created_at`，一个都对不上——gorm 扫不进去不报错不警告，静默零值；表现为「截图全空但 rankSlot.url 有值」，因为图走 row 的扁平字段、框和结论走 pr.rank_slot 那个 jsonb（列名对得上）。图本身 HTTP 200 / 264158 字节 / RIFF-WEBP-VP8 头正常，`-thumb.webp` 也在。**② 前端 `limit=50` 写死没 offset 没翻页控件**，`total` 后端返回 652 没人用；挂 P103 的 `Pager`，换筛选回第一页（否则第 7 页改筛选带 offset=150 打过去全空而 total 不是 0）。**③ `oneSlot` 里 sidecar 报错只把 boxes 置 nil 就丢掉 `oerr`**，0 个 box 走 tiebreak 落 `empty`，两个 empty 撞中「两槽都判不出型」硬规则——387 行 tier 全 manual、rules 全那一条、置信度全 70（fewLines 14 + soloWeak 8 + penNoSeasonR 8），且 errorReason 也是空的，页面上完全读不出是 OCR 没了。修法三层：新 kind `no-ocr` 与 `empty` 分开（顺带让 `soloWeak` 不白扣 8 分、硬规则不再命中）· `Tier` 加 ocrDead 参数**落 look 不落 manual**（manual 是「规则抓到东西逐条对」，这里是证据缺失；同图拦截排在前面优先级更高）· 被吞的 oerr 写进 errorReason。**验证**：废端口打 60 人，改前全压 manual 70%，改后 auto 0 / fast 0 / look 59 / manual 1，唯一 manual 是 305 的铁同图，11 秒跑完。**教训**：`go get` 顺手改 go.mod 第一行、gorm 顺手推列名，两个都是「工具帮你做了决定但只在一个地方告诉你」。
 
 
 ### 2.2 后续版本（不在 MVP）
