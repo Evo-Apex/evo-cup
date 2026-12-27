@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/form";
 import { cn } from "@/lib/utils";
+import { BRAND_EVO_CUP } from "@/lib/brand";
 import type { TournamentView } from "@/lib/types";
 import { LOGO_AREA_LIMIT, QR_PRESETS, buildQrTarget, logoAreaRatio } from "./qr-target";
 
@@ -19,7 +20,8 @@ import { LOGO_AREA_LIMIT, QR_PRESETS, buildQrTarget, logoAreaRatio } from "./qr-
  * logo 自动升 H、反色实时警告。
  */
 
-const LOGO_SRC = "/assets/brand/apexnexus.png";
+/** EVO CUP 品牌标（补一刀：原先误取 BRAND_APEXNEXUS 的 A 标，爸爸扫出来对的）。 */
+const LOGO_SRC = BRAND_EVO_CUP.logo;
 const PREVIEW_SIZE = 232;
 const EXPORT_SIZES = [512, 1024, 2048];
 

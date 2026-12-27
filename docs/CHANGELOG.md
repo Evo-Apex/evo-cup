@@ -1,4 +1,10 @@
 # ApexNexus 更新记录
+## v35.18.6 — 波 P116 补一刀：二维码中心 logo 换成 EVO CUP 的 E 标（2026-12-27）
+
+- **宝宝扫出来对的**：QrPanel 的 `LOGO_SRC` 取了 `/assets/brand/apexnexus.png`——ApexNexus 的 A 标，品牌位拿错。`brand.ts` 里两个品牌对象并存：`BRAND_APEXNEXUS`（A 标）与 `BRAND_EVO_CUP`（E 标，`logo: /assets/evo/evo.png`，brand.ts:75）。**改成引用 `BRAND_EVO_CUP.logo` 常量**，以后换品牌只动 brand.ts 一处。
+
+- **验收**：tsc 0 · vitest qr 16/16 · 勾 logo 实截图——E 标居中、excavate 挖除正常、18% 边长在 22% 面积限内。
+
 ## v35.18.5 — 波 P116：后台二维码生成页——站内任意页面扫码直达（2026-12-27）
 
 - **场景**（宝宝两条链）：桌贴 / 易拉宝 / 群公告 / 直播覆盖层放码，扫码直达报名页；爸爸点名「不是单纯赛事——反馈页、组队页，选哪个页面出哪个码」。页面选择器因此从设计稿的 9 项预设扩成**站内公开页全量地图**（13 预设分四组：站点 / 赛事与战队 / 选手 / 社区），赛事详情是带 slug 的动态项。

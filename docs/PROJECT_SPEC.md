@@ -3,7 +3,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 项目名称 | ApexNexus（EVO CUP · Apex 枢纽） |
-| 文档版本 | v35.18.5 / 随代码同步（波 P116：后台二维码生成页——站内任意页面出码，赛事行按钮带 slug 深链） |
+| 文档版本 | v35.18.6 / 随代码同步（波 P116 补一刀：二维码中心 logo 换成 EVO CUP 的 E 标，吃 BRAND_EVO_CUP 常量） |
 | 状态 | 生产运行（evo.apexcup.xyz，v35.17.19）；269 路由 · 69 张 AutoMigrate 表 · 34 权限键 · 47 个 SQL 迁移 |
 | 技术栈 | React 19 + TypeScript + Vite 6 + Tailwind CSS 4 / Go 1.25 + Gin + GORM / PostgreSQL 16 + Redis 7 |
 | 部署形态 | Docker Compose（web + api + postgres + redis）+ Updater 自更新守护进程，冷门高位端口 |
