@@ -208,3 +208,42 @@ func (h *cupEntryHandler) register(c *gin.Context) {
 	}
 	respondOK(c, http.StatusOK, entry)
 }
+
+// ---- 公开收集页（波 P126）----
+
+// checkinCreate 是队长的提交入口——无鉴权，路径即门禁。
+func (h *cupEntryHandler) checkinCreate(c *gin.Context) {
+	var in service.CupCheckinInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		respondError(c, service.BadRequest("表单格式不对"))
+		return
+	}
+	entry, err := h.svc.SubmitCupCheckin(in)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, entry)
+}
+
+// checkinList 是审核页数据源——同样路径即门禁。
+func (h *cupEntryHandler) checkinList(c *gin.Context) {
+	entries, err := h.svc.ListCupCheckins()
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, gin.H{"items": entries, "total": len(entries)})
+}
+
+// checkinExportCSV 审核页导出。
+func (h *cupEntryHandler) checkinExportCSV(c *gin.Context) {
+	data, err := h.svc.ExportCupCheckinsCSV()
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.Header("Content-Type", "text/csv; charset=utf-8")
+	c.Header("Content-Disposition", "attachment; filename=cup-checkins.csv")
+	c.Data(200, "text/csv; charset=utf-8", append([]byte{0xEF, 0xBB, 0xBF}, data...))
+}

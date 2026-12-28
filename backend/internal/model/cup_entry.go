@@ -22,6 +22,8 @@ const (
 // CupEntrySource（波 P124）是采集单来源：甲方名单导入，或站内用户自己报名。
 const (
 	CupEntrySourceRoster = "roster" // 甲方 CSV 名单（默认）
+	// CupEntrySourceForm（波 P126）：队长从公开收集页 /cup-checkin 填的。
+	CupEntrySourceForm = "form"
 	CupEntrySourceSelf   = "self"   // 站内用户杯页报名
 )
 
@@ -51,6 +53,9 @@ type CupEntry struct {
 
 	CaptainNick    string `gorm:"size:24;not null" json:"captainNick"`
 	CaptainContact string `gorm:"size:64" json:"captainContact"`
+	// CaptainUsername（波 P126）：收集表单里队长自己填的登录账号。
+	// 开通时优先用它（撞名退回随机 newUsername）；roster 导入的单为空。
+	CaptainUsername string `gorm:"size:32" json:"captainUsername"`
 	Players        []CupPlayer `gorm:"serializer:json;type:jsonb" json:"players"`
 
 	Status CupEntryStatus `gorm:"size:16;not null;default:collected;index" json:"status"`

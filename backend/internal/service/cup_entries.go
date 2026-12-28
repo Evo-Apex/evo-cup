@@ -1,16 +1,20 @@
 package service
 
 import (
+	"bytes"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/YtMour/ApexNexus/backend/internal/model"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // 杯赛系列名单管线（波 P119）——合作赛事的第一公里。
@@ -524,6 +528,11 @@ func (s *Service) ProvisionCupEntries(actor *model.User, in ProvisionCupEntriesI
 		failedAt := -1
 		for i, person := range crew {
 			username := newUsername()
+			// 波 P126：收集表单里队长自己填的账号优先——撞名退回随机。
+			if i == 0 && entry.CaptainUsername != "" && !taken[strings.ToLower(entry.CaptainUsername)] {
+				username = entry.CaptainUsername
+				taken[strings.ToLower(username)] = true
+			}
 			nick := person.Nick
 			if nick == "" {
 				nick = username
@@ -915,4 +924,138 @@ func (s *Service) notifySelfRegistration(entry *model.CupEntry) {
 	for _, a := range admins {
 		_ = s.Notify(a.ID, NotifyCupEntry, title, body, "/admin/cup-entries")
 	}
+}
+
+// ---- 公开收集页（波 P126）----
+
+// CupCheckinInput 是队长收集表单的提交体：账号 + 名称 + 战队信息 + 队员分配。
+type CupCheckinInput struct {
+	CaptainUsername string  `json:"captainUsername"`
+	CaptainNick     string  `json:"captainNick"`
+	CaptainContact  string  `json:"captainContact"`
+	TeamName        string  `json:"teamName"`
+	TeamTag         string  `json:"teamTag"`
+	Members         []CupCheckinMember `json:"members"`
+}
+
+// CupCheckinMember 是一条队员分配行。
+type CupCheckinMember struct {
+	Nick    string `json:"nick"`
+	Contact string `json:"contact"`
+}
+
+var (
+	checkinUsernameRe = regexp.MustCompile(`^[A-Za-z0-9_]{3,24}$`)
+	checkinTagRe      = regexp.MustCompile(`^[A-Za-z0-9]{1,8}$`)
+)
+
+// SubmitCupCheckin 收一纸队长报名表（波 P126）。落 cup_entries：
+// source=form、status=collected，走 P119 既有开通链——表单只是第三种
+// 入口（甲方 CSV / 站内 self / 公开表单），下游一条链。
+//
+// 幂等口径：同 eventKey 同队标——
+//   - 已有 form 单 → 覆盖更新（队长改名单重交；已开通的只改数据不回炉）
+//   - 撞 roster/self 单 → 400，找赛事组
+func (s *Service) SubmitCupCheckin(in CupCheckinInput) (*model.CupEntry, error) {
+	in.CaptainUsername = strings.TrimSpace(in.CaptainUsername)
+	in.CaptainNick = strings.TrimSpace(in.CaptainNick)
+	in.TeamName = strings.TrimSpace(in.TeamName)
+	in.TeamTag = strings.ToUpper(strings.TrimSpace(in.TeamTag))
+	if !checkinUsernameRe.MatchString(in.CaptainUsername) {
+		return nil, BadRequest("账号需为 3-24 位字母、数字或下划线")
+	}
+	if in.CaptainNick == "" || len([]rune(in.CaptainNick)) > 24 {
+		return nil, BadRequest("名称（队长昵称）必填，最多 24 字")
+	}
+	if len([]rune(in.TeamName)) < 2 || len([]rune(in.TeamName)) > 48 {
+		return nil, BadRequest("战队名称需 2-48 字")
+	}
+	if !checkinTagRe.MatchString(in.TeamTag) {
+		return nil, BadRequest("战队缩写需 1-8 位字母或数字")
+	}
+	if len(in.Members) > 6 {
+		return nil, BadRequest("队员最多 6 人")
+	}
+	players := make([]model.CupPlayer, 0, len(in.Members))
+	for i, m := range in.Members {
+		m.Nick = strings.TrimSpace(m.Nick)
+		m.Contact = strings.TrimSpace(m.Contact)
+		if m.Nick == "" {
+			return nil, BadRequest("第 %d 行队员昵称为空——填昵称或删掉这行", i+1)
+		}
+		players = append(players, model.CupPlayer{Nick: m.Nick, Contact: m.Contact})
+	}
+
+	var existing model.CupEntry
+	err := s.DB.Where("event_key = ? AND team_tag = ?", CupEventKey, in.TeamTag).
+		Order("updated_at DESC").First(&existing).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrFromDB(err, "查队标失败")
+	}
+	if err == nil && existing.Source != model.CupEntrySourceForm {
+		return nil, BadRequest("缩写 %s 已经在赛事名单里——报名的事找赛事组确认", in.TeamTag)
+	}
+	if err == nil {
+		// 覆盖更新 form 单——struct Save 而不是 map Updates:players 是
+		// serializer:json 的 jsonb 列,map 路径不走 serializer 直接
+		// 类型炸 42804 (record vs jsonb)。
+		existing.TeamName = in.TeamName
+		existing.CaptainNick = in.CaptainNick
+		existing.CaptainContact = strings.TrimSpace(in.CaptainContact)
+		existing.CaptainUsername = in.CaptainUsername
+		existing.Players = players
+		if existing.Status != model.CupEntryProvisioned {
+			existing.Status = model.CupEntryCollected
+		}
+		if err := s.DB.Save(&existing).Error; err != nil {
+			return nil, ErrFromDB(err, "更新报名表单失败")
+		}
+		return &existing, nil
+	}
+	entry := &model.CupEntry{
+		ID:               uuid.New().String(),
+		EventKey:         CupEventKey,
+		BatchID:          "checkin-" + in.TeamTag,
+		TeamName:         in.TeamName,
+		TeamTag:          in.TeamTag,
+		CaptainNick:      in.CaptainNick,
+		CaptainContact:   strings.TrimSpace(in.CaptainContact),
+		CaptainUsername:  in.CaptainUsername,
+		Players:          players,
+		Status:           model.CupEntryCollected,
+		Source:           model.CupEntrySourceForm,
+	}
+	if err := s.DB.Create(entry).Error; err != nil {
+		return nil, ErrFromDB(err, "报名表单写入失败")
+	}
+	return entry, nil
+}
+
+// ListCupCheckins 是审核页的数据源：全部 form 单，新 submission 在前。
+func (s *Service) ListCupCheckins() ([]model.CupEntry, error) {
+	var entries []model.CupEntry
+	if err := s.DB.Where("event_key = ? AND source = ?", CupEventKey, model.CupEntrySourceForm).
+		Order("created_at DESC").Limit(500).Find(&entries).Error; err != nil {
+		return nil, ErrFromDB(err, "读取表单提交失败")
+	}
+	return entries, nil
+}
+
+// ExportCupCheckinsCSV 审核页导出：与分发清单同列（队名/队标/角色/昵称/用户名/密码）。
+func (s *Service) ExportCupCheckinsCSV() ([]byte, error) {
+	entries, err := s.ListCupCheckins()
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	cw := csv.NewWriter(&buf)
+	_ = cw.Write([]string{"队名", "队标", "角色", "昵称", "联系方式", "账号", "状态"})
+	for _, e := range entries {
+		_ = cw.Write([]string{e.TeamName, e.TeamTag, "captain", e.CaptainNick, e.CaptainContact, e.CaptainUsername, string(e.Status)})
+		for _, p := range e.Players {
+			_ = cw.Write([]string{e.TeamName, e.TeamTag, "member", p.Nick, p.Contact, "", string(e.Status)})
+		}
+	}
+	cw.Flush()
+	return buf.Bytes(), cw.Error()
 }

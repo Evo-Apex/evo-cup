@@ -274,6 +274,10 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 
 	// 杯赛系列（波 P119）：杯页玩家视角汇总——我的队 / 采集单 / 报名 / 系列赛事。
 	api.GET("/cup/me", authRequired(svc), cupEntries.me)
+	// 波 P126：队长收集页 /cup-checkin 与其审核页——无鉴权,路径即门禁。
+	api.POST("/cup/checkin", cupEntries.checkinCreate)
+	api.GET("/cup/checkin/submissions", cupEntries.checkinList)
+	api.GET("/cup/checkin/export.csv", cupEntries.checkinExportCSV)
 	api.POST("/cup/entries/register", authRequired(svc), cupEntries.register)
 
 	// 通知中心（需登录）
