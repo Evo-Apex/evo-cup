@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	crand "crypto/rand"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -368,7 +369,7 @@ func (s *Service) ExportCupEntriesCSV(eventKey string) ([]byte, error) {
 type ProvisionCupEntriesInput struct {
 	IDs      []string `json:"ids"`
 	Prefix   string   `json:"prefix"`   // 用户名前缀（手动设置，2-10 位字母数字）
-	Password string   `json:"password"` // 空 = 每账号随机 8 位数字；手填须 ≥8 位
+	Password string   `json:"password"` // 空 = 每账号随机 9 位数字；手填须 ≥8 位
 	Role     string   `json:"role"`     // 账号角色，默认 player
 }
 
@@ -454,13 +455,9 @@ func (s *Service) ProvisionCupEntries(actor *model.User, in ProvisionCupEntriesI
 		}
 	}
 	password := strings.TrimSpace(in.Password)
-	rnd := rand.New(rand.NewSource(time.Now().UnixNano()))
 	if password == "" {
-		digits := make([]byte, 8)
-		for i := range digits {
-			digits[i] = byte('0' + rnd.Intn(10))
-		}
-		password = string(digits)
+		// 波 P126.5：9 位数字、首位 1-9 防前导零;crypto/rand 出数。
+		password = randomDigits9()
 	} else if len(password) < adminCreatePasswordMin {
 		return nil, BadRequest("密码至少 %d 位（bcrypt 与注册口径一致）", adminCreatePasswordMin)
 	}
@@ -1212,4 +1209,22 @@ func (s *Service) LookupCupCheckin(q string) (*CupCheckinLookup, error) {
 		}
 	}
 	return out, nil
+}
+
+// randomDigits9 返回 9 位数字密码(首位 1-9)。crypto/rand 读不满时退回纳秒种子。
+func randomDigits9() string {
+	buf := make([]byte, 9)
+	if _, err := crand.Read(buf); err != nil {
+		rnd := rand.New(rand.NewSource(time.Now().UnixNano()))
+		for i := range buf {
+			buf[i] = byte(rnd.Intn(10))
+		}
+	}
+	for i, b := range buf {
+		buf[i] = byte('0' + b%10)
+	}
+	if buf[0] == '0' {
+		buf[0] = '1'
+	}
+	return string(buf)
 }

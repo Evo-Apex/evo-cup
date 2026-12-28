@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
 import cupLogo from "./assets/logo.webp";
+import { CupLightbox, useCupLightbox } from "./CupLightbox";
 
 /**
  * 世界尽头杯 · 表单提交审核页（波 P126）
@@ -28,11 +29,10 @@ interface CheckinEntry {
   teamLogoUrl?: string;
 }
 
+/** 波 P126.5 隐私口径：公开列表只露队徽 + 头像；排位/历史/账号/联系方式留在开通链与 CSV。 */
 const IMG_LABELS: { key: keyof CheckinEntry; label: string }[] = [
   { key: "teamLogoUrl", label: "队徽" },
   { key: "captainAvatar", label: "头像" },
-  { key: "rankShotUrl", label: "排位" },
-  { key: "historyRankShotUrl", label: "历史段位" },
 ];
 
 const statusMeta: Record<string, { label: string; cls: string }> = {
@@ -62,6 +62,7 @@ interface LookupResult {
 }
 
 export function CupCheckinSubmissionsPanel() {
+  const lightbox = useCupLightbox();
   const q = useQuery({
     queryKey: ["cup-checkins"],
     queryFn: () => api.get<{ items: CheckinEntry[]; total: number }>("/cup/checkin/submissions"),
@@ -76,7 +77,7 @@ export function CupCheckinSubmissionsPanel() {
   const lk = lookup.data;
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-4 py-10">
+    <div className="mx-auto w-full max-w-[1240px] px-4 py-8 sm:px-6">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-[#1a2b4a]">收集页提交</h1>
@@ -84,33 +85,40 @@ export function CupCheckinSubmissionsPanel() {
             /cup-checkin 收到的全部表单。开通在后台「杯赛名单」页走既有链。
           </p>
         </div>
-        <a
-          href="/api/cup/checkin/export.csv"
-          className="rounded-lg border border-[#c8d8f0] bg-white px-4 py-2 text-xs font-bold text-[#3d5578] hover:border-[#3b82f6]"
-        >
-          导出 CSV
-        </a>
+        <span className="self-start rounded-lg border border-[#dfe9fb] bg-[#f8fbff] px-3 py-1.5 text-[11px] text-[#8aa0c0]">
+          公开列表只露队徽 / 头像 / 昵称
+        </span>
       </div>
 
       {/* 波 P126.3：队长查询——输队标查自己那单的账号密码 */}
-      <div className="mb-5 rounded-xl border border-[#d8e4f8] bg-white p-4 shadow-[0_4px_16px_rgba(59,130,246,0.06)]">
+      <search className="mb-5 block rounded-2xl border border-[#dfe9fb] bg-white p-4 shadow-[0_4px_16px_rgba(59,130,246,0.06)]">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (query.trim()) lookup.mutate(query.trim());
+          }}
+        >
         <div className="flex flex-wrap items-center gap-2">
           <div>
             <p className="text-sm font-black text-[#1a2b4a]">账号查询</p>
             <p className="text-xs text-[#8aa0c0]">队长输队标（或队长账号）查自己的账号密码。开通完成后才显示凭据。</p>
           </div>
           <div className="ml-auto flex gap-2">
+            <label className="sr-only" htmlFor="checkin-lookup">队标或队长账号</label>
             <input
-              className="h-10 w-56 rounded-lg border border-[#c8d8f0] bg-white px-3 text-sm text-[#1a2b4a] outline-none placeholder:text-[#9ab0d0] focus:border-[#3b82f6]"
+              id="checkin-lookup"
+              type="search"
+              name="q"
+              className="h-11 w-56 rounded-xl border border-[#c9daf5] bg-white px-3 text-sm text-[#1a2b4a] outline-none placeholder:text-[#9ab0d0] focus:border-[#3b82f6] focus:ring-2 focus:ring-[#3b82f6]/20"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && query.trim() && lookup.mutate(query.trim())}
               placeholder="队标 / 队长账号"
+              autoComplete="off"
             />
             <button
-              className="rounded-lg bg-[#3b82f6] px-4 text-sm font-bold text-white hover:bg-[#2f6fe0] disabled:opacity-50"
-              disabled={lookup.isPending || !query.trim()}
-              onClick={() => lookup.mutate(query.trim())}
+              type="submit"
+              className="rounded-xl bg-[#3b82f6] px-5 text-sm font-bold text-white hover:bg-[#2f6fe0] disabled:opacity-50"
+              disabled={lookup.isPending}
             >
               {lookup.isPending ? "查询中…" : "查询"}
             </button>
@@ -151,13 +159,14 @@ export function CupCheckinSubmissionsPanel() {
           </div>
         )}
         {lookup.isError && (
-          <p className="mt-3 text-sm text-[#c04545]">
+          <p role="alert" className="mt-3 text-sm text-[#c04545]">
             {typeof lookup.error === "object" && lookup.error && "message" in lookup.error
               ? String((lookup.error as { message: string }).message)
               : "查询失败"}
           </p>
         )}
-      </div>
+        </form>
+      </search>
 
       {q.isError && <div className="rounded-xl border border-[#f0c8c8] bg-[#fff5f5] p-4 text-sm text-[#c04545]">读取失败</div>}
       {!q.isError && items.length === 0 && (
@@ -178,32 +187,24 @@ export function CupCheckinSubmissionsPanel() {
               <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
                 <div className="rounded-lg bg-[#f8fbff] px-3 py-2">
                   <span className="text-xs text-[#8aa0c0]">队长</span>
-                  <p className="text-[#1a2b4a]">
-                    {e.captainNick}
-                    <span className="ml-2 text-xs text-[#5a7295]">@{e.captainUsername || "（自动生成）"}</span>
-                    {e.captainContact && <span className="ml-2 text-xs text-[#5a7295]">· {e.captainContact}</span>}
-                  </p>
+                  <p className="text-[#1a2b4a]">{e.captainNick}</p>
                 </div>
                 <div className="rounded-lg bg-[#f8fbff] px-3 py-2">
-                  <span className="text-xs text-[#8aa0c0]">队员分配（{e.players.length}）</span>
-                  <p className="text-[#1a2b4a]">
-                    {e.players.length === 0
-                      ? "—"
-                      : e.players.map((p) => (p.contact ? `${p.nick}（${p.contact}）` : p.nick)).join("、")}
-                  </p>
+                  <span className="text-xs text-[#8aa0c0]">队员（{e.players.length}）</span>
+                  <p className="text-[#1a2b4a]">{e.players.length === 0 ? "—" : e.players.map((p) => p.nick).join("、")}</p>
                 </div>
               </div>
               {IMG_LABELS.some(({ key }) => e[key]) && (
                 <div className="mt-2 flex flex-wrap gap-2">
                   {IMG_LABELS.filter(({ key }) => e[key]).map(({ key, label }) => (
-                    <a key={key} href={String(e[key])} target="_blank" rel="noreferrer" className="group block">
+                    <button key={key} type="button" className="group block" title={`${label} · 点击放大`} onClick={() => lightbox.open(String(e[key]))}>
                       <img
                         src={String(e[key])}
                         alt={label}
-                        className="h-14 rounded-lg border border-[#d8e4f8] object-cover transition group-hover:border-[#3b82f6]"
+                        className="h-14 rounded-lg border border-[#d8e4f8] object-cover transition group-hover:border-[#3b82f6] group-hover:ring-2 group-hover:ring-[#3b82f6]/30"
                       />
                       <span className="mt-0.5 block text-center text-[10px] text-[#8aa0c0]">{label}</span>
-                    </a>
+                    </button>
                   ))}
                 </div>
               )}
@@ -211,6 +212,7 @@ export function CupCheckinSubmissionsPanel() {
           );
         })}
       </div>
+      <CupLightbox src={lightbox.src} onClose={lightbox.close} />
     </div>
   );
 }
