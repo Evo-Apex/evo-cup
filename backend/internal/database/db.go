@@ -75,6 +75,8 @@ func Migrate(db *gorm.DB) error {
 		&model.User{},
 		&model.Team{},
 		&model.TeamMember{},
+		// 杯赛名单采集单（波 P119）：甲方回填 → 导入 → 批量开通的第一公里。
+		&model.CupEntry{},
 		&model.LFTPost{},
 		&model.TeamInvite{},
 		&model.Tournament{},

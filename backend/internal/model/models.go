@@ -595,6 +595,11 @@ type Tournament struct {
 	// 191 够娱乐十二图全勾（12×12+11=155）。
 	Map      string `gorm:"size:191;not null;default:''" json:"map"`
 	TeamSize int    `gorm:"not null;default:3" json:"teamSize"`
+	// Series / Stage 是杯赛系列（波 P119）：Series 打家族标（worlds-edge…），
+	// Stage 打赛程阶段（海选 / 海选轮 / AB组 / 胜者组 / 败者组 / 败者二 / 决赛）。
+	// 先上字段不建表——报名 / 审核 / 分配全复用，系列只是分组维度。
+	Series string `gorm:"size:48;not null;default:'';index" json:"series"`
+	Stage  string `gorm:"size:24;not null;default:'';index" json:"stage"`
 	// MercenaryEnabled 是否允许雇佣兵临时补位（每队首发最多 2 名雇佣兵）。
 	MercenaryEnabled bool `gorm:"not null;default:false" json:"mercenaryEnabled"`
 	// ReviewRequired 报名审核闸（波 L）：低段位赛要人工过队长材料。

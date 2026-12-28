@@ -201,3 +201,34 @@ export const qk = {
   /** 组织者自己的赛事列表。 */
   organizerTournaments: () => ["organizer-tournaments"] as const,
 };
+
+/** 带鉴权的下载：CSV 导出 / 模板（<a href> 不带 Authorization，走 fetch → blob）。 */
+export async function apiDownload(path: string, filename: string): Promise<void> {
+  const headers: Record<string, string> = {};
+  if (authToken) headers.Authorization = `Bearer ${authToken}`;
+  const res = await fetch(`/api${path}`, { headers });
+  if (!res.ok) throw new Error(`下载失败（${res.status}）`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** 带鉴权的 multipart 上传（文件字段名 file）：杯赛名单 CSV 导入走它。 */
+export async function apiUpload<T>(path: string, file: File, extra?: Record<string, string>): Promise<T> {
+  const fd = new FormData();
+  fd.append("file", file);
+  for (const [k, v] of Object.entries(extra ?? {})) fd.append(k, v);
+  const headers: Record<string, string> = {};
+  if (authToken) headers.Authorization = `Bearer ${authToken}`;
+  const res = await fetch(`/api${path}`, { method: "POST", headers, body: fd });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg = data && typeof data.error === "string" ? data.error : `上传失败（${res.status}）`;
+    throw new Error(msg);
+  }
+  return data as T;
+}

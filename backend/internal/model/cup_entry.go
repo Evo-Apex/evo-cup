@@ -1,0 +1,67 @@
+package model
+
+import "time"
+
+// CupEntry 是杯赛系列名单的一行采集单（波 P119）。
+//
+// 合作赛事的第一公里：甲方（世界尽头电竞俱乐部）在他们那边收集队伍信息，
+// 回填我们给的模板 CSV 交回来，我们后台导入这张表；随后批量开通——
+// 建账号（前缀+序号）、建队、分配进队——导出账号密码清单发回甲方，
+// 玩家登录杯页完善资料，队长报名。整条链路见 service/cup_entries.go。
+//
+// 与 TournamentApplication 的区别：那个是「我要办一场赛事」的申请（format/map/maxTeams），
+// 这个是「这支队伍要参赛」的登记。形状不同，不复用。
+type CupEntryStatus string
+
+const (
+	CupEntryCollected   CupEntryStatus = "collected"   // 已导入，等开通
+	CupEntryProvisioned CupEntryStatus = "provisioned" // 已建号建队，账号已发回
+	CupEntryRejected    CupEntryStatus = "rejected"    // 资料有问题，退回甲方
+)
+
+// Valid 判断采集单状态取值是否合法。
+func (s CupEntryStatus) Valid() bool {
+	switch s {
+	case CupEntryCollected, CupEntryProvisioned, CupEntryRejected:
+		return true
+	}
+	return false
+}
+
+// CupPlayer 是采集单里的一名队员（队长之外的位置）。
+type CupPlayer struct {
+	Nick    string `json:"nick"`
+	Contact string `json:"contact,omitempty"`
+}
+
+type CupEntry struct {
+	ID       string `gorm:"type:uuid;primaryKey" json:"id"`
+	EventKey string `gorm:"size:64;not null;default:worlds-edge;index" json:"eventKey"`
+	// BatchID 是导入批次号（导入时刻的时间串）：一次导入的所有行共享，
+	// 出问题按批次整批排查。
+	BatchID  string `gorm:"size:36;index" json:"batchId"`
+	TeamName string `gorm:"size:48;not null" json:"teamName"`
+	TeamTag  string `gorm:"size:8" json:"teamTag"`
+
+	CaptainNick    string `gorm:"size:24;not null" json:"captainNick"`
+	CaptainContact string `gorm:"size:64" json:"captainContact"`
+	Players        []CupPlayer `gorm:"serializer:json;type:jsonb" json:"players"`
+
+	Status CupEntryStatus `gorm:"size:16;not null;default:collected;index" json:"status"`
+
+	// Built* 是开通产物回链：建了哪支队、哪些账号。幂等锚点——
+	// BuiltTeamID 非空 = 这行开通过，重跑跳过。
+	BuiltTeamID  string     `gorm:"size:36;index" json:"builtTeamId"`
+	BuiltUserIDs StringList `gorm:"type:jsonb" json:"builtUserIds"`
+	// BuiltCreds 是开通时的明文账号密码（user:pass,user:pass）——
+	// 分发环节要把它导出发回甲方，hash 反推不出来，只能开通时留档。
+	// 只经导出接口透出（json:"-"），列表与详情不露。
+	BuiltCreds string `gorm:"size:512" json:"-"`
+
+	AdminNote  string    `gorm:"size:300" json:"adminNote"`
+	ImportedBy string    `gorm:"size:36" json:"importedBy"`
+	CreatedAt  time.Time `json:"createdAt"`
+	UpdatedAt  time.Time `json:"updatedAt"`
+}
+
+func (CupEntry) TableName() string { return "cup_entries" }

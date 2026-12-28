@@ -60,6 +60,7 @@ const Penalties = lazyPage(() => import("./pages/Penalties"));
 const SettingsPage = lazyPage(() => import("./pages/Settings"));
 const DesignPage = lazyPage(() => import("./pages/Design"));
 const Teams = lazyPage(() => import("./pages/Teams"));
+const CupEntries = lazyPage(() => import("./pages/CupEntries"));
 import { TeamManagementAccess } from "./components/team-management-access";
 const Tournaments = lazyPage(() => import("./pages/Tournaments"));
 const TournamentTeams = lazyPage(() => import("./pages/TournamentTeams"));
@@ -138,6 +139,8 @@ const NAV_GROUPS: NavGroup[] = [
       // 只是重定向入口，落地 URL 是规范路径——NavLink 高亮按 to 前缀匹配，
       // 写旧路径永远亮不起来，红着的是父级「赛事」）。
       { to: "/admin/tournaments/teams", label: "赛事战队管理", hint: "teams", icon: UserRound, perms: ["registrations.manage", "tournaments.manage"] },
+      // 波 P119：杯赛名单管线——甲方名单导入 / 批量开通 / 分发导出。
+      { to: "/admin/cup-entries", label: "杯赛名单", hint: "cup", icon: ClipboardList, perms: ["registrations.manage", "tournaments.manage"] },
     ],
   },
   {
@@ -631,6 +634,7 @@ export function AdminApp() {
               permissions === null || canManageTeams ? <TournamentTeams canEditGroup={permissions?.has("tournaments.update") === true} canPostReview={canPostReview} /> : <Navigate to="/admin/tournaments" replace />
             )} />
             <Route path="tournament-teams" element={<Navigate to={`/admin/tournaments/teams${location.search}`} replace />} />
+            <Route path="cup-entries" element={gate("/admin/cup-entries", <CupEntries />)} />
             <Route path="player-stats" element={gate("/admin/player-stats",
               oldTab === "review"
                 ? <Navigate to={postReviewUrl()} replace /> : <PlayerStats />

@@ -700,3 +700,55 @@
 .worlds-edge .search input::placeholder {
   color: var(--muted);
 }
+
+/* ---- 波 P119：登录玩家板块（我的账号 / 我的战队 / 反馈 / 队长报名） ---- */
+.cup-panels { display: grid; gap: 1rem; }
+.cup-grid { display: grid; gap: 1rem; grid-template-columns: 1fr; align-items: start; }
+@media (min-width: 960px) { .cup-grid { grid-template-columns: 1.15fr 0.85fr; } }
+.cup-side { display: grid; gap: 1rem; }
+.cup-card { padding: 1.15rem 1.3rem 1.3rem; }
+.cup-card h3 { margin: 0 0 0.25rem; font-size: 1.05rem; color: #11386e; }
+.cup-card h4 { margin: 0 0 0.5rem; font-size: 0.92rem; color: #11386e; }
+.cup-sub { margin: 0 0 0.8rem; font-size: 0.8rem; color: #456282; }
+.cup-form { display: grid; gap: 0.55rem; }
+.cup-password { margin-top: 1rem; padding-top: 0.9rem; border-top: 1px dashed rgb(16 97 213 / 0.25); }
+.cup-field { display: grid; gap: 0.25rem; font-size: 0.8rem; color: #456282; }
+.cup-input {
+  width: 100%; box-sizing: border-box; border: 1px solid rgb(16 97 213 / 0.25);
+  border-radius: 8px; padding: 0.45rem 0.6rem; background: #fff; color: #11386e;
+  font: inherit; font-size: 0.85rem;
+}
+.cup-input:focus { outline: 2px solid rgb(16 97 213 / 0.35); border-color: #1061d5; }
+.cup-uploads { display: grid; gap: 0.6rem; grid-template-columns: 1fr 1fr; }
+.cup-chips { display: inline-flex; gap: 0.35rem; flex-wrap: wrap; align-items: center; }
+.cup-chip {
+  display: inline-flex; align-items: center; border-radius: 999px;
+  border: 1px solid rgb(16 97 213 / 0.3); padding: 0.1rem 0.55rem;
+  font-size: 0.7rem; color: #11386e; background: #fff;
+}
+.cup-chip-ok { border-color: rgb(9 120 102 / 0.45); color: #097866; background: rgb(9 120 102 / 0.08); }
+.cup-chip-wait { border-color: rgb(196 120 19 / 0.45); color: #a05e12; background: rgb(196 120 19 / 0.08); }
+.cup-chip-off { border-color: rgb(178 55 109 / 0.45); color: #b2376d; background: rgb(178 55 109 / 0.08); }
+.cup-chip-mute { border-color: rgb(69 98 130 / 0.35); color: #456282; background: rgb(69 98 130 / 0.06); }
+.cup-note { margin: 0.4rem 0 0; font-size: 0.78rem; color: #456282; }
+.cup-note-off { color: #b2376d; }
+.cup-team-head { display: flex; gap: 0.7rem; align-items: center; margin-bottom: 0.6rem; }
+.cup-steps { list-style: none; display: flex; gap: 0.9rem; margin: 0.6rem 0 0; padding: 0; flex-wrap: wrap; }
+.cup-steps li { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.76rem; color: #456282; }
+.cup-steps li i { width: 0.55rem; height: 0.55rem; border-radius: 999px; border: 2px solid rgb(16 97 213 / 0.35); }
+.cup-steps li.done { color: #11386e; font-weight: 600; }
+.cup-steps li.done i { background: #1061d5; border-color: #1061d5; }
+.cup-regs { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
+.cup-regs li { display: grid; gap: 0.2rem; padding-bottom: 0.55rem; border-bottom: 1px dashed rgb(16 97 213 / 0.18); }
+.cup-regs li:last-child { border-bottom: 0; padding-bottom: 0; }
+.cup-regs a { color: #1061d5; font-size: 0.85rem; font-weight: 600; text-decoration: none; }
+.cup-series { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.cup-series li { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; padding: 0.45rem 0; border-bottom: 1px dashed rgb(16 97 213 / 0.18); }
+.cup-series li:last-child { border-bottom: 0; }
+.cup-series strong { font-size: 0.85rem; color: #11386e; }
+.cup-stage { margin-left: 0.45rem; font-size: 0.7rem; color: #456282; }
+.cup-link {
+  border: 1px solid rgb(16 97 213 / 0.4); border-radius: 999px; padding: 0.15rem 0.7rem;
+  font-size: 0.74rem; color: #1061d5; text-decoration: none; background: #fff;
+}
+.cup-link:hover { background: rgb(16 97 213 / 0.08); }

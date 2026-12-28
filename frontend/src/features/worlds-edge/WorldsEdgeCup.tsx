@@ -3,6 +3,8 @@ import { Flag, ChevronsDown, Mic, Search } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { EVO_LOGO } from "@/lib/skinIcon";
 import { cupTitle, teamLimit } from "./event";
+import { CupPlayerPanels } from "./CupPanels";
+import { useAuthStore } from "@/store/auth";
 import logo from "./assets/logo.webp";
 import zd from "./assets/zd-mark.svg";
 import "./page.css";
@@ -92,6 +94,7 @@ function Directory() {
 
 export default function WorldsEdgeCup() {
   const [applied, setApplied] = useState<Team>();
+  const user = useAuthStore((s) => s.user);
   const registration = useRef<HTMLFormElement>(null);
   const mine = useRef<HTMLDivElement>(null);
   const changed = useRef(false);
@@ -191,6 +194,11 @@ export default function WorldsEdgeCup() {
           </section>
           <section id="signup">
             <Heading>战队报名</Heading>
+            {/* 波 P119：登录玩家看真板块（资料/战队/反馈/队长报名）；
+                没登录（或演示）回到原来的模拟报名块。 */}
+            {user ? (
+              <CupPlayerPanels />
+            ) : (
             <div className="paper">
               {CUP_DEMO && !applied && (
                 <form id="registration" ref={registration} tabIndex={-1} onSubmit={submit}>
@@ -229,6 +237,7 @@ export default function WorldsEdgeCup() {
                 )}
               </div>
             </div>
+            )}
           </section>
           <Directory />
           <section id="schedule">

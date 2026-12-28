@@ -1,0 +1,675 @@
+package service
+
+import (
+	"encoding/csv"
+	"fmt"
+	"io"
+	"math/rand"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/YtMour/ApexNexus/backend/internal/model"
+	"github.com/google/uuid"
+)
+
+// 杯赛系列名单管线（波 P119）——合作赛事的第一公里。
+//
+// 整条链路：
+//
+//	甲方收集名单（我们的模板 CSV）→ 甲方回填交回 → 后台导入 cup_entries
+//	→ 批量开通（账号 + 战队 + 分配，前缀手动设置）→ 导出分发清单发回甲方
+//	→ 玩家登录杯页完善资料 → 队长报名（复用 Registration 全套）。
+//
+// CSV 列名 v1 写死在 cupEntryColumns（甲方格式反馈回来改这张映射即可，
+// 解析层不动）。队员列按「队员1..队员N」前缀匹配，数量不封顶、至少 0 人。
+
+// CupEventKey 是世界尽头杯当前的系列键：tournaments.series 也打这个值，
+// 杯页「我的报名」按它圈系列赛事。将来通用化成 series 表时这个常量搬家。
+const CupEventKey = "worlds-edge"
+
+// cupImportMax 一次导入的行数上限：320 队一批绰绰有余，
+// 再大就是甲方分批给，不该把一次 HTTP 请求拖成分钟级。
+const cupImportMax = 2000
+
+// cupEntryColumns 是导入模板的列定义（表头中文名 → 字段）。
+// 键顺序即模板列顺序；alias 是接受的别名表头。
+type cupColumn struct {
+	Header string
+	Field  string
+	Alias  []string
+}
+
+var cupEntryColumns = []cupColumn{
+	{Header: "队名", Field: "teamName"},
+	{Header: "队标", Field: "teamTag", Alias: []string{"tag", "队伍tag", "缩写"}},
+	{Header: "队长昵称", Field: "captainNick", Alias: []string{"队长", "captain"}},
+	{Header: "队长联系", Field: "captainContact", Alias: []string{"联系方式", "contact", "QQ"}},
+	{Header: "队员1", Field: "player1"},
+	{Header: "队员2", Field: "player2"},
+	{Header: "队员3", Field: "player3"},
+}
+
+// ---- 导入 ----
+
+type CupImportResult struct {
+	Total    int      `json:"total"`
+	Imported int      `json:"imported"`
+	Skipped  int      `json:"skipped"`
+	BatchID  string   `json:"batchId"`
+	Errors   []string `json:"errors"`
+}
+
+// ImportCupEntries 解析甲方回填的 CSV 写入采集单。
+//
+// 幂等口径：同 eventKey 下队名已存在（不论状态）即跳过——甲方重复回传
+// 同一份表不会炸出重复行；改名单重传时旧行要先在后台删掉。
+func (s *Service) ImportCupEntries(actor *model.User, eventKey string, r io.Reader) (*CupImportResult, error) {
+	if strings.TrimSpace(eventKey) == "" {
+		eventKey = CupEventKey
+	}
+	rows, err := csv.NewReader(r).ReadAll()
+	if err != nil {
+		return nil, BadRequest("CSV 解析失败：%s", err.Error())
+	}
+	if len(rows) < 2 {
+		return nil, BadRequest("CSV 至少要有表头和一行数据")
+	}
+	if len(rows) > cupImportMax+1 {
+		return nil, BadRequest("单次导入最多 %d 行，请分批", cupImportMax)
+	}
+
+	// 表头映射：中文列名（或别名）→ 字段。大小写与全角空格宽容。
+	colIdx := map[string]int{}
+	for i, cell := range rows[0] {
+		h := strings.TrimSpace(strings.ToLower(cell))
+		for _, col := range cupEntryColumns {
+			if h == strings.ToLower(col.Header) {
+				colIdx[col.Field] = i
+				break
+			}
+			for _, a := range col.Alias {
+				if h == strings.ToLower(a) {
+					colIdx[col.Field] = i
+					break
+				}
+			}
+		}
+	}
+	if _, ok := colIdx["teamName"]; !ok {
+		return nil, BadRequest("找不到「队名」列——用模板下载按钮取最新模板")
+	}
+	cell := func(row []string, field string) string {
+		i, ok := colIdx[field]
+		if !ok || i >= len(row) {
+			return ""
+		}
+		return strings.TrimSpace(row[i])
+	}
+
+	batchID := time.Now().Format("20060102-150405")
+	result := &CupImportResult{BatchID: batchID}
+
+	// 已有队名集合：跳过判重一次查完。
+	var existing []string
+	s.DB.Model(&model.CupEntry{}).
+		Where("event_key = ?", eventKey).
+		Pluck("team_name", &existing)
+	seen := make(map[string]bool, len(existing))
+	for _, n := range existing {
+		seen[strings.TrimSpace(n)] = true
+	}
+
+	for i, row := range rows[1:] {
+		result.Total++
+		teamName := cell(row, "teamName")
+		if teamName == "" {
+			result.Errors = append(result.Errors, fmt.Sprintf("第 %d 行：队名为空", i+2))
+			result.Skipped++
+			continue
+		}
+		if len([]rune(teamName)) > 48 {
+			teamName = string([]rune(teamName)[:48])
+		}
+		captain := cell(row, "captainNick")
+		if captain == "" {
+			result.Errors = append(result.Errors, fmt.Sprintf("「%s」：队长昵称为空", teamName))
+			result.Skipped++
+			continue
+		}
+		if seen[teamName] {
+			result.Skipped++
+			continue
+		}
+		seen[teamName] = true
+
+		tag := strings.ToUpper(cell(row, "teamTag"))
+		if len([]rune(tag)) > 8 {
+			tag = string([]rune(tag)[:8])
+		}
+		players := []model.CupPlayer{}
+		for _, f := range []string{"player1", "player2", "player3"} {
+			if nick := cell(row, f); nick != "" {
+				if len([]rune(nick)) > 24 {
+					nick = string([]rune(nick)[:24])
+				}
+				players = append(players, model.CupPlayer{Nick: nick})
+			}
+		}
+		entry := model.CupEntry{
+			ID:             uuid.NewString(),
+			EventKey:       eventKey,
+			BatchID:        batchID,
+			TeamName:       teamName,
+			TeamTag:        tag,
+			CaptainNick:    truncateRunes(captain, 24),
+			CaptainContact: truncateRunes(cell(row, "captainContact"), 64),
+			Players:        players,
+			Status:         model.CupEntryCollected,
+			ImportedBy:     actor.ID,
+		}
+		if err := s.DB.Create(&entry).Error; err != nil {
+			return nil, err
+		}
+		result.Imported++
+	}
+	return result, nil
+}
+
+func truncateRunes(s string, n int) string {
+	if len([]rune(s)) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
+}
+
+// ---- 列表与维护 ----
+
+func (s *Service) ListCupEntries(status string, page, size int) ([]model.CupEntry, int64, error) {
+	if page < 1 {
+		page = 1
+	}
+	if size < 1 || size > 200 {
+		size = 50
+	}
+	q := s.DB.Model(&model.CupEntry{})
+	if st := model.CupEntryStatus(strings.TrimSpace(status)); st != "" {
+		q = q.Where("status = ?", st)
+	}
+	var total int64
+	q.Count(&total)
+	var entries []model.CupEntry
+	if err := q.Order("created_at DESC").Offset((page - 1) * size).Limit(size).Find(&entries).Error; err != nil {
+		return nil, 0, err
+	}
+	return entries, total, nil
+}
+
+type CupEntryUpdateInput struct {
+	Status    string `json:"status"`
+	AdminNote string `json:"adminNote"`
+}
+
+func (s *Service) UpdateCupEntry(id string, in CupEntryUpdateInput) error {
+	updates := map[string]any{}
+	if note := strings.TrimSpace(in.AdminNote); note != "" || in.AdminNote == "" {
+		updates["admin_note"] = truncateRunes(strings.TrimSpace(in.AdminNote), 300)
+	}
+	if st := model.CupEntryStatus(strings.TrimSpace(in.Status)); st != "" {
+		if !st.Valid() {
+			return BadRequest("未知状态：%s", in.Status)
+		}
+		updates["status"] = st
+	}
+	if len(updates) == 0 {
+		return nil
+	}
+	res := s.DB.Model(&model.CupEntry{}).Where("id = ?", id).Updates(updates)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return model.ErrNotFound
+	}
+	return nil
+}
+
+func (s *Service) DeleteCupEntry(id string) error {
+	res := s.DB.Where("id = ?", id).Delete(&model.CupEntry{})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return model.ErrNotFound
+	}
+	return nil
+}
+
+// ---- 模板与导出 ----
+
+func (s *Service) TemplateCupEntriesCSV() []byte {
+	var sb strings.Builder
+	cw := csv.NewWriter(&sb)
+	header := []string{}
+	for _, col := range cupEntryColumns {
+		header = append(header, col.Header)
+	}
+	_ = cw.Write(header)
+	_ = cw.Write([]string{"霜火小队", "FF", "霜火", "QQ 10001", "橘子", "雪线", ""})
+	_ = cw.Write([]string{"星轨列车", "ST", "星轨", "QQ 10002", "晴空", "队员二", "队员三"})
+	cw.Flush()
+	return []byte("\xef\xbb\xbf" + sb.String()) // BOM：甲方用 Excel 打开不乱码
+}
+
+type CupExportRow struct {
+	TeamName string
+	TeamTag  string
+	Role     string // captain / member
+	Nick     string
+	Username string
+	Password string
+}
+
+// ExportCupEntriesCSV 把已开通条目的账号密码导出成分发清单。
+// 明文只在 BuiltCreds 留档里有，hash 反推不出来——这就是分发闭环的落点。
+func (s *Service) ExportCupEntriesCSV(eventKey string) ([]byte, error) {
+	q := s.DB.Where("status = ?", model.CupEntryProvisioned)
+	if ek := strings.TrimSpace(eventKey); ek != "" {
+		q = q.Where("event_key = ?", ek)
+	}
+	var entries []model.CupEntry
+	if err := q.Order("created_at").Find(&entries).Error; err != nil {
+		return nil, err
+	}
+	var sb strings.Builder
+	cw := csv.NewWriter(&sb)
+	_ = cw.Write([]string{"队名", "队标", "角色", "昵称", "用户名", "密码"})
+	for _, e := range entries {
+		for i, pair := range strings.Split(e.BuiltCreds, ",") {
+			u, p, ok := strings.Cut(pair, ":")
+			if !ok {
+				continue
+			}
+			role, nick := "member", ""
+			if i == 0 {
+				role, nick = "captain", e.CaptainNick
+			} else if i-1 < len(e.Players) {
+				nick = e.Players[i-1].Nick
+			}
+			_ = cw.Write([]string{e.TeamName, e.TeamTag, role, nick, u, p})
+		}
+	}
+	cw.Flush()
+	if err := cw.Error(); err != nil {
+		return nil, err
+	}
+	return []byte("\xef\xbb\xbf" + sb.String()), nil
+}
+
+// ---- 批量开通 ----
+
+type ProvisionCupEntriesInput struct {
+	IDs      []string `json:"ids"`
+	Prefix   string   `json:"prefix"`   // 用户名前缀（手动设置，2-10 位字母数字）
+	Password string   `json:"password"` // 空 = 每账号随机 8 位数字；手填须 ≥8 位
+	Role     string   `json:"role"`     // 账号角色，默认 player
+}
+
+type CupCredential struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Nick     string `json:"nick"`
+	Role     string `json:"role"` // captain / member
+}
+
+type ProvisionEntryOutcome struct {
+	EntryID     string          `json:"entryId"`
+	TeamName    string          `json:"teamName"`
+	Status      string          `json:"status"` // provisioned / skipped
+	Reason      string          `json:"reason,omitempty"`
+	Credentials []CupCredential `json:"credentials,omitempty"`
+}
+
+type ProvisionResult struct {
+	Total   int                      `json:"total"`
+	Done    int                      `json:"done"`
+	Skipped int                      `json:"skipped"`
+	Results []ProvisionEntryOutcome  `json:"results"`
+}
+
+// cupInviteCode 生成 8 位邀请码（大小写字母数字），撞库重试。
+func (s *Service) cupInviteCode() (string, error) {
+	const letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+	rnd := rand.New(rand.NewSource(time.Now().UnixNano()))
+	for attempt := 0; attempt < 10; attempt++ {
+		b := make([]byte, 8)
+		for i := range b {
+			b[i] = letters[rnd.Intn(len(letters))]
+		}
+		code := string(b)
+		var taken int64
+		if err := s.DB.Model(&model.Team{}).Where("invite_code = ?", code).Count(&taken).Error; err != nil {
+			return "", err
+		}
+		if taken == 0 {
+			return code, nil
+		}
+	}
+	return "", BadRequest("邀请码撞号过多，重试一次")
+}
+
+// cupNextSeq 从现有用户名里推前缀的下一个序号：wc007 存在 → 从 008 起。
+func (s *Service) cupNextSeq(prefix string) (int, error) {
+	var names []string
+	if err := s.DB.Model(&model.User{}).
+		Where("username LIKE ?", prefix+"%").
+		Pluck("username", &names).Error; err != nil {
+		return 0, err
+	}
+	max := 0
+	for _, n := range names {
+		rest, ok := strings.CutPrefix(strings.ToLower(n), prefix)
+		if !ok {
+			continue
+		}
+		if v, err := strconv.Atoi(rest); err == nil && v > max {
+			max = v
+		}
+	}
+	return max, nil
+}
+
+// ProvisionCupEntries 批量开通：逐条采集单建账号（队长+队员）→ 建队 →
+// 分配 → 回链。每条一个事务边界内的「尽量原子」：账号创建走现成的
+// CreateUserByAdmin（唯一性/角色校验/bcrypt 全复用它），队与成员在最后落，
+// 建队失败（队名撞车）时账号已建——记入 reason 让运营手工处置，不静默吞。
+func (s *Service) ProvisionCupEntries(actor *model.User, in ProvisionCupEntriesInput) (*ProvisionResult, error) {
+	if err := s.RequireAdminAccess(actor); err != nil {
+		return nil, err
+	}
+	prefix := strings.ToLower(strings.TrimSpace(in.Prefix))
+	if len(prefix) < 2 || len(prefix) > 10 {
+		return nil, BadRequest("用户名前缀需为 2-10 位字母或数字")
+	}
+	for _, r := range prefix {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') {
+			return nil, BadRequest("用户名前缀只能是小写字母或数字")
+		}
+	}
+	password := strings.TrimSpace(in.Password)
+	rnd := rand.New(rand.NewSource(time.Now().UnixNano()))
+	if password == "" {
+		digits := make([]byte, 8)
+		for i := range digits {
+			digits[i] = byte('0' + rnd.Intn(10))
+		}
+		password = string(digits)
+	} else if len(password) < adminCreatePasswordMin {
+		return nil, BadRequest("密码至少 %d 位（bcrypt 与注册口径一致）", adminCreatePasswordMin)
+	}
+
+	seq, err := s.cupNextSeq(prefix)
+	if err != nil {
+		return nil, err
+	}
+
+	result := &ProvisionResult{}
+	for _, id := range in.IDs {
+		var entry model.CupEntry
+		out := ProvisionEntryOutcome{EntryID: id, Status: "skipped"}
+		if err := s.DB.Where("id = ?", id).First(&entry).Error; err != nil {
+			out.Reason = "采集单不存在"
+			result.Results = append(result.Results, out)
+			result.Skipped++
+			continue
+		}
+		out.TeamName = entry.TeamName
+		if entry.Status == model.CupEntryProvisioned {
+			out.Reason = "已开通"
+			result.Results = append(result.Results, out)
+			result.Skipped++
+			continue
+		}
+		result.Total++
+
+		// 队名撞车先判（Team.Name 唯一索引）：撞了就不建号，运营改名重开。
+		var dup int64
+		if err := s.DB.Model(&model.Team{}).Where("name = ?", entry.TeamName).Count(&dup).Error; err != nil {
+			return nil, err
+		}
+		if dup > 0 {
+			out.Reason = "队名已被占用"
+			result.Results = append(result.Results, out)
+			result.Skipped++
+			continue
+		}
+
+		// 账号：队长 + 队员。CreateUserByAdmin 每账号查一次重名，
+		// 序号推进时同步进 taken 集合，避免同批内自撞。
+		taken := map[string]bool{}
+		var used []string
+		s.DB.Model(&model.User{}).Where("username LIKE ?", prefix+"%").Pluck("username", &used)
+		for _, u := range used {
+			taken[strings.ToLower(u)] = true
+		}
+		newUsername := func() string {
+			for {
+				seq++
+				name := fmt.Sprintf("%s%03d", prefix, seq)
+				if !taken[strings.ToLower(name)] {
+					taken[strings.ToLower(name)] = true
+					return name
+				}
+			}
+		}
+
+		creds := make([]CupCredential, 0, 1+len(entry.Players))
+		createdUserIDs := []string{}
+		crew := append([]model.CupPlayer{{Nick: entry.CaptainNick}}, entry.Players...)
+		roles := append([]model.MemberRole{model.MemberCaptain}, repeatMember(len(entry.Players))...)
+		var captain *model.User
+		failedAt := -1
+		for i, person := range crew {
+			username := newUsername()
+			nick := person.Nick
+			if nick == "" {
+				nick = username
+			}
+			view, err := s.CreateUserByAdmin(actor, AdminCreateUserInput{
+				Username: username,
+				Email:    username + "@cup.local",
+				Password: password,
+				Role:     in.Role,
+				Nickname: nick,
+			})
+			if err != nil {
+				failedAt = i
+				out.Reason = fmt.Sprintf("建号失败（%s）：%s", username, err.Error())
+				break
+			}
+			_ = view
+			var u model.User
+			if err := s.DB.Where("username = ?", username).First(&u).Error; err != nil {
+				failedAt = i
+				out.Reason = "建号后回查失败：" + err.Error()
+				break
+			}
+			createdUserIDs = append(createdUserIDs, u.ID)
+			creds = append(creds, CupCredential{
+				Username: username, Password: password, Nick: nick,
+				Role: string(roles[i]),
+			})
+			if i == 0 {
+				cop := u
+				captain = &cop
+			}
+		}
+		if failedAt >= 0 {
+			// 账号建了一半失败：留 createdUserIDs 进 note 方便运营清理，条目不推进。
+			if len(createdUserIDs) > 0 {
+				out.Reason += fmt.Sprintf("（已建 %d 个账号待处理）", len(createdUserIDs))
+			}
+			result.Results = append(result.Results, out)
+			result.Skipped++
+			continue
+		}
+
+		// 战队 + 成员。
+		tag := entry.TeamTag
+		if tag == "" {
+			tag = fallbackTag(entry.TeamName)
+		}
+		code, err := s.cupInviteCode()
+		if err != nil {
+			out.Reason = err.Error()
+			result.Results = append(result.Results, out)
+			result.Skipped++
+			continue
+		}
+		team := model.Team{
+			ID:          uuid.NewString(),
+			Name:        entry.TeamName,
+			Tag:         tag,
+			CaptainID:   captain.ID,
+			InviteCode:  code,
+			Status:      "active",
+			Description: "由杯赛名单批量开通",
+		}
+		if err := s.DB.Create(&team).Error; err != nil {
+			out.Reason = "建队失败：" + err.Error()
+			result.Results = append(result.Results, out)
+			result.Skipped++
+			continue
+		}
+		for i, uid := range createdUserIDs {
+			m := model.TeamMember{
+				ID:     uuid.NewString(),
+				TeamID: team.ID,
+				UserID: uid,
+				Role:   roles[i],
+			}
+			if err := s.DB.Create(&m).Error; err != nil {
+				out.Reason = "分配失败：" + err.Error()
+				result.Results = append(result.Results, out)
+				result.Skipped++
+				continue
+			}
+		}
+
+		pairs := make([]string, 0, len(creds))
+		for _, cr := range creds {
+			pairs = append(pairs, cr.Username+":"+cr.Password)
+		}
+		entry.Status = model.CupEntryProvisioned
+		entry.BuiltTeamID = team.ID
+		entry.BuiltUserIDs = model.StringList(createdUserIDs)
+		entry.BuiltCreds = truncateRunes(strings.Join(pairs, ","), 512)
+		if err := s.DB.Save(&entry).Error; err != nil {
+			return nil, err
+		}
+		out.Status = "provisioned"
+		out.Credentials = creds
+		result.Results = append(result.Results, out)
+		result.Done++
+	}
+	return result, nil
+}
+
+func repeatMember(n int) []model.MemberRole {
+	out := make([]model.MemberRole, n)
+	for i := range out {
+		out[i] = model.MemberMember
+	}
+	return out
+}
+
+// fallbackTag 队名没给 tag 时从队名推：取队名里的拉丁字母，没有就 TEAM。
+func fallbackTag(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToUpper(name) {
+		if r >= 'A' && r <= 'Z' && b.Len() < 3 {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "TEAM"
+	}
+	return b.String()
+}
+
+// ---- 玩家侧（杯页）----
+
+type CupMeView struct {
+	EventKey string `json:"eventKey"`
+	// Entry 是我所在战队的采集单（开通后才有）：状态与备注进反馈面板。
+	Entry *model.CupEntry `json:"entry"`
+	// Team 是我所在的队（取第一支）；MemberRole / IsCaptain 决定杯页权限。
+	Team        *model.Team         `json:"team"`
+	MemberRole  string              `json:"memberRole"`
+	IsCaptain   bool                `json:"isCaptain"`
+	Registrations []model.Registration `json:"registrations"`
+	// SeriesTournaments 是系列下已建的全部赛事：杯页列出，报名开放与否前端判。
+	SeriesTournaments []model.Tournament `json:"seriesTournaments"`
+}
+
+// CupMe 汇总当前登录玩家的杯赛视角：我的队、采集单、报名、系列赛事。
+// 未在任何队 / 队没有采集单时对应字段为 null，前端各板块自行降级。
+func (s *Service) CupMe(user *model.User) (*CupMeView, error) {
+	view := &CupMeView{EventKey: CupEventKey}
+
+	var memberships []model.TeamMember
+	if err := s.DB.Where("user_id = ?", user.ID).Order("joined_at").Find(&memberships).Error; err != nil {
+		return nil, err
+	}
+	seenTeam := map[string]bool{}
+	teamIDs := []string{}
+	for _, m := range memberships {
+		if m.TeamID != "" && !seenTeam[m.TeamID] {
+			seenTeam[m.TeamID] = true
+			teamIDs = append(teamIDs, m.TeamID)
+		}
+	}
+	if len(teamIDs) == 0 {
+		return view, nil
+	}
+	var myTeams []model.Team
+	if err := s.DB.Where("id IN ?", teamIDs).Order("name").Find(&myTeams).Error; err != nil {
+		return nil, err
+	}
+	if len(myTeams) > 0 {
+		pick := myTeams[0]
+		view.Team = &pick
+		for _, m := range memberships {
+			if m.TeamID == pick.ID {
+				view.MemberRole = string(m.Role)
+				view.IsCaptain = m.Role == model.MemberCaptain
+				break
+			}
+		}
+	}
+
+	var entries []model.CupEntry
+	if err := s.DB.Where("built_team_id IN ?", teamIDs).
+		Order("updated_at DESC").Find(&entries).Error; err != nil {
+		return nil, err
+	}
+	if len(entries) > 0 {
+		view.Entry = &entries[0]
+	}
+
+	var regs []model.Registration
+	if err := s.DB.Where("team_id IN ?", teamIDs).
+		Preload("Team").Preload("Tournament").
+		Order("created_at DESC").Limit(30).Find(&regs).Error; err != nil {
+		return nil, err
+	}
+	view.Registrations = regs
+
+	var ts []model.Tournament
+	if err := s.DB.Where("series = ?", CupEventKey).
+		Order("starts_at DESC").Limit(50).Find(&ts).Error; err != nil {
+		return nil, err
+	}
+	view.SeriesTournaments = ts
+	return view, nil
+}

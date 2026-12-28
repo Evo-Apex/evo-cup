@@ -71,6 +71,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	adminVerify := &adminVerifyHandler{svc: svc}
 	preaudit := &preauditHandler{svc: svc}
 	transfers := &transferHandler{svc: svc}
+	cupEntries := &cupEntryHandler{svc: svc}
 	elo := &eloHandler{svc: svc}
 	merc := &mercenaryHandler{svc: svc}
 	adminBulk := &adminBulkHandler{svc: svc}
@@ -271,6 +272,9 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	api.GET("/tournaments/:id/spectate", authRequired(svc), spectators.status)
 	api.DELETE("/tournaments/:id/spectate", authRequired(svc), spectators.withdraw)
 
+	// 杯赛系列（波 P119）：杯页玩家视角汇总——我的队 / 采集单 / 报名 / 系列赛事。
+	api.GET("/cup/me", authRequired(svc), cupEntries.me)
+
 	// 通知中心（需登录）
 	notifications := api.Group("/notifications", authRequired(svc))
 	notifications.GET("", notices.list)
@@ -309,6 +313,14 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.PATCH("/tournaments/:id", tournaments.update)
 	admin.DELETE("/tournaments/:id", tournaments.remove)
 	admin.POST("/tournaments/:id/clone", tournaments.clone)
+	// 杯赛名单管线（波 P119）：导入 / 模板 / 开通 / 导出分发 / 维护。
+	admin.GET("/cup-entries", cupEntries.list)
+	admin.POST("/cup-entries/import", cupEntries.importCSV)
+	admin.GET("/cup-entries/template.csv", cupEntries.template)
+	admin.POST("/cup-entries/provision", cupEntries.provision)
+	admin.GET("/cup-entries/export.csv", cupEntries.exportCSV)
+	admin.PATCH("/cup-entries/:id", cupEntries.update)
+	admin.DELETE("/cup-entries/:id", cupEntries.remove)
 	admin.GET("/stream-stats", notices.streamStats)      // 波 P38：SSE 在线面板
 	admin.GET("/cache-stats", notices.cacheStats)        // 波 P39：缓存面板
 	admin.GET("/slow-queries", notices.slowQueries)      // 波 P47：慢查询面板

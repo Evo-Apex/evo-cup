@@ -1,0 +1,119 @@
+package httpapi
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/YtMour/ApexNexus/backend/internal/service"
+	"github.com/gin-gonic/gin"
+)
+
+// cupEntryHandler 是杯赛名单管线的 HTTP 面（波 P119）：
+//
+//	管理侧（/api/admin/cup-entries/*）：列表 / 导入 / 模板 / 开通 / 导出 / 维护
+//	玩家侧（/api/cup/me）：杯页汇总——我的队、采集单、报名、系列赛事
+type cupEntryHandler struct{ svc *service.Service }
+
+func (h *cupEntryHandler) list(c *gin.Context) {
+	entries, total, err := h.svc.ListCupEntries(
+		c.Query("status"),
+		queryInt(c, "page", 1),
+		queryInt(c, "size", 50),
+	)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, gin.H{"items": entries, "total": total})
+}
+
+func (h *cupEntryHandler) importCSV(c *gin.Context) {
+	fh, err := c.FormFile("file")
+	if err != nil {
+		respondError(c, service.BadRequest("请选择 CSV 文件（字段名 file）"))
+		return
+	}
+	f, err := fh.Open()
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	defer f.Close()
+	eventKey := strings.TrimSpace(c.PostForm("eventKey"))
+	result, err := h.svc.ImportCupEntries(currentUser(c), eventKey, f)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, result)
+}
+
+func (h *cupEntryHandler) template(c *gin.Context) {
+	data := h.svc.TemplateCupEntriesCSV()
+	c.Header("Content-Disposition", "attachment; filename=cup-entries-template.csv")
+	c.Data(http.StatusOK, "text/csv; charset=utf-8", data)
+}
+
+func (h *cupEntryHandler) exportCSV(c *gin.Context) {
+	data, err := h.svc.ExportCupEntriesCSV(c.Query("eventKey"))
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	c.Header("Content-Disposition", "attachment; filename=cup-entries-credentials.csv")
+	c.Data(http.StatusOK, "text/csv; charset=utf-8", data)
+}
+
+func (h *cupEntryHandler) provision(c *gin.Context) {
+	var in service.ProvisionCupEntriesInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		respondError(c, service.BadRequest("参数不合法"))
+		return
+	}
+	if len(in.IDs) == 0 {
+		respondError(c, service.BadRequest("至少选一条采集单"))
+		return
+	}
+	if len(in.IDs) > 400 {
+		respondError(c, service.BadRequest("单次最多开通 400 条"))
+		return
+	}
+	result, err := h.svc.ProvisionCupEntries(currentUser(c), in)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, result)
+}
+
+func (h *cupEntryHandler) update(c *gin.Context) {
+	var in service.CupEntryUpdateInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		respondError(c, service.BadRequest("参数不合法"))
+		return
+	}
+	if err := h.svc.UpdateCupEntry(c.Param("id"), in); err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, gin.H{"ok": true})
+}
+
+func (h *cupEntryHandler) remove(c *gin.Context) {
+	if err := h.svc.DeleteCupEntry(c.Param("id")); err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, gin.H{"ok": true})
+}
+
+// me 是杯页的玩家视角汇总（GET /api/cup/me）。
+func (h *cupEntryHandler) me(c *gin.Context) {
+	user := currentUser(c)
+	view, err := h.svc.CupMe(user)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, view)
+}
