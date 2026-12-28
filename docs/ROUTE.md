@@ -55,6 +55,7 @@
 | **P118.2** | **杯赛测试闸**（占用 · 已完成 v35.19.5） | 设计设置加 cup.enabled 总开关 + cup.roles 角色白名单（theme 端点复用）；CupGate 路由闸 + 导航/footer 过滤 | 小 |
 | **P118.3** | **全部重算 504——同步跑批转异步**（占用 · 已完成 v35.19.6） | 预审全量重算 504 槽，同步跑批转异步；Preaudit 后台 +61 行 | 小 |
 | **P118.4** | **杯赛收编进站内壳**（占用 · 已完成 v35.19.7） | 路由进 AppShell、去独立页壳、蓝白岛化 + EVO 皮圆角豁免、锚点让位吸顶导航 | 小 |
+| **P118.5** | **杯赛页站点原生化重写**（占用 · 已完成 v35.19.8） | 皮 token 重铸、clip-notch 斜切、hero 白浪接底色、page.css 712 行整卷删除 | 小 |
 | **P117** | **JWT 密钥隔离与轮换** | dev/prod 分密钥 + 生产轮换 + `iss/jti` 校验 + 铸 token 工具护栏 + 轮换后老 token 宽限窗（双密钥并行 N 小时）+ api-e2e 加「铸的 token 打不进来」断言 | 中 |
 | P118 | nil-slice / 分页残留收尾 | `maxTournamentOffset`、`transferHallMaxLimit` 两处定性或上分页；nil slice 全库扫荡第二遍（P102 之后新增的 handler） | 小 |
 | P119 | lint 进门禁 | 22 处 warn 逐条判修 → 规则升 `error` → `ci-local.ps1` + release.yml 加 eslint 步（跟 version-gate 并列） | 小 |

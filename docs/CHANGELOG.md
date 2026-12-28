@@ -1,5 +1,12 @@
 # ApexNexus 更新记录
 
+## v35.19.8 — 波 P118.5：杯赛页站点原生化重写（2026-12-28）
+
+- **从「嵌入」到「重铸」**：P118.4 的蓝白岛退场，整页改用站点设计语言——皮 token（bg-panel/border-line/text-ember）、clip-notch 斜切、font-display、PageHeader 语汇。素材原封不动：hero 场景图、杯赛字标、致动 mark、示例名单、报名演示逻辑。
+
+- **细节**：hero 白浪第二层 fill 改 `var(--panel)` 接进站点底色；盾徽用 clip-notch-sm 斜切跟皮；报名 radio 卡 `has-[:checked]` 选中态；赛程卡 ember 左边线。**page.css 712 行整卷删除**，全 tailwind 语义类。
+
+- **验证**：tsc 0 · vitest 140/140 · build 134 .gz · 浏览器四针（hero / 目录 / 锚点 / 报名演示全链）。
 ## v35.19.7 — 波 P118.4：世界尽头杯收编进站内壳（2026-12-28）
 
 - **路由回家**：杯赛页从 AppShell 布局路由外层挪进壳内——点导航字标不再跳出站，站点导航/页脚/主题全在，蓝白提案页收进内容区。
