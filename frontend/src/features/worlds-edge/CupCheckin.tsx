@@ -1,19 +1,28 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
+import cupLogo from "./assets/logo.webp";
+import packImage from "./assets/pack.webp";
 
 /**
- * 世界尽头杯 · 队长收集页（波 P126）
+ * 世界尽头杯 · 队长收集页（波 P126，P126.3 独立单页重做）
  *
- * 公开路径 /cup-checkin——不进导航，二维码（后台二维码生成）+ 路径直入。
- * 队长填三段：我的账号 / 战队信息 / 队员分配，落 cup_entries
- * source=form，走 P119 既有开通链。同队标重交 = 覆盖更新。
+ * 公开路径 /cup-checkin——浮在 AppShell 外的独立单页,自带身份头。
+ * 队长一次填全:账号 / 战队信息 / 队员分配(每人账号+头像) / 图片证明。
+ * 落 cup_entries source=form,走 P119 既有开通链。同队标重交 = 覆盖。
  */
 
 interface CheckinMember {
+  username: string;
   nick: string;
   contact: string;
+  avatarUrl: string;
+}
+
+interface ImageSlotState {
+  url: string;
+  thumb?: string;
 }
 
 interface CheckinResult {
@@ -24,19 +33,6 @@ interface CheckinResult {
   status: string;
 }
 
-/** 图片槽：kind 对应后端上传白名单；value 是 /uploads/ 路径。 */
-interface ImageSlotState {
-  url: string;
-  thumb?: string;
-}
-
-const IMAGE_SLOTS: { kind: string; label: string; hint: string; square?: boolean }[] = [
-  { kind: "avatar", label: "头像", hint: "1:1", square: true },
-  { kind: "rank-proof", label: "排位数据", hint: "当前段位截图" },
-  { kind: "history-rank", label: "历史段位", hint: "段位勋章页截图" },
-  { kind: "team-logo", label: "战队图标", hint: "队徽 / 队标" },
-];
-
 async function uploadCheckinImage(kind: string, file: File): Promise<ImageSlotState> {
   const fd = new FormData();
   fd.append("file", file);
@@ -46,23 +42,75 @@ async function uploadCheckinImage(kind: string, file: File): Promise<ImageSlotSt
   return { url: j.data.url, thumb: j.data.thumbUrl || j.data.url };
 }
 
+/* ---------- 基础件 ---------- */
+
+const inputCls =
+  "h-10 w-full rounded-lg border border-[#c8d8f0] bg-white px-3 text-sm text-[#1a2b4a] outline-none placeholder:text-[#9ab0d0] focus:border-[#3b82f6]";
+const labelCls = "mb-1 block text-xs font-bold text-[#3d5578]";
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className={labelCls}>
+        {label}
+        {hint && <span className="ml-2 font-normal text-[#8aa0c0]">{hint}</span>}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+function Section({ no, title, sub, children }: { no: string; title: string; sub?: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-xl border border-[#d8e4f8] bg-white p-5 shadow-[0_6px_24px_rgba(20,50,110,0.07)]">
+      <div className="mb-4 flex items-baseline gap-2">
+        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#3b82f6] text-xs font-black text-white">{no}</span>
+        <h2 className="text-sm font-black text-[#1a2b4a]">{title}</h2>
+        {sub && <span className="text-xs text-[#8aa0c0]">{sub}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 function ImageSlot({
-  slot, value, busy, onPick, onClear,
+  kind,
+  label,
+  hint,
+  example,
+  square,
+  value,
+  busy,
+  onPick,
+  onClear,
+  size = "wide",
 }: {
-  slot: (typeof IMAGE_SLOTS)[number];
+  kind: string;
+  label: string;
+  hint?: string;
+  example?: string;
+  square?: boolean;
   value: ImageSlotState | null;
   busy: boolean;
   onPick: (f: File) => void;
   onClear: () => void;
+  size?: "wide" | "mini";
 }) {
   return (
     <div>
-      <span className="mb-1 block text-xs font-bold text-[#3d5578]">
-        {slot.label} <span className="ml-1 font-normal text-[#8aa0c0]">{slot.hint}</span>
+      <span className="mb-1 flex items-center gap-2 text-xs font-bold text-[#3d5578]">
+        {label}
+        {hint && <span className="font-normal text-[#8aa0c0]">{hint}</span>}
+        {example && (
+          <a href={example} target="_blank" rel="noreferrer" className="group ml-auto flex items-center gap-1 font-normal text-[#3b82f6]">
+            <img src={example} alt="示例" className={`rounded border border-[#c8d8f0] object-cover ${size === "mini" ? "h-5 w-9" : "h-6 w-11"}`} />
+            示例
+          </a>
+        )}
       </span>
       <label
         className={`relative flex cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-dashed border-[#c8d8f0] bg-[#f8fbff] text-center transition hover:border-[#3b82f6] ${
-          slot.square ? "aspect-square" : "aspect-[16/9]"
+          square ? "aspect-square" : size === "mini" ? "h-[72px]" : "aspect-[16/9]"
         }`}
       >
         <input
@@ -77,7 +125,7 @@ function ImageSlot({
         />
         {value ? (
           <>
-            <img src={value.thumb} alt={slot.label} className="h-full w-full object-cover" />
+            <img src={value.thumb} alt={label} className="h-full w-full object-cover" />
             <button
               type="button"
               className="absolute right-1 top-1 rounded-md bg-[#1a2b4a]/80 px-1.5 py-0.5 text-[10px] text-white"
@@ -97,17 +145,13 @@ function ImageSlot({
   );
 }
 
-/** 波 P126.2：独立单页壳——不进 AppShell,自带深色杯赛身份头。 */
 function StandaloneFrame({ children, sub }: { children: React.ReactNode; sub: string }) {
   return (
     <div className="min-h-screen bg-[#0a1424]">
       <header className="border-b border-white/10 bg-[#0d1830]">
-        <div className="mx-auto flex max-w-[960px] items-center gap-3 px-5 py-4">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#3b82f6] text-sm font-black text-white">E</span>
-          <div>
-            <p className="text-sm font-black tracking-[0.2em] text-white">EVO CUP</p>
-            <p className="text-[10px] text-[#7d93b5]">{sub}</p>
-          </div>
+        <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-5 py-3">
+          <img src={cupLogo} alt="EVO CUP" className="h-9 w-auto" />
+          <span className="ml-1 border-l border-white/15 pl-3 text-[11px] tracking-wide text-[#7d93b5]">{sub}</span>
         </div>
       </header>
       {children}
@@ -115,21 +159,7 @@ function StandaloneFrame({ children, sub }: { children: React.ReactNode; sub: st
   );
 }
 
-const inputCls =
-  "h-10 w-full rounded-lg border border-[#c8d8f0] bg-white px-3 text-sm text-[#1a2b4a] outline-none placeholder:text-[#9ab0d0] focus:border-[#3b82f6]";
-const labelCls = "mb-1 block text-xs font-bold text-[#3d5578]";
-
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <label className={labelCls}>
-        {label}
-        {hint && <span className="ml-2 font-normal text-[#8aa0c0]">{hint}</span>}
-      </label>
-      {children}
-    </div>
-  );
-}
+/* ---------- 页面 ---------- */
 
 export default function CupCheckin() {
   const [username, setUsername] = useState("");
@@ -137,15 +167,34 @@ export default function CupCheckin() {
   const [contact, setContact] = useState("");
   const [teamName, setTeamName] = useState("");
   const [tag, setTag] = useState("");
-  const [members, setMembers] = useState<CheckinMember[]>([{ nick: "", contact: "" }]);
+  const [members, setMembers] = useState<CheckinMember[]>([{ username: "", nick: "", contact: "", avatarUrl: "" }]);
   const [images, setImages] = useState<Record<string, ImageSlotState | null>>({});
   const [uploading, setUploading] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState("");
+  const uploadSeq = useRef(0);
 
   const pickImage = async (kind: string, file: File) => {
     setUploading(kind);
+    setUploadError("");
     try {
       const v = await uploadCheckinImage(kind, file);
       setImages((prev) => ({ ...prev, [kind]: v }));
+    } catch (e) {
+      setUploadError(e instanceof Error ? e.message : "上传失败");
+    } finally {
+      setUploading(null);
+    }
+  };
+
+  const pickMemberAvatar = async (idx: number, file: File) => {
+    const kind = `member-${idx}-${(uploadSeq.current += 1)}`;
+    setUploading(kind);
+    setUploadError("");
+    try {
+      const v = await uploadCheckinImage("avatar", file);
+      setMembers((prev) => prev.map((m, j) => (j === idx ? { ...m, avatarUrl: v.url } : m)));
+    } catch (e) {
+      setUploadError(e instanceof Error ? e.message : "上传失败");
     } finally {
       setUploading(null);
     }
@@ -168,159 +217,192 @@ export default function CupCheckin() {
   });
 
   const result = mut.data;
-  const errText =
-    mut.error && typeof mut.error === "object" && "message" in mut.error
-      ? String((mut.error as { message: string }).message)
-      : "";
+  const errText = uploadError || (mut.error && typeof mut.error === "object" && "message" in mut.error ? String((mut.error as { message: string }).message) : "");
 
   if (result) {
     return (
       <StandaloneFrame sub="世界尽头杯 · 战队报名">
-      <div className="mx-auto w-full max-w-[640px] px-4 py-14">
-        <div className="rounded-2xl border border-[#d8e4f8] bg-white p-8 text-center shadow-[0_8px_30px_rgba(59,130,246,0.08)]">
-          <div className="text-4xl">✅</div>
-          <h1 className="mt-3 text-2xl font-black text-[#1a2b4a]">报名已提交</h1>
-          <p className="mt-2 text-sm text-[#5a7295]">
-            {result.teamName}（{result.teamTag}）已进赛事组名单池。
-          </p>
-          <div className="mx-auto mt-6 max-w-[380px] rounded-xl bg-[#f2f7ff] p-4 text-left text-sm text-[#3d5578]">
-            <p>· 队长：{result.captainNick}</p>
-            <p>· 状态：已收集，等赛事组开通</p>
-            <p>· 改名单：回原页面用同一个队标 <b>{result.teamTag}</b> 重新提交即可覆盖</p>
+        <div className="mx-auto w-full max-w-[640px] px-4 py-16">
+          <div className="rounded-2xl border border-[#d8e4f8] bg-white p-8 text-center shadow-[0_8px_30px_rgba(59,130,246,0.08)]">
+            <div className="text-4xl">✅</div>
+            <h1 className="mt-3 text-2xl font-black text-[#1a2b4a]">报名已提交</h1>
+            <p className="mt-2 text-sm text-[#5a7295]">
+              {result.teamName}（{result.teamTag}）已进赛事组名单池。
+            </p>
+            <div className="mx-auto mt-6 max-w-[380px] rounded-xl bg-[#f2f7ff] p-4 text-left text-sm text-[#3d5578]">
+              <p>· 队长：{result.captainNick}</p>
+              <p>· 状态：已收集，等赛事组开通</p>
+              <p>· 查账号：开通后到提交查询页输队标 {result.teamTag} 查账号密码</p>
+              <p>· 改名单：回本页用同一个队标重新提交即可覆盖</p>
+            </div>
+            <button
+              className="mt-6 rounded-lg border border-[#c8d8f0] bg-white px-5 py-2 text-sm font-bold text-[#3d5578] hover:border-[#3b82f6]"
+              onClick={() => {
+                setImages({});
+                mut.reset();
+              }}
+            >
+              再填一份
+            </button>
           </div>
-          <button
-            className="mt-6 rounded-lg border border-[#c8d8f0] bg-white px-5 py-2 text-sm font-bold text-[#3d5578] hover:border-[#3b82f6]"
-            onClick={() => {
-              setImages({});
-              mut.reset();
-            }}
-          >
-            再填一份
-          </button>
         </div>
-      </div>
       </StandaloneFrame>
     );
   }
 
   return (
     <StandaloneFrame sub="世界尽头杯 · 战队报名">
-    <div className="mx-auto w-full max-w-[720px] px-4 py-10 sm:py-14">
-      <div className="mb-8 text-center">
-        <div className="text-3xl font-black tracking-wide text-[#1a2b4a]">
-          世界尽头杯 · <span className="text-[#3b82f6]">战队报名</span>
+      <div className="mx-auto w-full max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
+        {/* Hero */}
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="text-3xl font-black tracking-wide text-white sm:text-4xl">
+              世界尽头杯 · <span className="text-[#5b9bff]">战队报名</span>
+            </h1>
+            <p className="mt-2 text-sm text-[#7d93b5]">队长填写一次,全队进名单。账号 · 战队 · 队员 · 图片证明,一屏交完。</p>
+          </div>
+          <p className="text-xs text-[#5a7295]">同队标重复提交 = 覆盖更新 · 已开通改名单找赛事组</p>
         </div>
-        <p className="mt-2 text-sm text-[#5a7295]">队长填写一次，全队进名单。账号 + 战队信息 + 队员分配。</p>
-      </div>
 
-      <div className="space-y-5 rounded-2xl border border-[#d8e4f8] bg-white p-6 shadow-[0_8px_30px_rgba(59,130,246,0.08)] sm:p-8">
-        <section>
-          <h2 className="mb-3 border-l-4 border-[#3b82f6] pl-2 text-sm font-black text-[#1a2b4a]">① 我的账号</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="登录账号" hint="3-24 位字母/数字/下划线">
-              <input className={inputCls} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="如 dawnsg_cap" />
-            </Field>
-            <Field label="名称" hint="游戏内昵称，最多 24 字">
-              <input className={inputCls} value={nick} onChange={(e) => setNick(e.target.value)} placeholder="如 曙光队长" />
-            </Field>
-            <div className="sm:col-span-2">
-              <Field label="联系方式" hint="QQ / Overstat，选填">
-                <input className={inputCls} value={contact} onChange={(e) => setContact(e.target.value)} placeholder="选填" />
-              </Field>
-            </div>
-          </div>
-        </section>
-
-        <section>
-          <h2 className="mb-3 border-l-4 border-[#3b82f6] pl-2 text-sm font-black text-[#1a2b4a]">② 战队信息</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="战队名称" hint="2-48 字">
-              <input className={inputCls} value={teamName} onChange={(e) => setTeamName(e.target.value)} placeholder="如 曙光列车" />
-            </Field>
-            <Field label="战队缩写" hint="1-8 位字母/数字，记分表用">
-              <input className={inputCls} value={tag} onChange={(e) => setTag(e.target.value.toUpperCase())} placeholder="如 SG" maxLength={8} />
-            </Field>
-          </div>
-        </section>
-
-        <section>
-          <h2 className="mb-1 border-l-4 border-[#3b82f6] pl-2 text-sm font-black text-[#1a2b4a]">③ 队员分配</h2>
-          <p className="mb-3 pl-3 text-xs text-[#8aa0c0]">队长自动占 1 号位，这里填其余队员（最多 6 人）。空行提交时自动忽略。</p>
-          <div className="space-y-2">
-            {members.map((m, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <span className="w-10 shrink-0 text-center text-xs font-bold text-[#8aa0c0]">{i + 2}号</span>
-                <input
-                  className={inputCls}
-                  value={m.nick}
-                  onChange={(e) => setMembers((prev) => prev.map((x, j) => (j === i ? { ...x, nick: e.target.value } : x)))}
-                  placeholder="昵称"
-                />
-                <input
-                  className={inputCls}
-                  value={m.contact}
-                  onChange={(e) => setMembers((prev) => prev.map((x, j) => (j === i ? { ...x, contact: e.target.value } : x)))}
-                  placeholder="联系方式（选填）"
-                />
-                <button
-                  className="shrink-0 rounded-md px-2 py-1 text-xs text-[#8aa0c0] hover:bg-[#f2f7ff] hover:text-[#e05252]"
-                  onClick={() => setMembers((prev) => prev.filter((_, j) => j !== i))}
-                >
-                  删
-                </button>
+        {/* 主体 12 栏 */}
+        <div className="grid gap-5 lg:grid-cols-12">
+          {/* 左列：账号 + 战队 + 队长图证 */}
+          <div className="space-y-5 lg:col-span-5">
+            <Section no="①" title="我的账号" sub="队长本人">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="登录账号" hint="3-24 位字母/数字/下划线">
+                  <input className={inputCls} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="如 dawnsg_cap" />
+                </Field>
+                <Field label="名称" hint="游戏内昵称">
+                  <input className={inputCls} value={nick} onChange={(e) => setNick(e.target.value)} placeholder="如 曙光队长" />
+                </Field>
+                <div className="sm:col-span-2">
+                  <Field label="联系方式" hint="QQ / Overstat，选填">
+                    <input className={inputCls} value={contact} onChange={(e) => setContact(e.target.value)} placeholder="选填" />
+                  </Field>
+                </div>
               </div>
-            ))}
+            </Section>
+
+            <Section no="②" title="战队信息">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="战队名称" hint="2-48 字">
+                  <input className={inputCls} value={teamName} onChange={(e) => setTeamName(e.target.value)} placeholder="如 曙光列车" />
+                </Field>
+                <Field label="战队缩写" hint="1-8 位字母/数字，记分表用">
+                  <input className={inputCls} value={tag} onChange={(e) => setTag(e.target.value.toUpperCase())} placeholder="如 SG" maxLength={8} />
+                </Field>
+              </div>
+            </Section>
+
+            <Section no="③" title="队长图片证明" sub="全部选填 · JPG/PNG/WebP ≤2MB">
+              <div className="grid grid-cols-2 gap-3">
+                <ImageSlot kind="avatar" label="头像" hint="1:1" square value={images.avatar ?? null} busy={uploading === "avatar"}
+                  onPick={(f) => void pickImage("avatar", f)} onClear={() => setImages((p) => ({ ...p, avatar: null }))} />
+                <ImageSlot kind="team-logo" label="战队图标" hint="队徽" square value={images["team-logo"] ?? null} busy={uploading === "team-logo"}
+                  onPick={(f) => void pickImage("team-logo", f)} onClear={() => setImages((p) => ({ ...p, "team-logo": null }))} />
+                <div className="col-span-2">
+                  <ImageSlot kind="rank-proof" label="排位数据" hint="当前段位截图" example={packImage}
+                    value={images["rank-proof"] ?? null} busy={uploading === "rank-proof"}
+                    onPick={(f) => void pickImage("rank-proof", f)} onClear={() => setImages((p) => ({ ...p, "rank-proof": null }))} />
+                </div>
+                <div className="col-span-2">
+                  <ImageSlot kind="history-rank" label="历史段位" hint="段位勋章页截图"
+                    value={images["history-rank"] ?? null} busy={uploading === "history-rank"}
+                    onPick={(f) => void pickImage("history-rank", f)} onClear={() => setImages((p) => ({ ...p, "history-rank": null }))} />
+                </div>
+              </div>
+              <div className="mt-3 rounded-lg bg-[#f2f7ff] px-4 py-3 text-xs leading-5 text-[#5a7295]">
+                <p className="mb-1 font-bold text-[#3d5578]">图片声明</p>
+                <p>
+                  ① 图片仅用于赛事组核对身份与段位、以及杯赛页面展示（战队页 / 排行榜 / 队伍详情）；② 均为自愿提供，不传不影响报名有效性；
+                  ③ 提交即视为同意赛事组在站内展示，可随时联系赛事组删除或替换；④ 排位截图需为本账号当前赛季真实段位，历史段位需为本人勋章页——赛事组保留抽查权。
+                </p>
+              </div>
+            </Section>
           </div>
-          {members.length < 6 && (
-            <button
-              className="mt-2 rounded-lg border border-dashed border-[#c8d8f0] px-3 py-1.5 text-xs font-bold text-[#3b82f6] hover:border-[#3b82f6]"
-              onClick={() => setMembers((prev) => [...prev, { nick: "", contact: "" }])}
-            >
-              + 加一名队员
-            </button>
+
+          {/* 右列：队员分配 */}
+          <div className="lg:col-span-7">
+            <Section no="④" title="队员分配" sub="每人一行 · 账号 + 昵称 + 头像 · 最多 6 人">
+              <p className="mb-4 text-xs text-[#8aa0c0]">
+                队长自动占 1 号位（账号在左侧①）。空行提交时自动忽略；账号撞名时开通退回随机账号。
+              </p>
+              <div className="space-y-3">
+                {members.map((m, i) => (
+                  <div key={i} className="rounded-lg border border-[#e3ecfa] bg-[#f8fbff] p-3">
+                    <div className="mb-2 flex items-center gap-2">
+                      <span className="flex h-5 w-5 items-center justify-center rounded bg-[#dbe8fb] text-[10px] font-black text-[#3b6fc4]">{i + 2}</span>
+                      <span className="text-xs font-bold text-[#3d5578]">队员 {i + 2} 号位</span>
+                      {members.length > 1 && (
+                        <button
+                          className="ml-auto rounded-md px-2 py-0.5 text-xs text-[#8aa0c0] hover:bg-white hover:text-[#e05252]"
+                          onClick={() => setMembers((prev) => prev.filter((_, j) => j !== i))}
+                        >
+                          删除
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex gap-3">
+                      <div className="grid flex-1 gap-2 sm:grid-cols-3">
+                        <Field label="登录账号" hint="选填">
+                          <input className={inputCls} value={m.username}
+                            onChange={(e) => setMembers((prev) => prev.map((x, j) => (j === i ? { ...x, username: e.target.value.toLowerCase() } : x)))}
+                            placeholder="如 sg_m1" />
+                        </Field>
+                        <Field label="昵称">
+                          <input className={inputCls} value={m.nick}
+                            onChange={(e) => setMembers((prev) => prev.map((x, j) => (j === i ? { ...x, nick: e.target.value } : x)))}
+                            placeholder="游戏昵称" />
+                        </Field>
+                        <Field label="联系方式" hint="选填">
+                          <input className={inputCls} value={m.contact}
+                            onChange={(e) => setMembers((prev) => prev.map((x, j) => (j === i ? { ...x, contact: e.target.value } : x)))}
+                            placeholder="QQ / Overstat" />
+                        </Field>
+                      </div>
+                      <div className="w-[72px] shrink-0">
+                        <span className="mb-1 block text-xs font-bold text-[#3d5578]">头像</span>
+                        <ImageSlot kind={`member-${i}`} label="" size="mini"
+                          value={m.avatarUrl ? { url: m.avatarUrl, thumb: m.avatarUrl } : null}
+                          busy={uploading === `member-${i}-${uploadSeq.current}`}
+                          onPick={(f) => void pickMemberAvatar(i, f)}
+                          onClear={() => setMembers((prev) => prev.map((x, j) => (j === i ? { ...x, avatarUrl: "" } : x)))} />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {members.length < 6 && (
+                <button
+                  className="mt-3 w-full rounded-lg border border-dashed border-[#c8d8f0] px-3 py-2 text-xs font-bold text-[#3b82f6] hover:border-[#3b82f6]"
+                  onClick={() => setMembers((prev) => [...prev, { username: "", nick: "", contact: "", avatarUrl: "" }])}
+                >
+                  + 加一名队员（自动多一个头像位）
+                </button>
+              )}
+            </Section>
+          </div>
+        </div>
+
+        {/* 提交条 */}
+        <div className="mt-6 grid gap-3 lg:grid-cols-[1fr_auto]">
+          {errText && (
+            <div className="rounded-lg border border-[#f0c8c8] bg-[#fff5f5] px-4 py-2.5 text-sm text-[#c04545] lg:order-2">{errText}</div>
           )}
-        </section>
-
-        <section>
-          <h2 className="mb-1 border-l-4 border-[#3b82f6] pl-2 text-sm font-black text-[#1a2b4a]">④ 图片证明（选填）</h2>
-          <p className="mb-3 pl-3 text-xs text-[#8aa0c0]">全部选填，不强制。JPG / PNG / WebP，单张 ≤ 2MB。</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {IMAGE_SLOTS.map((slot) => (
-              <ImageSlot
-                key={slot.kind}
-                slot={slot}
-                value={images[slot.kind] ?? null}
-                busy={uploading === slot.kind}
-                onPick={(f) => void pickImage(slot.kind, f)}
-                onClear={() => setImages((prev) => ({ ...prev, [slot.kind]: null }))}
-              />
-            ))}
-          </div>
-          <div className="mt-3 rounded-lg bg-[#f2f7ff] px-4 py-3 text-xs leading-5 text-[#5a7295]">
-            <p className="mb-1 font-bold text-[#3d5578]">图片声明</p>
-            <p>
-              ① 以上图片仅用于赛事组核对身份与段位、以及杯赛页面展示（战队页 / 排行榜 / 队伍详情）；
-              ② 均为自愿提供，不传不影响报名有效性；
-              ③ 提交即视为同意赛事组在站内展示上述图片，可随时联系赛事组删除或替换；
-              ④ 排位截图需为本账号当前赛季真实段位，历史段位需为本人段位勋章页——赛事组保留抽查权。
-            </p>
-          </div>
-        </section>
-
-        {errText && (
-          <div className="rounded-lg border border-[#f0c8c8] bg-[#fff5f5] px-4 py-2.5 text-sm text-[#c04545]">{errText}</div>
-        )}
-
-        <button
-          className="h-11 w-full rounded-xl bg-[#3b82f6] text-sm font-black text-white shadow-[0_4px_14px_rgba(59,130,246,0.35)] hover:bg-[#2f6fe0] disabled:opacity-50"
-          disabled={mut.isPending || !username.trim() || !nick.trim() || !teamName.trim() || !tag.trim()}
-          onClick={() => mut.mutate()}
-        >
-          {mut.isPending ? "提交中…" : "提交报名"}
-        </button>
-        <p className="text-center text-xs text-[#8aa0c0]">同队标重复提交 = 覆盖更新；已开通的队改名单请联系赛事组。</p>
+          <button
+            className="h-12 rounded-xl bg-[#3b82f6] text-base font-black text-white shadow-[0_4px_18px_rgba(59,130,246,0.4)] hover:bg-[#2f6fe0] disabled:opacity-50"
+            disabled={mut.isPending || !username.trim() || !nick.trim() || !teamName.trim() || !tag.trim()}
+            onClick={() => mut.mutate()}
+          >
+            {mut.isPending ? "提交中…" : "提交报名"}
+          </button>
+          <div className="hidden lg:block" />
+        </div>
+        <p className="mt-3 text-center text-xs text-[#5a7295]">
+          提交后想查账号密码：开通完成凭队标到 <b className="text-[#7d93b5]">/cup-checkin/submissions</b> 查询。
+        </p>
       </div>
-    </div>
     </StandaloneFrame>
   );
 }

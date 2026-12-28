@@ -1,6 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
+
+import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
+import cupLogo from "./assets/logo.webp";
 
 /**
  * 世界尽头杯 · 表单提交审核页（波 P126）
@@ -37,12 +40,9 @@ function StandaloneFrame({ children, sub }: { children: React.ReactNode; sub: st
   return (
     <div className="min-h-screen bg-[#0a1424]">
       <header className="border-b border-white/10 bg-[#0d1830]">
-        <div className="mx-auto flex max-w-[960px] items-center gap-3 px-5 py-4">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#3b82f6] text-sm font-black text-white">E</span>
-          <div>
-            <p className="text-sm font-black tracking-[0.2em] text-white">EVO CUP</p>
-            <p className="text-[10px] text-[#7d93b5]">{sub}</p>
-          </div>
+        <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-5 py-3">
+          <img src={cupLogo} alt="EVO CUP" className="h-9 w-auto" />
+          <span className="ml-1 border-l border-white/15 pl-3 text-[11px] tracking-wide text-[#7d93b5]">{sub}</span>
         </div>
       </header>
       {children}
@@ -62,13 +62,33 @@ function timeText(iso: string) {
   return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+interface LookupCred {
+  username: string;
+  password: string;
+  role: string;
+  nick: string;
+  avatar?: string;
+}
+interface LookupResult {
+  teamName: string;
+  teamTag: string;
+  status: string;
+  credentials: LookupCred[];
+}
+
 export default function CupCheckinSubmissions() {
   const q = useQuery({
     queryKey: ["cup-checkins"],
     queryFn: () => api.get<{ items: CheckinEntry[]; total: number }>("/cup/checkin/submissions"),
   });
 
+  const [query, setQuery] = useState("");
+  const lookup = useMutation({
+    mutationFn: (qq: string) => api.get<LookupResult>(`/cup/checkin/lookup?q=${encodeURIComponent(qq)}`),
+  });
+
   const items = q.data?.items ?? [];
+  const lk = lookup.data;
 
   return (
     <StandaloneFrame sub="世界尽头杯 · 提交审核">
@@ -86,6 +106,73 @@ export default function CupCheckinSubmissions() {
         >
           导出 CSV
         </a>
+      </div>
+
+      {/* 波 P126.3：队长查询——输队标查自己那单的账号密码 */}
+      <div className="mb-5 rounded-xl border border-[#d8e4f8] bg-white p-4 shadow-[0_4px_16px_rgba(59,130,246,0.06)]">
+        <div className="flex flex-wrap items-center gap-2">
+          <div>
+            <p className="text-sm font-black text-[#1a2b4a]">账号查询</p>
+            <p className="text-xs text-[#8aa0c0]">队长输队标（或队长账号）查自己的账号密码。开通完成后才显示凭据。</p>
+          </div>
+          <div className="ml-auto flex gap-2">
+            <input
+              className="h-10 w-56 rounded-lg border border-[#c8d8f0] bg-white px-3 text-sm text-[#1a2b4a] outline-none placeholder:text-[#9ab0d0] focus:border-[#3b82f6]"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && query.trim() && lookup.mutate(query.trim())}
+              placeholder="队标 / 队长账号"
+            />
+            <button
+              className="rounded-lg bg-[#3b82f6] px-4 text-sm font-bold text-white hover:bg-[#2f6fe0] disabled:opacity-50"
+              disabled={lookup.isPending || !query.trim()}
+              onClick={() => lookup.mutate(query.trim())}
+            >
+              {lookup.isPending ? "查询中…" : "查询"}
+            </button>
+          </div>
+        </div>
+        {lk && (
+          <div className="mt-4 border-t border-[#e3ecfa] pt-4">
+            <p className="text-sm font-black text-[#1a2b4a]">
+              {lk.teamName} <span className="ml-1 rounded bg-[#f2f7ff] px-1.5 py-0.5 text-xs font-bold text-[#3b82f6]">{lk.teamTag}</span>
+              <span className="ml-2 text-xs font-normal text-[#8aa0c0]">{lk.status === "provisioned" ? "已开通" : "未开通——暂无凭据"}</span>
+            </p>
+            {lk.credentials.length > 0 && (
+              <table className="mt-3 w-full text-sm">
+                <thead>
+                  <tr className="border-b border-[#e3ecfa] text-left text-xs text-[#8aa0c0]">
+                    <th className="py-1.5 pr-3 font-bold">角色</th>
+                    <th className="py-1.5 pr-3 font-bold">昵称</th>
+                    <th className="py-1.5 pr-3 font-bold">账号</th>
+                    <th className="py-1.5 font-bold">密码</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lk.credentials.map((c) => (
+                    <tr key={c.username} className="border-b border-[#f0f5fc] last:border-0">
+                      <td className="py-2 pr-3">
+                        <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${c.role === "captain" ? "bg-[#e8f0ff] text-[#3b6fc4]" : "bg-[#f2f4f8] text-[#5a7295]"}`}>
+                          {c.role === "captain" ? "队长" : "队员"}
+                        </span>
+                      </td>
+                      <td className="py-2 pr-3 text-[#1a2b4a]">{c.nick || "—"}</td>
+                      <td className="py-2 pr-3 font-mono text-[#1a2b4a]">{c.username}</td>
+                      <td className="py-2 font-mono text-[#3d5578]">{c.password}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+        {lookup.isError && (
+          <p className="mt-3 text-sm text-[#c04545]">
+            {typeof lookup.error === "object" && lookup.error && "message" in lookup.error
+              ? String((lookup.error as { message: string }).message)
+              : "查询失败"}
+          </p>
+        )}
       </div>
 
       {q.isError && <div className="rounded-xl border border-[#f0c8c8] bg-[#fff5f5] p-4 text-sm text-[#c04545]">读取失败</div>}

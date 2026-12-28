@@ -40,6 +40,10 @@ func (s CupEntryStatus) Valid() bool {
 type CupPlayer struct {
 	Nick    string `json:"nick"`
 	Contact string `json:"contact,omitempty"`
+	// Username / Avatar（波 P126.3）：收集页队员行自带登录账号 + 头像。
+	// roster 导入与旧单没有这两个字段,jsonb 反序列化为空串,开通退回随机账号。
+	Username string `json:"username,omitempty"`
+	Avatar   string `json:"avatar,omitempty"`
 }
 
 type CupEntry struct {

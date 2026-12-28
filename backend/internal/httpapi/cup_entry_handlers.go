@@ -118,6 +118,7 @@ func (h *cupEntryHandler) me(c *gin.Context) {
 	}
 	respondOK(c, http.StatusOK, view)
 }
+
 // standings 是系列总积分榜（波 P121）：?eventKey= 缺省 worlds-edge。
 func (h *cupEntryHandler) standings(c *gin.Context) {
 	view, err := h.svc.CupSeriesStandings(c.Query("eventKey"))
@@ -246,4 +247,14 @@ func (h *cupEntryHandler) checkinExportCSV(c *gin.Context) {
 	c.Header("Content-Type", "text/csv; charset=utf-8")
 	c.Header("Content-Disposition", "attachment; filename=cup-checkins.csv")
 	c.Data(200, "text/csv; charset=utf-8", append([]byte{0xEF, 0xBB, 0xBF}, data...))
+}
+
+// checkinLookup 是队长按队标查账号密码（波 P126.3）。
+func (h *cupEntryHandler) checkinLookup(c *gin.Context) {
+	out, err := h.svc.LookupCupCheckin(c.Query("q"))
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, out)
 }

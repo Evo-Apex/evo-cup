@@ -280,6 +280,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	api.POST("/cup/checkin/upload", uploads.create)
 	api.GET("/cup/checkin/submissions", cupEntries.checkinList)
 	api.GET("/cup/checkin/export.csv", cupEntries.checkinExportCSV)
+	api.GET("/cup/checkin/lookup", cupEntries.checkinLookup)
 	api.POST("/cup/entries/register", authRequired(svc), cupEntries.register)
 
 	// 通知中心（需登录）

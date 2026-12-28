@@ -528,9 +528,14 @@ func (s *Service) ProvisionCupEntries(actor *model.User, in ProvisionCupEntriesI
 		failedAt := -1
 		for i, person := range crew {
 			username := newUsername()
-			// 波 P126：收集表单里队长自己填的账号优先——撞名退回随机。
+			// 波 P126：队长自己填的账号优先——撞名退回随机。
 			if i == 0 && entry.CaptainUsername != "" && !taken[strings.ToLower(entry.CaptainUsername)] {
 				username = entry.CaptainUsername
+				taken[strings.ToLower(username)] = true
+			}
+			// 波 P126.3：队员行自带账号——撞名同样退回随机。
+			if i > 0 && person.Username != "" && !taken[strings.ToLower(person.Username)] {
+				username = person.Username
 				taken[strings.ToLower(username)] = true
 			}
 			nick := person.Nick
@@ -551,7 +556,7 @@ func (s *Service) ProvisionCupEntries(actor *model.User, in ProvisionCupEntriesI
 			}
 			_ = view
 			var u model.User
-			if err := s.DB.Where("username = ?", username).First(&u).Error; err != nil {
+			if err := s.DB.Where("username = ?", username).First(&u).Error; err != nil { // P126.3
 				failedAt = i
 				out.Reason = "建号后回查失败：" + err.Error()
 				break
@@ -564,6 +569,10 @@ func (s *Service) ProvisionCupEntries(actor *model.User, in ProvisionCupEntriesI
 			if i == 0 {
 				cop := u
 				captain = &cop
+			}
+			// 波 P126.3：队员行自带头像 → avatar_url（队长的走 captain 三图块）。
+			if i > 0 && person.Avatar != "" {
+				s.DB.Model(&u).Update("avatar_url", person.Avatar)
 			}
 		}
 		if failedAt >= 0 {
@@ -975,10 +984,12 @@ func checkinImagePath(v string) (string, bool) {
 	return v, true
 }
 
-// CupCheckinMember 是一条队员分配行。
+// CupCheckinMember 是一条队员分配行（波 P126.3：账号 + 头像齐上）。
 type CupCheckinMember struct {
-	Nick    string `json:"nick"`
-	Contact string `json:"contact"`
+	Username  string `json:"username"`
+	Nick      string `json:"nick"`
+	Contact   string `json:"contact"`
+	AvatarUrl string `json:"avatarUrl"`
 }
 
 var (
@@ -1022,13 +1033,26 @@ func (s *Service) SubmitCupCheckin(in CupCheckinInput) (*model.CupEntry, error) 
 	}
 
 	players := make([]model.CupPlayer, 0, len(in.Members))
+	seenUsernames := map[string]bool{strings.ToLower(in.CaptainUsername): true}
 	for i, m := range in.Members {
+		m.Username = strings.ToLower(strings.TrimSpace(m.Username))
 		m.Nick = strings.TrimSpace(m.Nick)
 		m.Contact = strings.TrimSpace(m.Contact)
 		if m.Nick == "" {
 			return nil, BadRequest("第 %d 行队员昵称为空——填昵称或删掉这行", i+1)
 		}
-		players = append(players, model.CupPlayer{Nick: m.Nick, Contact: m.Contact})
+		if m.Username != "" && !checkinUsernameRe.MatchString(m.Username) {
+			return nil, BadRequest("第 %d 行队员账号需为 3-24 位字母、数字或下划线", i+1)
+		}
+		if m.Username != "" && seenUsernames[strings.ToLower(m.Username)] {
+			return nil, BadRequest("账号 %s 重复了——队员之间不能撞", m.Username)
+		}
+		seenUsernames[strings.ToLower(m.Username)] = true
+		av, okAv := checkinImagePath(m.AvatarUrl)
+		if !okAv {
+			return nil, BadRequest("第 %d 行队员头像地址不合法", i+1)
+		}
+		players = append(players, model.CupPlayer{Nick: m.Nick, Contact: m.Contact, Username: m.Username, Avatar: av})
 	}
 
 	var existing model.CupEntry
@@ -1111,4 +1135,64 @@ func (s *Service) ExportCupCheckinsCSV() ([]byte, error) {
 	}
 	cw.Flush()
 	return buf.Bytes(), cw.Error()
+}
+
+// CupCheckinCredential 是查询结果里的一条账号。
+type CupCheckinCredential struct {
+	Username string `json:"username"`
+	Password string `json:"password"`
+	Role     string `json:"role"`
+	Nick     string `json:"nick"`
+	Avatar   string `json:"avatar,omitempty"`
+}
+
+// CupCheckinLookup 是队长按队标/账号查自己的开通结果。
+type CupCheckinLookup struct {
+	TeamName    string                 `json:"teamName"`
+	TeamTag     string                 `json:"teamTag"`
+	Status      string                 `json:"status"`
+	Credentials []CupCheckinCredential `json:"credentials"`
+}
+
+// LookupCupCheckin 队长按队标（或队长账号）查自己那单。
+// 命中 form 单才给查——roster/self 单是甲方与站内来源,不在这条通道里。
+// 密码从 BuiltCreds 拆（user:pass 逗号分,crew 顺序 = 队长在前）。
+func (s *Service) LookupCupCheckin(q string) (*CupCheckinLookup, error) {
+	q = strings.TrimSpace(q)
+	if q == "" {
+		return nil, BadRequest("输入队标或队长账号")
+	}
+	var entry model.CupEntry
+	err := s.DB.Where("event_key = ? AND source = ? AND (UPPER(team_tag) = UPPER(?) OR captain_username = ?)",
+		CupEventKey, model.CupEntrySourceForm, strings.ToUpper(q), strings.ToLower(q)).
+		First(&entry).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, BadRequest("没查到「%s」——检查队标或找赛事组", q)
+	}
+	if err != nil {
+		return nil, ErrFromDB(err, "查询失败")
+	}
+	out := &CupCheckinLookup{TeamName: entry.TeamName, TeamTag: entry.TeamTag, Status: string(entry.Status)}
+	if entry.Status == model.CupEntryProvisioned && entry.BuiltCreds != "" {
+		crew := append([]model.CupPlayer{{Nick: entry.CaptainNick, Avatar: entry.CaptainAvatar}}, entry.Players...)
+		pairs := strings.Split(entry.BuiltCreds, ",")
+		for i, pair := range pairs {
+			parts := strings.SplitN(pair, ":", 2)
+			if len(parts) != 2 {
+				continue
+			}
+			role, nick, avatar := "member", "", ""
+			if i < len(crew) {
+				nick = crew[i].Nick
+				avatar = crew[i].Avatar
+			}
+			if i == 0 {
+				role = "captain"
+			}
+			out.Credentials = append(out.Credentials, CupCheckinCredential{
+				Username: parts[0], Password: parts[1], Role: role, Nick: nick, Avatar: avatar,
+			})
+		}
+	}
+	return out, nil
 }
