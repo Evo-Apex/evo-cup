@@ -24,7 +24,7 @@ const (
 	CupEntrySourceRoster = "roster" // 甲方 CSV 名单（默认）
 	// CupEntrySourceForm（波 P126）：队长从公开收集页 /cup-checkin 填的。
 	CupEntrySourceForm = "form"
-	CupEntrySourceSelf   = "self"   // 站内用户杯页报名
+	CupEntrySourceSelf = "self" // 站内用户杯页报名
 )
 
 // Valid 判断采集单状态取值是否合法。
@@ -56,7 +56,14 @@ type CupEntry struct {
 	// CaptainUsername（波 P126）：收集表单里队长自己填的登录账号。
 	// 开通时优先用它（撞名退回随机 newUsername）；roster 导入的单为空。
 	CaptainUsername string `gorm:"size:32" json:"captainUsername"`
-	Players        []CupPlayer `gorm:"serializer:json;type:jsonb" json:"players"`
+
+	// 波 P126 收集表单的可选图片（全部选填,路径 /uploads/...）：
+	// 开通时落位——头像/排位/历史段位 → 队长账号,队徽 → 队伍。
+	CaptainAvatar      string      `gorm:"size:512" json:"captainAvatar"`
+	RankShotURL        string      `gorm:"size:512" json:"rankShotUrl"`
+	HistoryRankShotURL string      `gorm:"size:512" json:"historyRankShotUrl"`
+	TeamLogoURL        string      `gorm:"size:512" json:"teamLogoUrl"`
+	Players            []CupPlayer `gorm:"serializer:json;type:jsonb" json:"players"`
 
 	Status CupEntryStatus `gorm:"size:16;not null;default:collected;index" json:"status"`
 
@@ -73,7 +80,7 @@ type CupEntry struct {
 	// 只经导出接口透出（json:"-"），列表与详情不露。
 	BuiltCreds string `gorm:"size:512" json:"-"`
 
-	AdminNote  string    `gorm:"size:300" json:"adminNote"`
+	AdminNote string `gorm:"size:300" json:"adminNote"`
 	// AdvanceStage / AdvancedAt（波 P121）：晋级阶段。top4=海选每场前4保送、
 	// wildcard16=总积分榜前16补位、round2=海选轮2、final40=40强、
 	// groupAB=A/B 组、final20=决赛20强。空 = 未晋级；后台总积分榜页批量设。

@@ -19,7 +19,18 @@ interface CheckinEntry {
   players: { nick: string; contact?: string }[];
   status: string;
   createdAt: string;
+  captainAvatar?: string;
+  rankShotUrl?: string;
+  historyRankShotUrl?: string;
+  teamLogoUrl?: string;
 }
+
+const IMG_LABELS: { key: keyof CheckinEntry; label: string }[] = [
+  { key: "teamLogoUrl", label: "队徽" },
+  { key: "captainAvatar", label: "头像" },
+  { key: "rankShotUrl", label: "排位" },
+  { key: "historyRankShotUrl", label: "历史段位" },
+];
 
 const statusMeta: Record<string, { label: string; cls: string }> = {
   collected: { label: "待开通", cls: "bg-[#fff7e0] text-[#a07818] border-[#eeda9a]" },
@@ -92,6 +103,20 @@ export default function CupCheckinSubmissions() {
                   </p>
                 </div>
               </div>
+              {IMG_LABELS.some(({ key }) => e[key]) && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {IMG_LABELS.filter(({ key }) => e[key]).map(({ key, label }) => (
+                    <a key={key} href={String(e[key])} target="_blank" rel="noreferrer" className="group block">
+                      <img
+                        src={String(e[key])}
+                        alt={label}
+                        className="h-14 rounded-lg border border-[#d8e4f8] object-cover transition group-hover:border-[#3b82f6]"
+                      />
+                      <span className="mt-0.5 block text-center text-[10px] text-[#8aa0c0]">{label}</span>
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}

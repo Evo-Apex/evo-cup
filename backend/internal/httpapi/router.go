@@ -276,6 +276,8 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	api.GET("/cup/me", authRequired(svc), cupEntries.me)
 	// 波 P126：队长收集页 /cup-checkin 与其审核页——无鉴权,路径即门禁。
 	api.POST("/cup/checkin", cupEntries.checkinCreate)
+	// 收集页的匿名图片上传——kind 白名单在 store.Save 里,复用同一个 handler。
+	api.POST("/cup/checkin/upload", uploads.create)
 	api.GET("/cup/checkin/submissions", cupEntries.checkinList)
 	api.GET("/cup/checkin/export.csv", cupEntries.checkinExportCSV)
 	api.POST("/cup/entries/register", authRequired(svc), cupEntries.register)

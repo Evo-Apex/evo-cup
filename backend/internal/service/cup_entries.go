@@ -388,10 +388,10 @@ type ProvisionEntryOutcome struct {
 }
 
 type ProvisionResult struct {
-	Total   int                      `json:"total"`
-	Done    int                      `json:"done"`
-	Skipped int                      `json:"skipped"`
-	Results []ProvisionEntryOutcome  `json:"results"`
+	Total   int                     `json:"total"`
+	Done    int                     `json:"done"`
+	Skipped int                     `json:"skipped"`
+	Results []ProvisionEntryOutcome `json:"results"`
 }
 
 // cupInviteCode 生成 8 位邀请码（大小写字母数字），撞库重试。
@@ -588,6 +588,23 @@ func (s *Service) ProvisionCupEntries(actor *model.User, in ProvisionCupEntriesI
 			result.Skipped++
 			continue
 		}
+		// 波 P126：队长的头像 / 排位 / 历史段位截图落位到账号上
+		// （AdminCreateUserInput 不收这三样,建完直接补列）。
+		if captain != nil {
+			ups := map[string]any{}
+			if entry.CaptainAvatar != "" {
+				ups["avatar_url"] = entry.CaptainAvatar
+			}
+			if entry.RankShotURL != "" {
+				ups["rank_screenshot_url"] = entry.RankShotURL
+			}
+			if entry.HistoryRankShotURL != "" {
+				ups["history_rank_screenshot_url"] = entry.HistoryRankShotURL
+			}
+			if len(ups) > 0 {
+				s.DB.Model(&captain).Updates(ups)
+			}
+		}
 		team := model.Team{
 			ID:          uuid.NewString(),
 			Name:        entry.TeamName,
@@ -596,6 +613,8 @@ func (s *Service) ProvisionCupEntries(actor *model.User, in ProvisionCupEntriesI
 			InviteCode:  code,
 			Status:      "active",
 			Description: "由杯赛名单批量开通",
+			// 波 P126：收集表单带了队徽就直接落位（roster 单为空不碍事）。
+			LogoURL: entry.TeamLogoURL,
 		}
 		if err := s.DB.Create(&team).Error; err != nil {
 			out.Reason = "建队失败：" + err.Error()
@@ -666,9 +685,9 @@ type CupMeView struct {
 	// Entry 是我所在战队的采集单（开通后才有）：状态与备注进反馈面板。
 	Entry *model.CupEntry `json:"entry"`
 	// Team 是我所在的队（取第一支）；MemberRole / IsCaptain 决定杯页权限。
-	Team        *model.Team         `json:"team"`
-	MemberRole  string              `json:"memberRole"`
-	IsCaptain   bool                `json:"isCaptain"`
+	Team          *model.Team          `json:"team"`
+	MemberRole    string               `json:"memberRole"`
+	IsCaptain     bool                 `json:"isCaptain"`
 	Registrations []model.Registration `json:"registrations"`
 	// SeriesTournaments 是系列下已建的全部赛事：杯页列出，报名开放与否前端判。
 	SeriesTournaments []model.Tournament `json:"seriesTournaments"`
@@ -816,6 +835,7 @@ func (s *Service) CupMe(user *model.User) (*CupMeView, error) {
 	view.SeriesTournaments = ts
 	return view, nil
 }
+
 // ---- 站内报名（波 P124）----
 
 // CupRegisterInput 是站内用户报杯赛的入参：报哪支队。
@@ -889,16 +909,16 @@ func (s *Service) RegisterCupEntry(user *model.User, in CupRegisterInput) (*mode
 	}
 
 	entry := &model.CupEntry{
-		ID:          uuid.NewString(),
-		EventKey:    CupEventKey,
-		BatchID:     "self-" + team.ID[:8],
-		TeamName:    team.Name,
-		TeamTag:     team.Tag,
-		CaptainNick: captainNick,
-		Players:     players,
-		Status:      model.CupEntryProvisioned,
-		Source:      model.CupEntrySourceSelf,
-		BuiltTeamID: team.ID,
+		ID:           uuid.NewString(),
+		EventKey:     CupEventKey,
+		BatchID:      "self-" + team.ID[:8],
+		TeamName:     team.Name,
+		TeamTag:      team.Tag,
+		CaptainNick:  captainNick,
+		Players:      players,
+		Status:       model.CupEntryProvisioned,
+		Source:       model.CupEntrySourceSelf,
+		BuiltTeamID:  team.ID,
 		BuiltUserIDs: userIDs,
 	}
 	if err := s.DB.Create(entry).Error; err != nil {
@@ -930,12 +950,29 @@ func (s *Service) notifySelfRegistration(entry *model.CupEntry) {
 
 // CupCheckinInput 是队长收集表单的提交体：账号 + 名称 + 战队信息 + 队员分配。
 type CupCheckinInput struct {
-	CaptainUsername string  `json:"captainUsername"`
-	CaptainNick     string  `json:"captainNick"`
-	CaptainContact  string  `json:"captainContact"`
-	TeamName        string  `json:"teamName"`
-	TeamTag         string  `json:"teamTag"`
+	CaptainUsername string             `json:"captainUsername"`
+	CaptainNick     string             `json:"captainNick"`
+	CaptainContact  string             `json:"captainContact"`
+	TeamName        string             `json:"teamName"`
+	TeamTag         string             `json:"teamTag"`
 	Members         []CupCheckinMember `json:"members"`
+	// 波 P126 可选图片：匿名上传端点回的路径（/uploads/...）。
+	AvatarURL          string `json:"avatarUrl"`
+	RankShotURL        string `json:"rankShotUrl"`
+	HistoryRankShotURL string `json:"historyRankShotUrl"`
+	TeamLogoURL        string `json:"teamLogoUrl"`
+}
+
+// checkinImagePath 只认上传端点自己的产物：/uploads/ 前缀 + 无 ..。
+func checkinImagePath(v string) (string, bool) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return "", true
+	}
+	if !strings.HasPrefix(v, "/uploads/") || strings.Contains(v, "..") || len(v) > 512 {
+		return "", false
+	}
+	return v, true
 }
 
 // CupCheckinMember 是一条队员分配行。
@@ -976,6 +1013,14 @@ func (s *Service) SubmitCupCheckin(in CupCheckinInput) (*model.CupEntry, error) 
 	if len(in.Members) > 6 {
 		return nil, BadRequest("队员最多 6 人")
 	}
+	avatar, ok1 := checkinImagePath(in.AvatarURL)
+	rankShot, ok2 := checkinImagePath(in.RankShotURL)
+	histShot, ok3 := checkinImagePath(in.HistoryRankShotURL)
+	logo, ok4 := checkinImagePath(in.TeamLogoURL)
+	if !ok1 || !ok2 || !ok3 || !ok4 {
+		return nil, BadRequest("图片地址不合法——用页面上的上传入口")
+	}
+
 	players := make([]model.CupPlayer, 0, len(in.Members))
 	for i, m := range in.Members {
 		m.Nick = strings.TrimSpace(m.Nick)
@@ -1004,6 +1049,10 @@ func (s *Service) SubmitCupCheckin(in CupCheckinInput) (*model.CupEntry, error) 
 		existing.CaptainContact = strings.TrimSpace(in.CaptainContact)
 		existing.CaptainUsername = in.CaptainUsername
 		existing.Players = players
+		existing.CaptainAvatar = avatar
+		existing.RankShotURL = rankShot
+		existing.HistoryRankShotURL = histShot
+		existing.TeamLogoURL = logo
 		if existing.Status != model.CupEntryProvisioned {
 			existing.Status = model.CupEntryCollected
 		}
@@ -1013,17 +1062,21 @@ func (s *Service) SubmitCupCheckin(in CupCheckinInput) (*model.CupEntry, error) 
 		return &existing, nil
 	}
 	entry := &model.CupEntry{
-		ID:               uuid.New().String(),
-		EventKey:         CupEventKey,
-		BatchID:          "checkin-" + in.TeamTag,
-		TeamName:         in.TeamName,
-		TeamTag:          in.TeamTag,
-		CaptainNick:      in.CaptainNick,
-		CaptainContact:   strings.TrimSpace(in.CaptainContact),
-		CaptainUsername:  in.CaptainUsername,
-		Players:          players,
-		Status:           model.CupEntryCollected,
-		Source:           model.CupEntrySourceForm,
+		ID:                 uuid.New().String(),
+		EventKey:           CupEventKey,
+		BatchID:            "checkin-" + in.TeamTag,
+		TeamName:           in.TeamName,
+		TeamTag:            in.TeamTag,
+		CaptainNick:        in.CaptainNick,
+		CaptainContact:     strings.TrimSpace(in.CaptainContact),
+		CaptainUsername:    in.CaptainUsername,
+		CaptainAvatar:      avatar,
+		RankShotURL:        rankShot,
+		HistoryRankShotURL: histShot,
+		TeamLogoURL:        logo,
+		Players:            players,
+		Status:             model.CupEntryCollected,
+		Source:             model.CupEntrySourceForm,
 	}
 	if err := s.DB.Create(entry).Error; err != nil {
 		return nil, ErrFromDB(err, "报名表单写入失败")
