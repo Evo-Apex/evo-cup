@@ -622,26 +622,35 @@
   --evo-hairline: color-mix(in srgb, var(--bg) 34%, transparent);
 }
 
-/* 波 P118.6：杯赛页的页脚——三平面换世界尽头杯调色板
-   （墨=深蓝 / 纸=纸白 / 蓝=杯蓝），容器放开 1680 上限跟内容区一起满宽。 */
+/* 波 P118.6：杯赛页的页脚——直接用世界尽头杯的背景样式（天空格纹纸）。
+   三平面全部透明，内容坐在格纸上，格纹整幅连续；墨蓝字、杯浅蓝分隔。
+   （上一版三块实色平面压在浅色页面下太突兀。）容器放开 1680 上限。 */
+footer[data-cup] {
+  background:
+    linear-gradient(90deg, #97c7eb1f 1px, transparent 1px) center top/32px 32px,
+    linear-gradient(#97c7eb1f 1px, transparent 1px) center top/32px 32px,
+    #f1faff;
+  border-top-color: #bbdefb;
+}
 footer[data-cup] > div {
   max-width: none;
   border-inline-width: 0;
 }
+footer[data-cup] .evo-plane-ink,
+footer[data-cup] .evo-plane-paper,
+footer[data-cup] .evo-plane-blue {
+  background: transparent;
+  color: #11386e;
+}
 footer[data-cup] .evo-plane-ink {
-  background-color: #083b86;
-  color: #f1faff;
-  --evo-hairline: rgb(241 250 255 / 0.24);
+  border-color: rgb(16 97 213 / 0.18);
+  --evo-hairline: rgb(16 97 213 / 0.28);
 }
 footer[data-cup] .evo-plane-paper {
-  background-color: #f1faff;
-  color: #11386e;
-  --evo-hairline: rgb(17 56 110 / 0.16);
+  --evo-hairline: rgb(16 97 213 / 0.22);
 }
 footer[data-cup] .evo-plane-blue {
-  background-color: #1061d5;
-  color: #f1faff;
-  --evo-hairline: rgb(241 250 255 / 0.3);
+  --evo-hairline: rgb(16 97 213 / 0.28);
 }
 
 /* 平面内部的分隔线：永远用当前平面的对置色，不会在纸上画出看不见的线 */
