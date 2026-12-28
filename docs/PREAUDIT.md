@@ -793,3 +793,15 @@ corpus 卷起 ocr-test 容器，POST 真图 30 行 1704ms 带框带分数，收�
 
 教训记一条：**sidecar 的 /health 只证明进程活着，不证明 cv2 能 import。**
 下次加 sidecar 进 compose，验收要 POST 一张真图看 lines 非空，别 curl /health 就收工。
+
+### 结论列：结果 + 原因（P125.1）
+
+队列结论列一度显示「60% 看图判断」+「规则 2」计数——置信度和规则计数是调参
+词汇，不是审核词汇。审核员要的是 review board 那两样：**结果**（档位名）+
+**原因**（缺勋章墙 / 拼接图 / 赛季不一致这些句子）。句子本来就在
+`preaudit_results.rules` / `suggestions` 里，列只是把它们缩成了计数。
+
+改法：结果 chip 只放档位名，置信度挪 title（它只用于同档内排序）；拼接图
+chip 带 NCC / pHash 距离；原因 = rules ∪ suggestions 去重摊开最多三行；
+error_reason 非空亮「OCR 无响应」琥珀 chip。训练页卡片同改：头 chip 去百分比，
+图下挂两行原因。

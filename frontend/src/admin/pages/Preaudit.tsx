@@ -445,16 +445,6 @@ function QueueTr({
   });
 
   const meta = TIER_META[(row.tier as keyof typeof TIER_META) ?? "manual"] ?? TIER_META.manual;
-  const summary: PreauditSummary = {
-    userId: row.userId,
-    tier: row.tier as PreauditSummary["tier"],
-    tierLabel: row.tierLabel,
-    confidence: row.confidence,
-    rules: row.rules ?? [],
-    softSignals: row.softSignals ?? [],
-    suggestions: row.suggestions ?? [],
-    dupKind: row.dupKind,
-  };
 
   return (
     <TR>
@@ -475,7 +465,7 @@ function QueueTr({
         </div>
       </TD>
       <TD className="max-w-[340px]">
-        <PreauditBadgeInline p={summary} tier={meta} row={row} />
+        <PreauditBadgeInline tier={meta} row={row} />
       </TD>
       <TD>
         <div className="flex flex-wrap items-center gap-1 text-[10px]">
@@ -531,45 +521,69 @@ function QueueTr({
   );
 }
 
-function PreauditBadgeInline({
-  p,
-  tier,
-  row,
-}: {
-  p: PreauditSummary;
-  tier: (typeof TIER_META)["manual"];
-  row: QueueRow;
-}) {
-  const dup = row.dupKind === "铁同图" || row.dupKind === "近同图";
+function PreauditBadgeInline({ tier, row }: { tier: (typeof TIER_META)["manual"]; row: QueueRow }) {
+  const dup = dupLabel(row);
+  const reasons = reasonLines(row);
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-1">
-        <span className={cn("inline-flex items-center gap-1 border px-1.5 py-0.5 text-[10px] leading-none", tier.cls)}>
+        <span
+          className={cn("inline-flex items-center gap-1 border px-1.5 py-0.5 text-[11px] leading-none", tier.cls)}
+          title={`置信度 ${row.confidence} · 仅同档内排序用`}
+        >
           <span className={cn("h-1.5 w-1.5 rounded-full", tier.dot)} />
-          <span className="tabular-nums">{row.confidence}%</span>
           {row.tierLabel || tier.label}
         </span>
         {dup && (
-          <span className="inline-flex items-center gap-1 border border-red-500/50 bg-[#3d1116] px-1.5 py-0.5 text-[10px] leading-none text-red-300">
+          <span
+            className="inline-flex items-center gap-1 border border-red-500/50 bg-[#3d1116] px-1.5 py-0.5 text-[11px] leading-none text-red-300"
+            title={`NCC ${row.dupNcc.toFixed(2)} · pHash 距离 ${row.dupDistance}`}
+          >
             <Copy className="h-3 w-3" />
-            {row.dupKind}
+            {dup}
           </span>
         )}
-        {(row.rules?.length ?? 0) > 0 && (
+        {(row.errorReason ?? "") !== "" && (
           <span
-            className="inline-flex items-center gap-1 border border-line px-1.5 py-0.5 text-[10px] leading-none text-muted"
-            title={row.rules.join(" · ")}
+            className="inline-flex items-center gap-1 border border-amber-500/50 px-1.5 py-0.5 text-[11px] leading-none text-amber-300"
+            title={row.errorReason}
           >
             <AlertTriangle className="h-3 w-3" />
-            规则 {row.rules.length}
+            OCR 无响应
           </span>
         )}
       </div>
-      {(row.suggestions?.length ?? 0) > 0 && (
-        <div className="line-clamp-2 text-[11px] leading-snug text-muted">{row.suggestions[0]}</div>
+      {reasons.length > 0 && (
+        <ul className="space-y-0.5">
+          {reasons.map((r) => (
+            <li key={r} className="flex gap-1 text-[11px] leading-snug text-muted">
+              <span className="shrink-0 text-muted/50">·</span>
+              <span className="min-w-0">{r}</span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
+}
+
+/** 结果+原因，review board 的词汇。原因是硬规则和建议去重后摊开——
+ *  「历史段位槽是生涯页，缺勋章墙」「两个槽是同一张图，只交了一份证据」
+ *  这些句子本来就在库里，队列列以前把它们缩成一个「规则 2」计数。 */
+function reasonLines(row: QueueRow): string[] {
+  const out: string[] = [];
+  for (const r of [...(row.rules ?? []), ...(row.suggestions ?? [])]) {
+    if (!out.includes(r)) out.push(r);
+    if (out.length >= 3) break;
+  }
+  return out;
+}
+
+/** 拼接图 chip 的文案：铁同图 / 近同图带数值。 */
+function dupLabel(row: QueueRow): string {
+  if (row.dupKind === "铁同图") return `拼接图 · 铁同图 NCC ${row.dupNcc.toFixed(2)}`;
+  if (row.dupKind === "近同图") return `拼接图 · 近同图 距离 ${row.dupDistance}`;
+  return "";
 }
 
 /** 截图 URL 取值顺序：预审结果里的 slot.url → users 表的当前值。
@@ -844,8 +858,11 @@ function TrainPanel({ stats, flash }: { stats?: Stats; flash: (m: string) => voi
                     <div className="truncate text-xs font-medium text-fg">{r.username}</div>
                     <div className="truncate text-[10px] text-muted">{r.eaId || r.qq || r.userId.slice(0, 8)}</div>
                   </div>
-                  <span className={cn("shrink-0 border px-1.5 py-0.5 text-[10px] leading-none", tm.cls)}>
-                    {r.confidence}% {r.tierLabel || tm.label}
+                  <span
+                    className={cn("shrink-0 border px-1.5 py-0.5 text-[10px] leading-none", tm.cls)}
+                    title={`置信度 ${r.confidence} · 仅同档内排序用`}
+                  >
+                    {r.tierLabel || tm.label}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-1 p-2">
@@ -862,6 +879,16 @@ function TrainPanel({ stats, flash }: { stats?: Stats; flash: (m: string) => voi
                     className="h-44 w-full border border-line bg-void object-contain"
                   />
                 </div>
+                {reasonLines(r).length > 0 && (
+                  <ul className="space-y-0.5 border-t border-line px-3 py-1.5">
+                    {reasonLines(r).slice(0, 2).map((t) => (
+                      <li key={t} className="flex gap-1 text-[11px] leading-snug text-muted">
+                        <span className="shrink-0 text-muted/50">·</span>
+                        <span className="min-w-0">{t}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <div className="flex items-center justify-between gap-1 border-t border-line px-2 py-2">
                   <div className="flex gap-1">
                     <MiniBtn
