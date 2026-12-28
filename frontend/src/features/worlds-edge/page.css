@@ -22,6 +22,8 @@
   font:
     16px/1.6 "Microsoft YaHei",
     sans-serif;
+  /* 波 P118.6：底边衔接——天空背景往下延一段留白，再干净切进页脚 */
+  padding-bottom: 4rem;
 }
 .worlds-edge button,
 .worlds-edge a,

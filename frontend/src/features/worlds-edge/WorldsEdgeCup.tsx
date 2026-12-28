@@ -235,22 +235,9 @@ export default function WorldsEdgeCup() {
           </section>
         </div>
 
-        {/* 波 P118.6：底边衔接——hero 白浪的镜像，负 margin 压进页脚顶部：
-            浪体是天空色（与页底无缝），白浪线横在压入处，暗页脚从波浪线
-            后面透出来——天空啃进页脚，不再是硬切。 */}
-        <div aria-hidden className="pointer-events-none relative z-[1] -mb-5 select-none sm:-mb-[30px]">
-          <svg
-            className="wave-bottom block h-10 w-full sm:h-14"
-            preserveAspectRatio="none"
-            viewBox="0 0 1440 64"
-          >
-            <path
-              fill="#ffffffc9"
-              d="M0 10Q250 71 540 33T1010 31T1440 8V64H0Z"
-            />
-            <path fill="var(--sky)" d="M0 24Q180 58 410 39T822 38T1160 40T1440 21V64H0Z" />
-          </svg>
-        </div>
+        {/* 波 P118.6：底边衔接——不用波浪（压在页脚上三条顶边各起伏，怪）。
+            就是天空背景往下延一段，留出留白，然后干净切进页脚。
+            留白由 .worlds-edge 的 padding-bottom 给。 */}
     </div>
   );
 }
