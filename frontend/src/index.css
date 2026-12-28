@@ -629,12 +629,19 @@
 header[data-cup] {
   /* @theme inline：工具类构建期直接内联 var(--bg)/var(--fg)——--color-*
      映射层被绕过，覆盖必须打在基础 token 上。bg-void→--bg、text-ink/
-     text-white→--fg、text-muted→--muted、border-line→--line 全部命中。 */
+     text-white→--fg、text-muted→--muted、border-line→--line 全部命中。
+     --panel/--panel2 收通知铃铛、刷新、设置那几个 bg-panel/60 深色 chip。 */
   --bg: #f1faff;
   --fg: #11386e;
+  --panel: #ffffff;
+  --panel2: #eaf5fd;
   --muted: #456282;
   --line: rgb(16 97 213 / 0.2);
   --line-strong: rgb(16 97 213 / 0.42);
+}
+/* 玻璃从 0.7 提到 0.9：70% 压着彩色 hero 发灰 */
+header[data-cup] > div:first-child {
+  background-color: rgb(241 250 255 / 0.9);
 }
 header[data-cup] .bg-white\/\[0\.03\] {
   background-color: rgb(16 97 213 / 0.06);
