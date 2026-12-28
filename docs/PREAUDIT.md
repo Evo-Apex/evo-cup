@@ -721,3 +721,43 @@ manual 翻倍全是「hist 槽判不出勋章墙」该开的队：63 个 (career
 Archi 型 crop-guess×2 + career-noseason。109 张反标侧：通过 31 张 auto/fast
 + 31 张 look/manual（拼接 mixed / 同图 / 无计数器徽章墙——flag 工作，你点开
 自己通过）；驳回 40/40 manual；复审 6/6 人档。**false auto/fast 清零。**
+
+### 事故记录：v35.19.9 首跑 auto=0（2026-12-28 16:31 生产批）
+
+更新后第一跑，页面：已预审 487 / **可直接通过 0** / 人工细看 23 / 两槽同图 19，
+队列筛 auto 为空。
+
+**对照实验**（本地栈，worker 指死端口 9999）：
+
+| 用户 | tier | conf | kind | 备注 |
+| --- | --- | --- | --- | --- |
+| Suzuka | manual | 28 | no-ocr/no-ocr | 铁同图 |
+| knox | manual | 28 | no-ocr/no-ocr | 铁同图 |
+| rapeterwu | look | 78 | no-ocr/no-ocr | |
+| zhouzhou8 | look | 68 | no-ocr/no-ocr | |
+
+error_reason 全写「OCR sidecar 无响应——本条只有图没有文字结论」。
+**死 OCR 的形状 = 生产形状**：auto 0、manual = 同图 19 + hist 空 4 = 23、
+look = 其余 464。no-ocr 兜住了没让 487 人假 auto——P117.1 那次 387 人全压
+manual 是因为 v2.6 还没有 no-ocr 这个 kind 分得开「没证据」和「sidecar 死了」，
+这次分开了，错的是输入不是引擎。
+
+**服务器侧检查**（生产机）：
+
+```bash
+docker exec apexnexus-api env | grep PREAUDIT_OCR        # 该是 http://ocr-sidecar:8000
+docker exec apexnexus-ocr python -c "import urllib.request as u; print(u.urlopen('http://127.0.0.1:8000/health', timeout=4).read())"
+docker exec apexnexus-ocr sh -c 'ls /data/uploads | wc -l; ls /data/uploads | head'   # 卷里有没有图
+docker logs apexnexus-ocr --tail 20                       # 404 还是 connection refused
+# 生产库一锤定音：
+# SELECT count(*) FILTER (WHERE error_reason <> ''), count(*) FROM preaudit_results;
+```
+
+卷里没图 → sidecar 每张 404 → ocrDead → no-ocr。补图（或挂对卷）→ 全部重算。
+
+**本地复现收口**（16:49）：480 人灌进 dev 库（seed_preaudit.py），worker -force
+指我的 uvicorn sidecar + corpus 目录，12m31s 跑完：**auto 229 / fast 68 / look 48 /
+manual 135**——selftest 是 226/68/48/135，+3 是 E2E 老用户（Marionette/test 那批）。
+引擎 + DB + worker + 队列查询全链路健康，生产 auto=0 的锅在输入侧：
+sidecar 没回话。error_reason 剩 3 条是测试用户 hist 指向 corpus 里不存在的文件
+（avatar-*、300.webp、test-rank.webp），seed 产物。
