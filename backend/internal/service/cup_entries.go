@@ -659,6 +659,18 @@ type CupMeView struct {
 	Registrations []model.Registration `json:"registrations"`
 	// SeriesTournaments 是系列下已建的全部赛事：杯页列出，报名开放与否前端判。
 	SeriesTournaments []model.Tournament `json:"seriesTournaments"`
+	// Members（波 P124）是我这支队的成员名单——杯页「我的战队」列人用。
+	Members []CupMemberView `json:"members"`
+}
+
+// CupMemberView 是杯页战队卡的成员行。
+type CupMemberView struct {
+	UserID    string `json:"userId"`
+	Nickname  string `json:"nickname"`
+	Username  string `json:"username"`
+	AvatarURL string `json:"avatarUrl"`
+	Role      string `json:"role"`
+	RankTier  string `json:"rankTier"`
 }
 
 // CupMe 汇总当前登录玩家的杯赛视角：我的队、采集单、报名、系列赛事。
@@ -701,6 +713,23 @@ func (s *Service) CupMe(user *model.User) (*CupMeView, error) {
 				break
 			}
 		}
+		// 成员名单（波 P124）：杯页战队卡列人。
+		var members []model.TeamMember
+		if err := s.DB.Where("team_id = ?", pick.ID).Preload("User").
+			Order("joined_at").Find(&members).Error; err != nil {
+			return nil, err
+		}
+		view.Members = []CupMemberView{}
+		for _, m := range members {
+			row := CupMemberView{UserID: m.UserID, Role: string(m.Role)}
+			if m.User != nil {
+				row.Nickname = m.User.Nickname
+				row.Username = m.User.Username
+				row.AvatarURL = m.User.AvatarURL
+				row.RankTier = string(m.User.RankTier)
+			}
+			view.Members = append(view.Members, row)
+		}
 	}
 
 	var entries []model.CupEntry
@@ -727,4 +756,86 @@ func (s *Service) CupMe(user *model.User) (*CupMeView, error) {
 	}
 	view.SeriesTournaments = ts
 	return view, nil
+}
+// ---- 站内报名（波 P124）----
+
+// CupRegisterInput 是站内用户报杯赛的入参：报哪支队。
+type CupRegisterInput struct {
+	TeamID string `json:"teamId"`
+}
+
+// RegisterCupEntry 让站内用户把自己已有的队报进杯赛——不再只走甲方名单。
+// 与开通单的区别：队已经在站内存在，报名那一刻就是 provisioned，
+// 不需要建号建队；players 从队成员现拉。幂等：同队同 eventKey 已有
+// self 单直接返回；已有 roster 单（甲方名单占着）拒绝，让赛事组在后台处理。
+func (s *Service) RegisterCupEntry(user *model.User, in CupRegisterInput) (*model.CupEntry, error) {
+	teamID := strings.TrimSpace(in.TeamID)
+	if teamID == "" {
+		return nil, BadRequest("选一支要参赛的战队")
+	}
+	var team model.Team
+	if err := s.DB.First(&team, "id = ?", teamID).Error; err != nil {
+		return nil, BadRequest("战队不存在")
+	}
+	var member model.TeamMember
+	if err := s.DB.Where("team_id = ? AND user_id = ?", team.ID, user.ID).
+		First(&member).Error; err != nil {
+		return nil, Forbidden("你不在这一支队里")
+	}
+
+	var existing model.CupEntry
+	err := s.DB.Where("event_key = ? AND built_team_id = ?", CupEventKey, team.ID).
+		Order("updated_at DESC").First(&existing).Error
+	if err == nil {
+		if existing.Source == model.CupEntrySourceSelf {
+			return &existing, nil
+		}
+		return nil, BadRequest("这支队在赛事组名单里——报名的事找赛事组确认")
+	}
+
+	// 队员现拉：队长排第一，其余进 players。
+	var members []model.TeamMember
+	if err := s.DB.Where("team_id = ?", team.ID).Preload("User").
+		Order("joined_at").Find(&members).Error; err != nil {
+		return nil, ErrFromDB(err, "读取队员失败")
+	}
+	captainNick, captainID := team.Name, ""
+	players := []model.CupPlayer{}
+	userIDs := model.StringList{}
+	for _, m := range members {
+		userIDs = append(userIDs, m.UserID)
+		if m.User == nil {
+			continue
+		}
+		nick := strings.TrimSpace(m.User.Nickname)
+		if nick == "" {
+			nick = m.User.Username
+		}
+		if m.Role == model.MemberCaptain {
+			captainNick, captainID = nick, m.UserID
+			continue
+		}
+		players = append(players, model.CupPlayer{Nick: nick})
+	}
+	if captainID == "" {
+		captainNick, captainID = user.Username, user.ID
+	}
+
+	entry := &model.CupEntry{
+		ID:          uuid.NewString(),
+		EventKey:    CupEventKey,
+		BatchID:     "self-" + team.ID[:8],
+		TeamName:    team.Name,
+		TeamTag:     team.Tag,
+		CaptainNick: captainNick,
+		Players:     players,
+		Status:      model.CupEntryProvisioned,
+		Source:      model.CupEntrySourceSelf,
+		BuiltTeamID: team.ID,
+		BuiltUserIDs: userIDs,
+	}
+	if err := s.DB.Create(entry).Error; err != nil {
+		return nil, ErrFromDB(err, "报名写入失败")
+	}
+	return entry, nil
 }

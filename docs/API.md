@@ -569,7 +569,8 @@ EP 根据最终赛果和个人出场比例计算，由授权管理员确认发�
 
 | 方法 | 路径 | 鉴权 | 请求体 / 查询 | 说明 |
 | --- | --- | --- | --- | --- |
-| GET | `/api/cup/me` | 登录 | — | 杯页玩家汇总：我的队 / 采集单 / 名单单 / 系列赛事 |
+| GET | `/api/cup/me` | 登录 | — | 杯页玩家汇总：我的队（含成员名单）/ 采集单 / 名单单 / 系列赛事 |
+| POST | `/api/cup/entries/register` | 登录 | `{teamId}` | 站内报名（波 P124）：把自己已有的队报进杯赛；名单队占坑时 400，同队幂等 |
 | GET | `/api/admin/cup-entries` | staff | `?status&page&size` | 名单单台账 |
 | POST | `/api/admin/cup-entries/import` | staff | multipart `file` | 甲方 CSV 导入 |
 | GET | `/api/admin/cup-entries/template.csv` | staff | — | 模板下载 |

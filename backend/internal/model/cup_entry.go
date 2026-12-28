@@ -19,6 +19,12 @@ const (
 	CupEntryRejected    CupEntryStatus = "rejected"    // 资料有问题，退回甲方
 )
 
+// CupEntrySource（波 P124）是采集单来源：甲方名单导入，或站内用户自己报名。
+const (
+	CupEntrySourceRoster = "roster" // 甲方 CSV 名单（默认）
+	CupEntrySourceSelf   = "self"   // 站内用户杯页报名
+)
+
 // Valid 判断采集单状态取值是否合法。
 func (s CupEntryStatus) Valid() bool {
 	switch s {
@@ -48,6 +54,10 @@ type CupEntry struct {
 	Players        []CupPlayer `gorm:"serializer:json;type:jsonb" json:"players"`
 
 	Status CupEntryStatus `gorm:"size:16;not null;default:collected;index" json:"status"`
+
+	// Source（波 P124）：roster=甲方名单导入，self=站内用户自己报名。
+	// self 单不用开通——队已经在站内存在，报名那一刻直接 provisioned。
+	Source string `gorm:"size:16;not null;default:roster;index" json:"source"`
 
 	// Built* 是开通产物回链：建了哪支队、哪些账号。幂等锚点——
 	// BuiltTeamID 非空 = 这行开通过，重跑跳过。

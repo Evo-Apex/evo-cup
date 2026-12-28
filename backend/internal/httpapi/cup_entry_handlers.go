@@ -191,3 +191,19 @@ func (h *cupEntryHandler) qualifiers(c *gin.Context) {
 	}
 	respondOK(c, http.StatusOK, res)
 }
+
+// register 是站内报名（波 P124）：{teamId} → self 采集单。
+func (h *cupEntryHandler) register(c *gin.Context) {
+	user := currentUser(c)
+	var in service.CupRegisterInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		respondError(c, service.BadRequest("参数格式不对"))
+		return
+	}
+	entry, err := h.svc.RegisterCupEntry(user, in)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, entry)
+}

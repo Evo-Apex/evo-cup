@@ -46,6 +46,8 @@ type CupEntry = {
   captainContact: string;
   players: CupPlayer[];
   status: "collected" | "provisioned" | "rejected";
+  /** 波 P124：roster=甲方名单，self=站内报名。 */
+  source?: string;
   builtTeamId: string;
   adminNote: string;
   createdAt: string;
@@ -250,7 +252,12 @@ export default function CupEntries() {
                     />
                   </TD>
                   <TD>
-                    <div className="font-medium text-ink">{e.teamName}</div>
+                    <div className="font-medium text-ink">
+                      {e.teamName}
+                      {e.source === "self" && (
+                        <span className="ml-1 rounded border border-sky-400/40 bg-sky-400/10 px-1 text-[10px] text-sky-500">站内</span>
+                      )}
+                    </div>
                     {e.teamTag && <div className="text-[11px] text-muted">tag {e.teamTag}</div>}
                   </TD>
                   <TD>

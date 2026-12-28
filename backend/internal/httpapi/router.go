@@ -274,6 +274,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 
 	// 杯赛系列（波 P119）：杯页玩家视角汇总——我的队 / 采集单 / 报名 / 系列赛事。
 	api.GET("/cup/me", authRequired(svc), cupEntries.me)
+	api.POST("/cup/entries/register", authRequired(svc), cupEntries.register)
 
 	// 通知中心（需登录）
 	notifications := api.Group("/notifications", authRequired(svc))

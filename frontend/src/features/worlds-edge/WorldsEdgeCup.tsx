@@ -3,7 +3,7 @@ import { Flag, ChevronsDown, Mic, Search } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { EVO_LOGO } from "@/lib/skinIcon";
 import { cupTitle, teamLimit } from "./event";
-import { CupPlayerPanels } from "./CupPanels";
+import { CupPlayerPanels, CupScheduleCard } from "./CupPanels";
 import { useAuthStore } from "@/store/auth";
 import logo from "./assets/logo.webp";
 import zd from "./assets/zd-mark.svg";
@@ -240,16 +240,7 @@ export default function WorldsEdgeCup() {
             )}
           </section>
           <Directory />
-          <section id="schedule">
-            <Heading>赛程安排</Heading>
-            <div className="paper note">
-              <i className="sticker cup" />
-              <div>
-                <h3>比赛时间待公布</h3>
-                <p>分组名单和晋级规则将在这里公布。</p>
-              </div>
-            </div>
-          </section>
+          <CupScheduleCard />
         </div>
 
         {/* 波 P118.6：底边衔接——不用波浪（压在页脚上三条顶边各起伏，怪）。
