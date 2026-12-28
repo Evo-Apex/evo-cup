@@ -300,6 +300,9 @@ const createSchema = z
       .max(20, "最多 20 局")
       .optional(),
     roomCode: z.string().trim().max(40, "房间码最多 40 个字符"),
+    // 波 P120：系列标识与阶段名——合作赛事管线把一串赛事挂同一系列。
+    series: z.string().trim().max(48, "系列标识最多 48 个字符"),
+    stage: z.string().trim().max(24, "阶段名最多 24 个字符"),
     captainQqGroup: captainQqGroupField,
     /** 地图（波 P10）：模式白名单里的 id，空串 = 不选。 */
     map: z.string().max(48, "地图 id 最多 48 个字符"),
@@ -387,6 +390,9 @@ const editSchema = z
       .min(1, "请选择开赛时间")
       .refine((value) => !Number.isNaN(new Date(value).getTime()), "开赛时间格式无效"),
     roomCode: z.string().trim().max(40, "房间码最多 40 个字符"),
+    // 波 P120：系列标识与阶段名——合作赛事管线把一串赛事挂同一系列。
+    series: z.string().trim().max(48, "系列标识最多 48 个字符"),
+    stage: z.string().trim().max(24, "阶段名最多 24 个字符"),
     captainQqGroup: captainQqGroupField,
     /** 地图（波 P10）：模式白名单里的 id，空串 = 不选。 */
     map: z.string().max(48, "地图 id 最多 48 个字符"),
@@ -492,6 +498,8 @@ interface EditSnapshot {
   title: string;
   description: string;
   captainQqGroup: string;
+  series: string;
+  stage: string;
   format: string;
   kind: string;
   mode: string;
@@ -512,6 +520,8 @@ function snapshotOf(tournament: AdminTournament | null): EditSnapshot {
     title: tournament?.title ?? "",
     description: tournament?.description ?? "",
     captainQqGroup: tournament?.captainQqGroup?.trim() ?? "",
+    series: tournament?.series?.trim() ?? "",
+    stage: tournament?.stage?.trim() ?? "",
     format: tournament?.format ?? "match_point",
     // 老赛事（改造前落库）没有 kind/mode 字段，按接口默认值兜底：
     // 社区 + 大逃杀，和创建接口的默认值一致。
@@ -554,6 +564,8 @@ function buildCreateDefaults(): CreateValues {
     matchPointThreshold: DEFAULT_MATCH_POINT_THRESHOLD,
     totalMatches: DEFAULT_TOTAL_MATCHES,
     roomCode: "",
+    series: "",
+    stage: "",
     captainQqGroup: "",
     map: "",
     maxTeams: 20,
@@ -591,6 +603,8 @@ function buildEditDefaults(tournament: AdminTournament | null): EditValues {
       : "battle_royale") as TournamentMode,
     startsAt: snapshot.startsAtLocal,
     roomCode: "",
+    series: tournament?.series ?? "",
+    stage: tournament?.stage ?? "",
     captainQqGroup: snapshot.captainQqGroup,
     map: tournament?.map ?? "",
 
@@ -810,6 +824,8 @@ function NewTournamentDialog({
       matchPointThreshold?: number;
       totalMatches?: number;
       roomCode?: string;
+      series?: string;
+      stage?: string;
       captainQqGroup?: string;
       map: string;
       // 波 P24/P25：参赛名额与报名形态（soloEnabled 由后端按形态派生，不再提交）。
@@ -871,6 +887,8 @@ function NewTournamentDialog({
         : { matchPointThreshold: values.matchPointThreshold }),
       ...(description ? { description } : {}),
       ...(roomCode ? { roomCode } : {}),
+      ...(values.series ? { series: values.series } : {}),
+      ...(values.stage ? { stage: values.stage } : {}),
       ...(values.captainQqGroup ? { captainQqGroup: values.captainQqGroup } : {}),
       map: values.map ?? "",
       // 波 P24/P25：参赛名额 —— 形态 / 对应配额字段 / 公开名额（0=不限）。
@@ -1260,6 +1278,32 @@ function NewTournamentDialog({
             />
             <FieldError>{errors.roomCode?.message}</FieldError>
           </Field>
+
+          <Field>
+            <Label htmlFor="nt-series">系列标识</Label>
+            <Input
+              id="nt-series"
+              placeholder="worlds-edge"
+              maxLength={48}
+              className="font-mono"
+              {...register("series")}
+            />
+            <p className="mt-1 font-mono text-[12px] uppercase tracking-[0.14em] text-muted">
+              同一届杯赛的每场赛事填同一个 key
+            </p>
+            <FieldError>{errors.series?.message}</FieldError>
+          </Field>
+
+          <Field>
+            <Label htmlFor="nt-stage">阶段</Label>
+            <Input
+              id="nt-stage"
+              placeholder="海选第1天 · A组"
+              maxLength={24}
+              {...register("stage")}
+            />
+            <FieldError>{errors.stage?.message}</FieldError>
+          </Field>
         </div>
 
         <CaptainQqGroupField
@@ -1451,6 +1495,9 @@ function EditTournamentDialog({
       payload.startsAt = new Date(values.startsAt).toISOString();
     }
     if (values.roomCode.trim()) payload.roomCode = values.roomCode.trim();
+    // 波 P120：系列/阶段改动才提交；空串 = 清掉。
+    if (values.series !== original.series) payload.series = values.series.trim();
+    if (values.stage !== original.stage) payload.stage = values.stage.trim();
     if (values.captainQqGroup !== original.captainQqGroup) {
       payload.captainQqGroup = values.captainQqGroup;
     }
@@ -1909,6 +1956,29 @@ function EditTournamentDialog({
               保存后已确认的队伍开赛前 5 分钟可见
             </p>
             <FieldError>{errors.roomCode?.message}</FieldError>
+          </Field>
+
+          <Field>
+            <Label htmlFor="et-series">系列标识</Label>
+            <Input
+              id="et-series"
+              placeholder="留空表示不修改当前系列"
+              maxLength={48}
+              className="font-mono"
+              {...register("series")}
+            />
+            <FieldError>{errors.series?.message}</FieldError>
+          </Field>
+
+          <Field>
+            <Label htmlFor="et-stage">阶段</Label>
+            <Input
+              id="et-stage"
+              placeholder="留空表示不修改当前阶段"
+              maxLength={24}
+              {...register("stage")}
+            />
+            <FieldError>{errors.stage?.message}</FieldError>
           </Field>
 
           <Field>

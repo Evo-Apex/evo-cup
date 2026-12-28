@@ -1071,6 +1071,8 @@ func buildAdminTournamentViews(tournaments []model.Tournament, counts map[string
 			ID:                   t.ID,
 			Slug:                 t.Slug,
 			Title:                t.Title,
+			Series:               t.Series,
+			Stage:                t.Stage,
 			Description:          t.Description,
 			CoverURL:             t.CoverURL,
 			StartsAt:             t.StartsAt,

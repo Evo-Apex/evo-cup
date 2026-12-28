@@ -252,6 +252,9 @@ export interface TournamentView {
   /** 显式报名截止时间（波 P16）：null = 开赛前 3 小时。 */
   registrationDeadline: string | null;
   maxTeams: number;
+  /** 波 P120：系列标识（worlds-edge 等）与阶段名——合作赛事管线。 */
+  series?: string;
+  stage?: string;
   format: TournamentFormat;
   kind: TournamentKind;
   kindLabel?: string;
@@ -428,6 +431,9 @@ export interface SpectatorView {
   spectatorCount: number;
   roomCodeUnlocked: boolean;
   roomCode: string;
+  /** 波 P120：系列标识（worlds-edge 等）与阶段名。 */
+  series?: string;
+  stage?: string;
   roomCodeMessage: string;
 }
 

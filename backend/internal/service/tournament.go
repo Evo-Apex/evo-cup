@@ -143,6 +143,11 @@ type CreateTournamentInput struct {
 	// RewardType 缺省 none；Rewards 只有 custom（奖品或现金）才需要。
 	RewardType string             `json:"rewardType"`
 	Rewards    []model.RewardItem `json:"rewards"`
+	// Series / Stage（波 P120 · 合作赛事管线）：Series 把一届杯赛的一串
+	// 海选/分组/决赛挂到同一个 key（如 worlds-edge），杯页 /api/cup/me 按它
+	// 找系列赛事；Stage 是「海选第1天 · A组 / 败者组二 / 决赛」这类人读阶段名。
+	Series string `json:"series"`
+	Stage  string `json:"stage"`
 }
 
 // TournamentPatch 是后台 PATCH 赛事的入参：全部字段可选，只改传了的。
@@ -200,6 +205,9 @@ type TournamentPatch struct {
 	// RewardType / Rewards 开赛前可以改，开赛后锁定（见 rewards.go）。
 	RewardType *string             `json:"rewardType"`
 	Rewards    *[]model.RewardItem `json:"rewards"`
+	// Series / Stage（波 P120）：传了才改；空串 = 清掉。
+	Series *string `json:"series"`
+	Stage  *string `json:"stage"`
 }
 
 // RegistrationView 是报名名单的一行。
@@ -262,6 +270,9 @@ type TournamentView struct {
 	RegistrationMode     string     `json:"registrationMode"`
 	RegistrationDeadline *time.Time `json:"registrationDeadline"`
 	MaxTeams             int        `json:"maxTeams"`
+	// Series / Stage（波 P120 · 合作赛事管线）：系列标识与阶段名。
+	Series               string     `json:"series"`
+	Stage                string     `json:"stage"`
 	Kind                 string     `json:"kind"`
 	KindLabel            string     `json:"kindLabel"`
 	Mode                 string     `json:"mode"`
@@ -545,6 +556,8 @@ func (s *Service) CreateTournament(adminID string, in CreateTournamentInput) (*T
 		RoomCode:              strings.TrimSpace(in.RoomCode),
 		CaptainQQGroup:        group,
 		Map:                   mapID,
+		Series:                strings.TrimSpace(in.Series),
+		Stage:                 strings.TrimSpace(in.Stage),
 
 		LandingMode:    landing.Mode,
 		LandingMaps:    landing.Maps,
@@ -875,6 +888,12 @@ func (s *Service) UpdateTournament(adminID, tournamentID string, patch Tournamen
 			return nil, err
 		}
 		updates["captain_qq_group"] = group
+	}
+	if patch.Series != nil {
+		updates["series"] = strings.TrimSpace(*patch.Series)
+	}
+	if patch.Stage != nil {
+		updates["stage"] = strings.TrimSpace(*patch.Stage)
 	}
 	if patch.Map != nil {
 		// 地图按「目标模式」验白名单：arena→casual 换图时旧 arena id 也在并集里，
@@ -1521,6 +1540,8 @@ func (s *Service) listTournamentViews(tournaments []model.Tournament, withFavori
 			ID:                    t.ID,
 			Slug:                  t.Slug,
 			Title:                 t.Title,
+			Series:                t.Series,
+			Stage:                 t.Stage,
 			Description:           t.Description,
 			CoverURL:              t.CoverURL,
 			Viewers:               s.Hub.ChannelSubscribers(t.ID),
@@ -1756,6 +1777,8 @@ func (s *Service) tournamentDetail(tournamentID, viewerID string) (*TournamentVi
 		RegistrationMode:      regModeOf(t.RegistrationMode),
 		RegistrationDeadline:  t.RegistrationDeadline,
 		MaxTeams:              t.MaxTeams,
+		Series:                t.Series,
+		Stage:                 t.Stage,
 		Kind:                  string(kindOrDefault(t.Kind)),
 		KindLabel:             kindOrDefault(t.Kind).Label(),
 		Mode:                  string(modeOrDefault(t.Mode)),
