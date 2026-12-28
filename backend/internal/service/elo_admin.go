@@ -91,7 +91,7 @@ func (s *Service) OverstatImportDetail(actor *model.User, id string) (*OverstatI
 	if err != nil {
 		return nil, nil, err
 	}
-	replay, err := replayElo(events, binding)
+	replay, err := replayElo(events, binding, s.EloParams())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -207,7 +207,7 @@ func (s *Service) EloLedger(actor *model.User, id string, before bool) (string, 
 	if err != nil {
 		return "", nil, err
 	}
-	full, err := replayElo(events, binding)
+	full, err := replayElo(events, binding, s.EloParams())
 	if err != nil {
 		return "", nil, err
 	}
@@ -227,7 +227,7 @@ func (s *Service) EloLedger(actor *model.User, id string, before bool) (string, 
 			cut = full.Events[:at]
 		}
 	}
-	replay, err := replayElo(cut, binding)
+	replay, err := replayElo(cut, binding, s.EloParams())
 	if err != nil {
 		return "", nil, err
 	}

@@ -6,40 +6,109 @@ import (
 	"strconv"
 )
 
-// Evo Evaluator v6.0.1：整场比赛结算一次的 ELO（2026-12-16 起网站只用这一套；
-// 2026-12-21 参考实现升到 v6.0.1：规则一字未动，只加了净伤害的反算）。
+// ELO 结算模型 EVO-CUP-R4-STANDARD-W1（2026-12-28 起网站只用这一套）。
 //
-// 规则见 design/Evo_Evaluator_v6.0.1/docs/Evo_Evaluator评分规则.md，
-// 这里逐步照搬参考实现 design/Evo_Evaluator_v6.0.1/code/elo_model.py 的 rate_lobby：
-// 赛果图（graphics/）用的就是那份 Python，两边算出来的分必须一样，
-// 所以连求和方式、取两位小数的方式都和 Python 一致；乘积外面套的 float64() 是为了
-// 不让编译器在别的处理器上合并乘加、算出不一样的尾数。改这里之前先改规则和 Python 版。
+// 规则见 EVO_CUP_R4_W1/evocup_r4.py 与《网站标准版接入说明》，这里逐步照搬：
 //
-//	S  名次分：压过的队伍占比，同队相同
-//	E  期望分：本队均分对其余各队均分，同队相同
-//	P  表现分：八列数据的全场分位（60%）和队内对比（40%）加权
-//	ΔR = min(K×局数, 700) × W × [0.58×(S−E) + 0.42×(P−E)]，最后按步长比例校正到全场合计为 0
+//	S      名次分：逐局 s =（有效队数 − 名次）÷（有效队数 − 1）再取人均
+//	ep/et  期望分：本人（本队均分）对其余各队均分，尺度 400
+//	P      表现分：六项数据的全场分位与逐局同队差值分位加权，再加保护后 KP
+//	ΔR     = step × [0.6×(P − ep) + 0.4×(S − et)]，step = min(K×局数, 700)
+//	零和   按步长比例校正全场合计为 0
+//
+// 与 v6.0.1 的差别：八列（含净伤害、承伤）变六列加 KP；0.58/0.42 变 0.6/0.4；
+// 名次项的期望从「本队期望」改成「逐局 s 的人均」；系数 W 恒为 1（赛型只留档）。
+// 所有系数都进 EloParams，后台 ELO 页「参数」子页可改，默认就是 R4 标准值。
 const (
 	// EloInitRating 是新选手的起始分。
 	EloInitRating = 2400.0
 	// EloScale 是量表：差 400 分 = 10:1 期望。
 	EloScale = 400.0
-	// EloFullLobby 是满员大厅的队伍数，名次分按它折算。
+	// EloFullLobby 是满员大厅的队伍数，没有逐局数据时名次分按它折算。
 	EloFullLobby = 20
 
-	// K 三档：生涯不足 30 局 40；2400 以下 20；到过 2400 之后 10。
-	eloKNew      = 40.0
-	eloKMid      = 20.0
-	eloKTop      = 10.0
-	eloNewGames  = 30
-	eloTopRating = 2400.0
-	eloStepCap   = 700.0
-
-	eloLambda    = 0.42
-	eloRelative  = 0.40
-	eloNeutral   = 0.5
 	eloPrecision = 2
 )
+
+// EloParams 是 R4 引擎的全部可调系数。零值字段按默认值补。
+type EloParams struct {
+	// Shares 七项权重（百分数）：击杀、伤害、击倒、助攻、复活、生存、KP。
+	Shares [7]float64 `json:"shares"`
+	// GlobalShare 是全场分位的权重，剩下的是逐局同队差值分位的权重。
+	GlobalShare float64 `json:"globalShare"`
+	// IndShare 是个人项权重，剩下的是名次项权重。
+	IndShare float64 `json:"indShare"`
+	// KpProtect 是 KP 保护分母：n/(n + KpProtect)，n 是本人出场局的队伍击杀合计。
+	KpProtect float64 `json:"kpProtect"`
+	KNew      float64 `json:"kNew"`
+	KMid      float64 `json:"kMid"`
+	KTop      float64 `json:"kTop"`
+	NewGames  int     `json:"newGames"`
+	TopRating float64 `json:"topRating"`
+	StepCap   float64 `json:"stepCap"`
+	Scale     float64 `json:"scale"`
+	InitRating float64 `json:"initRating"`
+}
+
+// DefaultEloParams 是 R4 标准 W1 的默认系数。
+func DefaultEloParams() EloParams {
+	return EloParams{
+		Shares:      [7]float64{20, 20, 12, 18, 6, 8, 16},
+		GlobalShare: 0.6,
+		IndShare:    0.6,
+		KpProtect:   5,
+		KNew:        40,
+		KMid:        20,
+		KTop:        10,
+		NewGames:    30,
+		TopRating:   2400,
+		StepCap:     700,
+		Scale:       400,
+		InitRating:  2400,
+	}
+}
+
+// normalized 把零值与残缺字段补成默认值，避免设置表缺行时引擎拿到全 0。
+func (p EloParams) normalized() EloParams {
+	def := DefaultEloParams()
+	if len(p.Shares) != 7 || p.Shares[0] == 0 {
+		p.Shares = def.Shares
+	}
+	if p.GlobalShare <= 0 || p.GlobalShare > 1 {
+		p.GlobalShare = def.GlobalShare
+	}
+	if p.IndShare <= 0 || p.IndShare > 1 {
+		p.IndShare = def.IndShare
+	}
+	if p.KpProtect <= 0 {
+		p.KpProtect = def.KpProtect
+	}
+	if p.KNew <= 0 {
+		p.KNew = def.KNew
+	}
+	if p.KMid <= 0 {
+		p.KMid = def.KMid
+	}
+	if p.KTop <= 0 {
+		p.KTop = def.KTop
+	}
+	if p.NewGames <= 0 {
+		p.NewGames = def.NewGames
+	}
+	if p.TopRating <= 0 {
+		p.TopRating = def.TopRating
+	}
+	if p.StepCap <= 0 {
+		p.StepCap = def.StepCap
+	}
+	if p.Scale <= 0 {
+		p.Scale = def.Scale
+	}
+	if p.InitRating <= 0 {
+		p.InitRating = def.InitRating
+	}
+	return p
+}
 
 // LobbyPlayer 是一名选手在一场比赛里的数据（每局平均）和赛前状态。
 type LobbyPlayer struct {
@@ -53,34 +122,23 @@ type LobbyPlayer struct {
 
 	Kills, Damage, Assists, Knocks, Survival, Revives float64
 	// Participation 击杀参与率、DamageDiff 净伤害、DmgTaken 承受伤害：没有数据时为 nil，按中间值算。
-	// v6.0.1：DamageDiff 缺了而 DmgTaken 在，净伤害按 Damage − DmgTaken 反算（fill_dmg_diff）。
+	// DamageDiff / DmgTaken 只留数据面：R4 的六列里没有净伤害。
 	Participation *float64
 	DamageDiff    *float64
 	DmgTaken      *float64
+	// GameDiffs 是六项数据的逐局差值均值（本人 − 当局同队均值），GameDiffCount 是有几局数据。
+	GameDiffs     [6]float64
+	GameDiffCount [6]int
+	// KPProtectN 是 KP 保护的 n：本人出场局的队伍击杀合计。
+	KPProtectN float64
+	// SHAS / S 是逐局名次分的人均值；没有逐局数据时 SHAS 为 false，按 AvgPlace 折算。
+	SHAS bool
+	S    float64
 }
 
 // LobbyResult 是一名选手的结算结果；Delta 保留两位小数。
 type LobbyResult struct {
 	Placement, Expected, Performance, K, Delta float64
-}
-
-type lobbyColumn struct {
-	weight float64
-	// relative：这一列要不要和队友比。击杀参与率本身就是相对量，不再比一次。
-	relative bool
-	value    func(p *LobbyPlayer) (float64, bool)
-}
-
-// lobbyColumns 的顺序和权重照规则 v6.0；顺序会影响浮点求和，不要调换。
-var lobbyColumns = []lobbyColumn{
-	{0.24, true, func(p *LobbyPlayer) (float64, bool) { return p.Kills, true }},
-	{0.18, false, func(p *LobbyPlayer) (float64, bool) { return optional(p.Participation) }},
-	{0.22, true, func(p *LobbyPlayer) (float64, bool) { return optional(p.DamageDiff) }},
-	{0.12, true, func(p *LobbyPlayer) (float64, bool) { return p.Damage, true }},
-	{0.08, true, func(p *LobbyPlayer) (float64, bool) { return p.Assists, true }},
-	{0.06, true, func(p *LobbyPlayer) (float64, bool) { return p.Knocks, true }},
-	{0.08, true, func(p *LobbyPlayer) (float64, bool) { return p.Survival, true }},
-	{0.02, true, func(p *LobbyPlayer) (float64, bool) { return p.Revives, true }},
 }
 
 func optional(v *float64) (float64, bool) {
@@ -90,16 +148,21 @@ func optional(v *float64) (float64, bool) {
 	return *v, true
 }
 
-// Expected 返回 A 对 B 的期望胜率。
+// Expected 返回 A 对 B 的期望胜率（默认尺度 400）。
 func Expected(ratingA, ratingB float64) float64 {
-	return 1.0 / (1.0 + math.Pow(10.0, (ratingB-ratingA)/EloScale))
+	return expectedWith(EloScale, ratingA, ratingB)
 }
 
-// RateLobby 结算一场比赛，返回值和 players 一一对应。stageWeight 是系数 W。
-func RateLobby(players []LobbyPlayer, nTeams int, stageWeight float64) ([]LobbyResult, error) {
+func expectedWith(scale, ratingA, ratingB float64) float64 {
+	return 1.0 / (1.0 + math.Pow(10.0, (ratingB-ratingA)/scale))
+}
+
+// RateLobby 结算一场比赛，返回值和 players 一一对应。stageWeight 是系数 W（R4 恒为 1）。
+func RateLobby(players []LobbyPlayer, nTeams int, stageWeight float64, params EloParams) ([]LobbyResult, error) {
 	if nTeams < 2 {
 		return nil, errors.New("至少要有 2 支队伍")
 	}
+	params = params.normalized()
 	order := make([]string, 0, EloFullLobby)
 	members := map[string][]int{}
 	for i := range players {
@@ -112,8 +175,8 @@ func RateLobby(players []LobbyPlayer, nTeams int, stageWeight float64) ([]LobbyR
 	if len(order) < 2 {
 		return nil, errors.New("至少要有 2 支队伍")
 	}
-	expected := lobbyExpected(players, order, members)
-	performance := lobbyPerformance(players, order, members)
+	teamMeans, oppAvg := lobbyTeamMeans(players, order, members)
+	performance := lobbyPerformance(players, order, members, params)
 
 	out := make([]LobbyResult, len(players))
 	steps := make([]float64, len(players))
@@ -121,12 +184,18 @@ func RateLobby(players []LobbyPlayer, nTeams int, stageWeight float64) ([]LobbyR
 	for i := range players {
 		p := &players[i]
 		games := math.Max(float64(p.LobbyGames), 1)
-		k := math.Min(lobbyK(p), eloStepCap/games)
+		k := math.Min(lobbyK(p, params), params.StepCap/games)
 		s := lobbyPlacement(p.AvgPlace, nTeams)
-		e, perf := expected[p.Team], performance[i]
+		if p.SHAS {
+			s = p.S
+		}
+		team := p.Team
+		ep := expectedWith(params.Scale, p.Rating, oppAvg[team])
+		et := expectedWith(params.Scale, teamMeans[team], oppAvg[team])
 		steps[i] = k * games * stageWeight
-		deltas[i] = float64(steps[i]*(1.0-eloLambda)*(s-e)) + float64(steps[i]*eloLambda*(perf-e))
-		out[i] = LobbyResult{Placement: s, Expected: e, Performance: perf, K: k}
+		deltas[i] = float64(steps[i]*params.IndShare*(performance[i]-ep)) +
+			float64(steps[i]*(1.0-params.IndShare)*(s-et))
+		out[i] = LobbyResult{Placement: s, Expected: et, Performance: performance[i], K: k}
 	}
 	total, residual := pySum(steps), pySum(deltas)
 	for i := range out {
@@ -149,97 +218,122 @@ func lobbyPlacement(avgPlace float64, nTeams int) float64 {
 	return math.Max(0, math.Min(1, s))
 }
 
-func lobbyK(p *LobbyPlayer) float64 {
+func lobbyK(p *LobbyPlayer, params EloParams) float64 {
 	switch {
-	case p.Games < eloNewGames:
-		return eloKNew
-	case p.EverTop || p.Rating >= eloTopRating:
-		return eloKTop
+	case p.Games < params.NewGames:
+		return params.KNew
+	case p.EverTop || p.Rating >= params.TopRating:
+		return params.KTop
 	default:
-		return eloKMid
+		return params.KMid
 	}
 }
 
-// fillDamageDiff 是 v6.0.1 加的一环：净伤害缺失（导出表 Dmg. Diff 列常见整列 "-"）
-// 按 造成伤害 − 承受伤害 反算，和 Python 的 fill_dmg_diff 一致。
-// 有导出值（DamageDiff 不为 nil）的行一律用导出值；承伤也缺时保持 nil，分位按中性算。
-func fillDamageDiff(players []LobbyPlayer) {
-	for i := range players {
-		p := &players[i]
-		if p.DamageDiff != nil || p.DmgTaken == nil {
-			continue
-		}
-		value := p.Damage - *p.DmgTaken
-		p.DamageDiff = &value
-	}
-}
-
-func lobbyExpected(players []LobbyPlayer, order []string, members map[string][]int) map[string]float64 {
-	means := make([]float64, len(order))
-	for i, team := range order {
+// lobbyTeamMeans 每队均分与「其余各队均分的平均」。
+func lobbyTeamMeans(players []LobbyPlayer, order []string, members map[string][]int) (map[string]float64, map[string]float64) {
+	means := make(map[string]float64, len(order))
+	for _, team := range order {
 		ratings := make([]float64, 0, len(members[team]))
 		for _, at := range members[team] {
 			ratings = append(ratings, players[at].Rating)
 		}
-		means[i] = pySum(ratings) / float64(len(ratings))
+		means[team] = pySum(ratings) / float64(len(ratings))
 	}
-	out := make(map[string]float64, len(order))
-	for i, team := range order {
-		others := make([]float64, 0, len(means)-1)
-		for j, mean := range means {
-			if j != i {
-				others = append(others, mean)
+	opp := make(map[string]float64, len(order))
+	for _, team := range order {
+		others := make([]float64, 0, len(order)-1)
+		for _, other := range order {
+			if other != team {
+				others = append(others, means[other])
 			}
 		}
-		out[team] = Expected(means[i], pySum(others)/float64(len(others)))
+		opp[team] = pySum(others) / float64(len(others))
+	}
+	return means, opp
+}
+
+// lobbyPerformance 算每人的表现分 P：六列各自「全场分位 × globalShare + 差值分位 × 其余」，
+// 第七项是保护后 KP 分位。权重百分数除以 100。
+func lobbyPerformance(players []LobbyPlayer, order []string, members map[string][]int, params EloParams) []float64 {
+	rows := append([]LobbyPlayer(nil), players...)
+	fillParticipation(rows, order, members)
+
+	fields := [6][]float64{
+		fieldValues(rows, func(p *LobbyPlayer) float64 { return p.Kills }),
+		fieldValues(rows, func(p *LobbyPlayer) float64 { return p.Damage }),
+		fieldValues(rows, func(p *LobbyPlayer) float64 { return p.Knocks }),
+		fieldValues(rows, func(p *LobbyPlayer) float64 { return p.Assists }),
+		fieldValues(rows, func(p *LobbyPlayer) float64 { return p.Revives }),
+		fieldValues(rows, func(p *LobbyPlayer) float64 { return p.Survival }),
+	}
+	scores := make([][]float64, 6)
+	for f := range fields {
+		known := make([]bool, len(rows))
+		for i := range rows {
+			known[i] = rows[i].GameDiffCount[f] > 0
+		}
+		global := columnPercentile(fields[f], allKnown(len(rows)))
+		blend := global
+		if anyTrue(known) {
+			diff := make([]float64, len(rows))
+			for i := range rows {
+				diff[i] = rows[i].GameDiffs[f]
+			}
+			relative := columnPercentile(diff, known)
+			for i := range blend {
+				blend[i] = params.GlobalShare*global[i] + (1.0-params.GlobalShare)*relative[i]
+			}
+		}
+		scores[f] = blend
+	}
+	// KP：参与率先换分位，再按 n/(n+KpProtect) 往 0.5 回拉。
+	kpValues, kpKnown := make([]float64, len(rows)), make([]bool, len(rows))
+	for i := range rows {
+		if rows[i].Participation != nil {
+			kpValues[i], kpKnown[i] = *rows[i].Participation, true
+		}
+	}
+	kp := columnPercentile(kpValues, kpKnown)
+	out := make([]float64, len(rows))
+	for i := range rows {
+		total := 0.0
+		for f := range scores {
+			total += params.Shares[f] * scores[f][i]
+		}
+		n := rows[i].KPProtectN
+		protection := 0.5
+		if n > 0 {
+			protection = 0.5 + (kp[i]-0.5)*n/(n+params.KpProtect)
+		}
+		total += params.Shares[6] * protection
+		out[i] = total / 100.0
 	}
 	return out
 }
 
-// lobbyPerformance 算每人的表现分 P。
-func lobbyPerformance(players []LobbyPlayer, order []string, members map[string][]int) []float64 {
-	rows := append([]LobbyPlayer(nil), players...)
-	fillParticipation(rows, order, members)
-	fillDamageDiff(rows)
-
-	// 有人单独一队时没有队友可比，全场都只看全场分位。
-	compare := true
-	for _, team := range order {
-		compare = compare && len(members[team]) >= 2
-	}
-	weighted := make([][]float64, len(rows))
-	for _, column := range lobbyColumns {
-		values, known := make([]float64, len(rows)), make([]bool, len(rows))
-		for i := range rows {
-			values[i], known[i] = column.value(&rows[i])
-		}
-		percentile := columnPercentile(values, known)
-		if compare && column.relative {
-			residual, all := make([]float64, len(rows)), make([]bool, len(rows))
-			for _, team := range order {
-				own := make([]float64, 0, len(members[team]))
-				for _, at := range members[team] {
-					own = append(own, values[at]) // 没有数据的按 0
-				}
-				mean := pySum(own) / float64(len(own))
-				for _, at := range members[team] {
-					residual[at], all[at] = values[at]-mean, true
-				}
-			}
-			relative := columnPercentile(residual, all)
-			for i := range percentile {
-				percentile[i] = float64((1.0-eloRelative)*percentile[i]) + float64(eloRelative*relative[i])
-			}
-		}
-		for i := range rows {
-			weighted[i] = append(weighted[i], column.weight*percentile[i])
-		}
-	}
+func fieldValues(rows []LobbyPlayer, get func(*LobbyPlayer) float64) []float64 {
 	out := make([]float64, len(rows))
 	for i := range rows {
-		out[i] = pySum(weighted[i])
+		out[i] = get(&rows[i])
 	}
 	return out
+}
+
+func allKnown(n int) []bool {
+	out := make([]bool, n)
+	for i := range out {
+		out[i] = true
+	}
+	return out
+}
+
+func anyTrue(v []bool) bool {
+	for _, ok := range v {
+		if ok {
+			return true
+		}
+	}
+	return false
 }
 
 // fillParticipation 没有击杀参与率的，按 (击杀 + 助攻) / 全队击杀 反算；全队没有击杀就留空。
@@ -261,7 +355,9 @@ func fillParticipation(rows []LobbyPlayer, order []string, members map[string][]
 	}
 }
 
-// columnPercentile 一列数据换成 0-1 的分位：越大越好，并列取平均，没有数据的按中间值。
+// columnPercentile 一列数据换成 0-1 的分位：越大越好，并列取块中点，没有数据的按中间值。
+// 和 evocup_r4.py 的 percentile 一致：先 round 到 10 位小数再判并列，
+// 分位 = (并列块首下标 + (并列数 − 1) / 2) / (n − 1)；ties 初值 −1 即「并列数 − 1」。
 func columnPercentile(values []float64, known []bool) []float64 {
 	count := 0
 	for _, ok := range known {
@@ -270,18 +366,22 @@ func columnPercentile(values []float64, known []bool) []float64 {
 		}
 	}
 	out := make([]float64, len(values))
+	keys := make([]float64, len(values))
+	for i := range values {
+		keys[i] = percentileKey(values[i])
+	}
 	for i := range values {
 		if !known[i] || count < 2 {
-			out[i] = eloNeutral
+			out[i] = eloNeutralValue
 			continue
 		}
 		below, ties := 0, -1
 		for j := range values {
 			switch {
 			case !known[j]:
-			case values[j] < values[i]:
+			case keys[j] < keys[i]:
 				below++
-			case values[j] == values[i]:
+			case keys[j] == keys[i]:
 				ties++
 			}
 		}
@@ -289,6 +389,18 @@ func columnPercentile(values []float64, known []bool) []float64 {
 	}
 	return out
 }
+
+// percentileKey 把浮点按十位小数取整：和 Python 的 round(v, 10) 同口径，
+// 浮点噪声不该把并列拆开。
+func percentileKey(v float64) float64 {
+	rounded, err := strconv.ParseFloat(strconv.FormatFloat(v, 'f', 10, 64), 64)
+	if err != nil {
+		return v
+	}
+	return rounded
+}
+
+const eloNeutralValue = 0.5
 
 // pySum 和 Python 3.12 以后的 sum() 一样带误差补偿：
 // 队内对比要判断「差值是否相等」，求和方式不同会让并列变成不并列。

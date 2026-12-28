@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/YtMour/ApexNexus/backend/internal/scoring"
 	"encoding/csv"
 	"fmt"
 	"os"
@@ -93,7 +94,7 @@ func TestExampleMatchMatchesGraphics(t *testing.T) {
 
 // settleExample 从给定的赛前分数结算一场，返回 Overstat 编号 → 变化。
 func settleExample(match *overstat.Match, start map[string]*eloState) (map[string]eloChange, error) {
-	replay, err := replayFrom([]eloEvent{{ID: "m", Title: "示例赛", Weight: 1, Match: match}}, nil, start)
+	replay, err := replayFrom([]eloEvent{{ID: "m", Title: "示例赛", Weight: 1, Match: match}}, nil, start, scoring.DefaultEloParams())
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +115,7 @@ func TestReplayIsOrderedAndRepeatable(t *testing.T) {
 	who := eloGuestKey(match.Players[0].ID)
 	bonus := eloEvent{ID: "x", Title: "手动", At: day.AddDate(0, 0, 2), PlayerKey: who, Delta: 100}
 	run := func(events ...eloEvent) map[string]*eloState {
-		replay, err := replayElo(events, nil)
+		replay, err := replayElo(events, nil, scoring.DefaultEloParams())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,14 +144,14 @@ func TestReplayIsOrderedAndRepeatable(t *testing.T) {
 func TestReplayBinding(t *testing.T) {
 	match := exampleMatch(t)
 	first, second := match.Players[0].ID, match.Players[1].ID
-	if _, err := replayElo([]eloEvent{{ID: "a", Title: "甲", Weight: 1, Match: match}}, map[string]string{first: "u1", second: "u1"}); err == nil {
+	if _, err := replayElo([]eloEvent{{ID: "a", Title: "甲", Weight: 1, Match: match}}, map[string]string{first: "u1", second: "u1"}, scoring.DefaultEloParams()); err == nil {
 		t.Fatal("同一场里两个人绑同一个账号应报错")
 	}
 	renamed := *match
 	renamed.Players = append([]overstat.Player(nil), match.Players...)
 	renamed.Players[0].ID = "new-account"
 	events := []eloEvent{{ID: "a", Title: "甲", Weight: 1, Match: match}, {ID: "b", Title: "乙", At: time.Unix(1, 0), Weight: 1, Match: &renamed}}
-	replay, err := replayElo(events, map[string]string{first: "u1", "new-account": "u1"})
+	replay, err := replayElo(events, map[string]string{first: "u1", "new-account": "u1"}, scoring.DefaultEloParams())
 	if err != nil {
 		t.Fatal(err)
 	}

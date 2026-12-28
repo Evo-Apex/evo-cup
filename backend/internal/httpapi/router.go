@@ -344,6 +344,8 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.POST("/matches/:id/results/:teamId/zero", tournaments.zeroTeamResult)
 
 	// ELO：导入 Overstat 的 CSV（赛果、积分榜、ELO 都从这里来）、绑定账号、手动改分
+	admin.GET("/elo/settings", elo.settings)
+	admin.PUT("/elo/settings", elo.saveSettings)
 	admin.GET("/elo/imports", elo.imports)
 	admin.POST("/elo/imports/preview", elo.preview)
 	admin.POST("/elo/imports", elo.confirm)

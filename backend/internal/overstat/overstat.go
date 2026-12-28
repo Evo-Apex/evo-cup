@@ -564,21 +564,14 @@ func fillGames(match *Match, games []*table, assumeFull bool) ([]string, error) 
 			"有没有混进别场的、同一局导了两次，或者导出总表以后又改过成绩？请重新导出"}}
 	}
 
-	// 名次以队伍总表为准：它只写了有哪些名次，没写是哪一局，照上面排的先后对进去。
+	// 名次以逐局行为准：总表的 placementArray 是逐局之后的累计 standings，不是该局名次，
+	// 对进去之前先排序凑多重集合是旧版的猜法，猜出来 S 和平均名次全错（Last Bus 被对成
+	// 11,2,7,15,12,5）。逐局名次上面已经按「得分减击杀、活得久为先」排好了，直接用。
 	at := map[string]map[int]int{}
-	for _, team := range match.Teams {
-		mine := append([]standing(nil), ranks[team.Name]...)
-		sort.Slice(mine, func(i, j int) bool {
-			if mine[i].place != mine[j].place {
-				return mine[i].place < mine[j].place
-			}
-			return mine[i].game < mine[j].game
-		})
-		places := append([]int(nil), team.Places...)
-		sort.Ints(places)
-		at[team.Name] = make(map[int]int, len(mine))
-		for i, s := range mine {
-			at[team.Name][s.game] = places[i]
+	for team, list := range ranks {
+		at[team] = make(map[int]int, len(list))
+		for _, s := range list {
+			at[team][s.game] = s.place
 		}
 	}
 	for i := range match.Players {

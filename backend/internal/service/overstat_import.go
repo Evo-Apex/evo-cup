@@ -605,7 +605,7 @@ func (s *Service) previewOverstatElo(plan *overstatPlan) error {
 	if !counted {
 		return nil
 	}
-	replay, err := replayElo(append(kept, event), binding)
+	replay, err := replayElo(append(kept, event), binding, s.EloParams())
 	if err != nil {
 		var app *AppError
 		if errors.As(err, &app) {

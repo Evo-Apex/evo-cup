@@ -87,6 +87,27 @@ export interface EloAdjustmentRow {
   createdAt: string;
 }
 
+/** ELO 引擎参数单行表（波 P127）：R4 标准 W1 的全部系数。 */
+export interface EloSettingView {
+  id: number;
+  shares: number[];
+  globalShare: number;
+  indShare: number;
+  kpProtect: number;
+  kNew: number;
+  kMid: number;
+  kTop: number;
+  newGames: number;
+  topRating: number;
+  stepCap: number;
+  scale: number;
+  initRating: number;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export const ELO_SHARE_FIELDS = ["击杀", "伤害", "击倒", "助攻", "复活", "生存", "KP"] as const;
+
 /** 「没在网站报名」，和后端 overstatSkipTeam 一致。 */
 export const SKIP_TEAM = "-";
 
@@ -96,6 +117,7 @@ export const eloKeys = {
   detail: (id: string) => ["admin", "elo", "imports", id] as const,
   players: (q: string, unbound: boolean) => ["admin", "elo", "players", q, unbound] as const,
   adjustments: ["admin", "elo", "adjustments"] as const,
+  settings: ["admin", "elo", "settings"] as const,
 };
 
 /** 导入、撤销、改分、绑定都会动到分数和赛事：相关的缓存一起刷掉。 */

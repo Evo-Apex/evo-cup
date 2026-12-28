@@ -143,6 +143,10 @@ func Migrate(db *gorm.DB) error {
 	if err := db.AutoMigrate(model.EPModels()...); err != nil {
 		return err
 	}
+	// 波 P127：ELO 引擎参数单行表（R4 标准 W1 系数，后台 ELO 页可改）。
+	if err := db.AutoMigrate(&model.EloSetting{}); err != nil {
+		return err
+	}
 	// 波 P110：选手截图预审三表（结果 / 人工判决 / 拉取密钥）。
 	if err := db.AutoMigrate(model.PreauditModels()...); err != nil {
 		return err

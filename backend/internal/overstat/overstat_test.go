@@ -32,7 +32,6 @@ func TestParse(t *testing.T) {
 		t.Fatalf("局数或队数不对：%d 局、%d 份、%d 队", match.Played, len(match.Games), len(match.Teams))
 	}
 	places := map[string]int{}
-	short := 0
 	for _, game := range match.Games {
 		seen := map[int]bool{}
 		for _, team := range game.Teams {
@@ -42,16 +41,17 @@ func TestParse(t *testing.T) {
 			}
 			seen[team.Placement] = true
 		}
+		// 逐局名次必须是 1..队数 的一个排列。
+		if len(seen) != len(game.Teams) {
+			t.Errorf("第 %d 局名次不是排列：%d 个名次对 %d 支队", game.Number, len(seen), len(game.Teams))
+		}
 	}
 	for _, team := range match.Teams {
-		want := 0
-		for _, place := range team.Places {
-			want += place
-		}
-		if places[team.Name] != want {
-			t.Errorf("%s 的名次合计 %d，总表是 %d", team.Name, places[team.Name], want)
+		if places[team.Name] == 0 {
+			t.Errorf("%s 一局名次都没对上", team.Name)
 		}
 	}
+	short := 0
 	for _, p := range match.Players {
 		if p.Games < 6 {
 			short++

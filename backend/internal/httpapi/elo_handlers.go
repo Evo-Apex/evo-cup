@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/YtMour/ApexNexus/backend/internal/model"
+	"github.com/YtMour/ApexNexus/backend/internal/scoring"
 	"github.com/YtMour/ApexNexus/backend/internal/service"
 	"github.com/gin-gonic/gin"
 )
@@ -20,6 +21,25 @@ func (h *eloHandler) imports(c *gin.Context) {
 		return
 	}
 	respondOK(c, http.StatusOK, gin.H{"items": items})
+}
+
+// settings / saveSettings 是 ELO 参数单行表（波 P127）：R4 标准 W1 的全部系数，
+// 后台 ELO 页「参数」子页改，重算链路每次读一次。
+func (h *eloHandler) settings(c *gin.Context) {
+	respondOK(c, http.StatusOK, gin.H{"setting": h.svc.EloSettings(), "defaults": scoring.DefaultEloParams()})
+}
+
+func (h *eloHandler) saveSettings(c *gin.Context) {
+	var in service.EloSettingsInput
+	if !bindJSON(c, &in) {
+		return
+	}
+	row, err := h.svc.SaveEloSettings(currentUser(c), in)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, gin.H{"setting": row})
 }
 
 func (h *eloHandler) preview(c *gin.Context) { h.run(c, http.StatusOK, h.svc.PreviewOverstatImport) }

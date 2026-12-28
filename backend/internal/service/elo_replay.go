@@ -75,12 +75,12 @@ func eloKeyOf(binding map[string]string, overstatID string) string {
 }
 
 // replayElo 把全部事件按时间顺序算一遍。binding：Overstat 编号 → 账号。
-func replayElo(events []eloEvent, binding map[string]string) (*eloReplay, error) {
-	return replayFrom(events, binding, nil)
+func replayElo(events []eloEvent, binding map[string]string, params scoring.EloParams) (*eloReplay, error) {
+	return replayFrom(events, binding, nil, params)
 }
 
 // replayFrom 从给定的分数（Overstat 编号 → 状态，nil 就是都从 2400 起）开始算。
-func replayFrom(events []eloEvent, binding map[string]string, start map[string]*eloState) (*eloReplay, error) {
+func replayFrom(events []eloEvent, binding map[string]string, start map[string]*eloState, params scoring.EloParams) (*eloReplay, error) {
 	ordered := append([]eloEvent(nil), events...)
 	sort.SliceStable(ordered, func(i, j int) bool {
 		a, b := ordered[i], ordered[j]
@@ -97,9 +97,12 @@ func replayFrom(events []eloEvent, binding map[string]string, start map[string]*
 		copied := *st
 		out.States[eloKeyOf(binding, id)] = &copied
 	}
+	if params.InitRating <= 0 {
+		params.InitRating = scoring.EloInitRating
+	}
 	state := func(key string) *eloState {
 		if out.States[key] == nil {
-			out.States[key] = &eloState{Rating: scoring.EloInitRating, Best: scoring.EloInitRating}
+			out.States[key] = &eloState{Rating: params.InitRating, Best: params.InitRating}
 		}
 		return out.States[key]
 	}
@@ -116,7 +119,9 @@ func replayFrom(events []eloEvent, binding map[string]string, start map[string]*
 			continue
 		}
 		players := event.Match.Players
-		lobby := make([]scoring.LobbyPlayer, len(players))
+		// 大厅只放这场真上场的人：players.csv 是累计名单，没上场的人不该进分位和队均分。
+		idx := make([]int, 0, len(players))
+		lobby := make([]scoring.LobbyPlayer, 0, len(players))
 		seen := make(map[string]string, len(players))
 		for i := range players {
 			key := eloKeyOf(binding, players[i].ID)
@@ -124,49 +129,107 @@ func replayFrom(events []eloEvent, binding map[string]string, start map[string]*
 				return nil, BadRequest("「%s」里 %s 和 %s 绑的是同一个账号", event.Title, other, players[i].Name)
 			}
 			seen[key] = players[i].Name
-			lobby[i] = lobbyPlayerOf(&players[i], state(key))
+			if players[i].Games <= 0 {
+				continue
+			}
+			lobby = append(lobby, lobbyPlayerOf(&players[i], state(key), event.Match.Games))
+			idx = append(idx, i)
 		}
-		results, err := scoring.RateLobby(lobby, scoring.EloFullLobby, event.Weight)
+		results, err := scoring.RateLobby(lobby, scoring.EloFullLobby, event.Weight, params)
 		if err != nil {
 			return nil, BadRequest("「%s」算不了 ELO：%s", event.Title, err.Error())
+		}
+		byIdx := make(map[int]scoring.LobbyResult, len(idx))
+		for j, i := range idx {
+			byIdx[i] = results[j]
 		}
 		for i := range players {
 			key := eloKeyOf(binding, players[i].ID)
 			st := state(key)
 			before := st.Rating
-			st.Rating = scoring.RoundElo(before + results[i].Delta)
+			result := byIdx[i]
+			st.Rating = scoring.RoundElo(before + result.Delta)
 			st.Games += players[i].Games
 			st.Best = math.Max(st.Best, st.Rating)
 			out.Changes = append(out.Changes, eloChange{Event: n, Key: key, OverstatID: players[i].ID, Name: players[i].Name,
-				Team: players[i].Team, LobbyGames: players[i].Games, Before: before, Delta: results[i].Delta, After: *st, Result: results[i]})
+				Team: players[i].Team, LobbyGames: players[i].Games, Before: before, Delta: result.Delta, After: *st, Result: result})
 		}
 	}
 	return out, nil
 }
 
-// lobbyPlayerOf 把全场合计换成每局平均，和 graphics/data.py 的 rate() 一致。
-// 承伤、净伤害两列 v6.0.1 起也读进来：哪个缺了哪个是 nil，净伤害缺了
-// 由结算端按 伤害 − 承伤 反算（Overstat 的 Dmg. Diff 列常常整列是 "-"）。
-func lobbyPlayerOf(p *overstat.Player, st *eloState) scoring.LobbyPlayer {
-	games := float64(max(p.Games, 1))
+// lobbyPlayerOf 把全场合计换成每局平均，再算 R4 要的两样逐局量：
+// 六项数据的「本人 − 当局同队均值」差值均值（GameDiffs），和逐局名次分人均（S）。
+// 没有逐局 CSV 时差值留空、S 按平均名次折算，引擎会退回全场分位。
+func lobbyPlayerOf(p *overstat.Player, st *eloState, games []overstat.Game) scoring.LobbyPlayer {
+	gamesCount := float64(max(p.Games, 1))
 	player := scoring.LobbyPlayer{
 		Team: p.Team, Rating: st.Rating, Games: st.Games,
 		EverTop:  st.Games > 0 && st.Best >= scoring.EloInitRating,
 		AvgPlace: p.Place, LobbyGames: p.Games,
-		Kills: float64(p.Kills) / games, Damage: float64(p.Damage) / games, Assists: float64(p.Assists) / games,
-		Knocks: float64(p.Knocks) / games, Survival: float64(p.Survival) / games, Revives: float64(p.Revives) / games,
+		Kills: float64(p.Kills) / gamesCount, Damage: float64(p.Damage) / gamesCount, Assists: float64(p.Assists) / gamesCount,
+		Knocks: float64(p.Knocks) / gamesCount, Survival: float64(p.Survival) / gamesCount, Revives: float64(p.Revives) / gamesCount,
+		KPProtectN: float64(p.TeamKills),
 	}
 	if p.TeamKills > 0 {
 		rate := math.Min(1, float64(p.Kills+p.Assists)/float64(p.TeamKills))
 		player.Participation = &rate
 	}
 	if p.DamageTaken != nil {
-		taken := float64(*p.DamageTaken) / games
+		taken := float64(*p.DamageTaken) / gamesCount
 		player.DmgTaken = &taken
 	}
 	if p.DmgDiff != nil {
-		diff := float64(*p.DmgDiff) / games
+		diff := float64(*p.DmgDiff) / gamesCount
 		player.DamageDiff = &diff
+	}
+	if len(games) > 0 {
+		acc := [6]float64{}
+		cnt := [6]int{}
+		sSum, sGames := 0.0, 0
+		for _, g := range games {
+			teamSum := map[string][6]float64{}
+			teamCnt := map[string]int{}
+			place := map[string]int{}
+			for _, team := range g.Teams {
+				place[team.Name] = team.Placement
+			}
+			for _, gp := range g.Players {
+				vals := [6]float64{float64(gp.Kills), float64(gp.Damage), float64(gp.Knocks), float64(gp.Assists), float64(gp.Revives), float64(gp.Survival)}
+				sum := teamSum[gp.Team]
+				for f := range vals {
+					sum[f] += vals[f]
+				}
+				teamSum[gp.Team] = sum
+				teamCnt[gp.Team]++
+			}
+			for _, gp := range g.Players {
+				if gp.ID != p.ID {
+					continue
+				}
+				vals := [6]float64{float64(gp.Kills), float64(gp.Damage), float64(gp.Knocks), float64(gp.Assists), float64(gp.Revives), float64(gp.Survival)}
+				n := teamCnt[gp.Team]
+				if n > 0 {
+					for f := range vals {
+						acc[f] += vals[f] - teamSum[gp.Team][f]/float64(n)
+					}
+					cnt[0]++
+				}
+				if teams := len(g.Teams); teams > 1 {
+					sSum += float64(teams-place[gp.Team]) / float64(teams-1)
+					sGames++
+				}
+			}
+		}
+		for f := range acc {
+			if cnt[0] > 0 {
+				player.GameDiffs[f] = acc[f] / float64(cnt[0])
+				player.GameDiffCount[f] = cnt[0]
+			}
+		}
+		if sGames > 0 {
+			player.SHAS, player.S = true, sSum/float64(sGames)
+		}
 	}
 	return player
 }
@@ -225,7 +288,7 @@ func rebuildElo(tx *gorm.DB) error {
 	if err != nil {
 		return err
 	}
-	replay, err := replayElo(events, binding)
+	replay, err := replayElo(events, binding, loadEloParams(tx))
 	if err != nil {
 		return err
 	}
