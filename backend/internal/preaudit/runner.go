@@ -331,6 +331,12 @@ type Stats struct {
 	// 越高说明这两档抓得越准（不是越低越好，方向跟 auto 相反）。
 	ManualBad   int `json:"manualBad"`
 	ManualTotal int `json:"manualTotal"`
+	// 训练页（source='train'）的判决计数：机器对错与人判处置各数一遍。
+	TrainTotal    int `json:"trainTotal"`
+	TrainOcrOk    int `json:"trainOcrOk"`
+	TrainOcrWrong int `json:"trainOcrWrong"`
+	TrainApproved int `json:"trainApproved"`
+	TrainRejected int `json:"trainRejected"`
 	// Agreement 保留给前端那个「一致率」数字：= 100 - auto 档错误率。
 	Agreement     float64   `json:"agreement"`
 	EngineVersion string    `json:"engineVersion"`
@@ -382,7 +388,64 @@ func (r *Runner) Queue(status, tier, q string, limit, offset int) ([]QueueItem, 
 		Limit(limit).Offset(offset).Scan(&rows).Error; err != nil {
 		return nil, 0, err
 	}
+	r.fillVerdicts(rows)
 	return rows, int(total), nil
+}
+
+// fillVerdicts 把每行用户最新一条判决塞回 Verdict 字段。
+//
+// Scan 里的 verdict_* 是别名，gorm Scan 只认 schema 上的字段名——Verdict
+// 挂着 gorm:"-" 根本扫不进去，队列前端因此一直显示「未审」（P110 以来的
+// 洞，行内判决列从没亮过）。Scan 完按 user_id 捞一次手动塞。
+func (r *Runner) fillVerdicts(rows []QueueItem) {
+	if len(rows) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(rows))
+	for i := range rows {
+		ids = append(ids, rows[i].UserID)
+	}
+	var vs []model.PreauditVerdict
+	r.db.Where("user_id IN ?", ids).Order("created_at ASC").Find(&vs)
+	latest := make(map[string]model.PreauditVerdict, len(vs))
+	for _, v := range vs {
+		latest[v.UserID] = v
+	}
+	for i := range rows {
+		if v, ok := latest[rows[i].UserID]; ok {
+			vv := v
+			rows[i].Verdict = &vv
+		}
+	}
+}
+
+// TrainDraw 训练页随机抽 n 个有结果的人。
+//
+// seed 决定抽样且可复现：同 seed 同批，「刷新抽取」= 前端换 seed。
+// 排序键 md5(user_id || seed) 是全序散列，同 seed 下顺序稳定，
+// 审核员中途刷新页面不会换一批。
+func (r *Runner) TrainDraw(n int, seed int64) ([]QueueItem, error) {
+	limit := clamp(n, 1, 100)
+	var rows []QueueItem
+	if err := r.db.Model(&model.User{}).
+		Table("users AS u").
+		Joins("JOIN preaudit_results pr ON pr.user_id = u.id").
+		Joins("LEFT JOIN preaudit_verdicts pv ON pv.user_id = u.id AND pv.created_at = (SELECT MAX(created_at) FROM preaudit_verdicts WHERE user_id = u.id)").
+		Select(`u.id, u.username, u.nickname, u.ea_id, u.qq, u.avatar_url,
+			u.rank_screenshot_url, u.history_rank_screenshot_url, u.verify_status,
+			u.created_at AS subm_at,
+			pr.user_id, pr.tier, pr.tier_label, pr.confidence, pr.rules, pr.soft_signals, pr.suggestions,
+			pr.dup_kind, pr.dup_distance, pr.dup_ncc, pr.rank_slot, pr.hist_slot, pr.boxes_rank, pr.boxes_hist,
+			pr.engine_version, pr.ocr_version, pr.duration_ms, pr.error_reason, pr.computed_at,
+			pv.id AS verdict_id, pv.decision AS verdict_decision, pv.note AS verdict_note,
+			pv.ocr_verdict AS verdict_ocr_verdict, pv.source AS verdict_source,
+			pv.confidence_at AS verdict_conf_at, pv.tier_at AS verdict_tier_at, pv.created_at AS verdict_created_at`).
+		Order("md5(pr.user_id::text || " + strconv.FormatInt(seed, 10) + ")").
+		Limit(limit).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	r.fillVerdicts(rows)
+	return rows, nil
 }
 
 // Stats 汇总全库预审结果。
@@ -459,6 +522,25 @@ func (r *Runner) Stats() (Stats, error) {
 	if st.AutoTotal > 0 {
 		st.Agreement = 100 - float64(st.AutoBad)/float64(st.AutoTotal)*100
 	}
+	// ---- 训练页计数 ----
+	var tv struct {
+		Total int64
+		Ok    int64
+		Wrong int64
+		Appr  int64
+		Rej   int64
+	}
+	r.db.Table("preaudit_verdicts").Where("source = 'train'").
+		Select(`count(*) AS total,
+			count(*) FILTER (WHERE ocr_verdict = 'ok') AS ok,
+			count(*) FILTER (WHERE ocr_verdict = 'wrong') AS wrong,
+			count(*) FILTER (WHERE decision = 'approved') AS appr,
+			count(*) FILTER (WHERE decision = 'rejected') AS rej`).Scan(&tv)
+	st.TrainTotal = int(tv.Total)
+	st.TrainOcrOk = int(tv.Ok)
+	st.TrainOcrWrong = int(tv.Wrong)
+	st.TrainApproved = int(tv.Appr)
+	st.TrainRejected = int(tv.Rej)
 	return st, nil
 }
 

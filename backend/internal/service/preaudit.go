@@ -101,6 +101,11 @@ func (p *Preaudit) Queue(in PreauditQueueInput) ([]preaudit.QueueItem, int, erro
 	return p.runner().Queue(in.Status, in.Tier, in.Q, in.Limit, in.Offset)
 }
 
+// TrainDraw 训练页抽一批：随机 n 个有预审结果的人，seed 可复现。
+func (p *Preaudit) TrainDraw(n int, seed int64) ([]preaudit.QueueItem, error) {
+	return p.runner().TrainDraw(n, seed)
+}
+
 // PreauditSummaries 一次返回多个用户的预审摘要。
 //
 // 队列一屏 50 行，行内各查一次就是 50 个请求。审核员进页面那一下
@@ -215,12 +220,25 @@ func (p *Preaudit) PreauditRecompute(userID string) (*model.PreauditResult, erro
 //
 // 单独一张表而不是写 users.verify_note：判决要带着「当时机器怎么判的」
 // 一起存，才能回答「阈值改了以后，同样的图还会不会判错」。
-func (p *Preaudit) RecordPreauditVerdict(actor *model.User, userID, decision, note string) (*model.PreauditVerdict, error) {
+func (p *Preaudit) RecordPreauditVerdict(actor *model.User, userID, decision, note, ocrVerdict, source string) (*model.PreauditVerdict, error) {
 	decision = strings.ToLower(strings.TrimSpace(decision))
 	switch decision {
-	case "approved", "rejected", "need_review":
+	case "", "approved", "rejected", "need_review":
+		// 空串 = 只点了机器评判那一组（同意/错误），人判还没点。
 	default:
 		return nil, BadRequest("判决状态只支持 approved / rejected / need_review")
+	}
+	ocrVerdict = strings.ToLower(strings.TrimSpace(ocrVerdict))
+	switch ocrVerdict {
+	case "", "ok", "wrong":
+	default:
+		return nil, BadRequest("机器评判只支持 ok / wrong")
+	}
+	source = strings.ToLower(strings.TrimSpace(source))
+	switch source {
+	case "", "queue", "train":
+	default:
+		return nil, BadRequest("判决来源只支持 queue / train")
 	}
 	var u model.User
 	if err := p.s.DB.First(&u, "id = ?", userID).Error; err != nil {
@@ -234,6 +252,7 @@ func (p *Preaudit) RecordPreauditVerdict(actor *model.User, userID, decision, no
 	v := model.PreauditVerdict{
 		ID: uuid.NewString(), UserID: u.ID, Reviewer: idOf(actor),
 		Decision: decision, Note: strings.TrimSpace(note),
+		OcrVerdict: ocrVerdict, Source: source,
 		ConfidenceAt: conf, TierAt: tier, EngineVersion: ver,
 		CreatedAt: time.Now().UTC(),
 	}

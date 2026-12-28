@@ -1,5 +1,23 @@
 # ApexNexus 更新记录
 
+## v35.21.0 — 波 P125：预审审核 UX 重做——两组判决 + 训练页 + 活错误率（2026-12-28）
+
+MINOR：队列从「三个按钮一行字」重做成审核台——机器评判与人判分两组、截图放大、新增训练页随机抽 30 份喂反馈。
+
+- **两组判决**：队列行与详情弹窗都改两组按钮——「同意 / 错误」评 OCR 与机器结论，「通过 / 驳回」是人判处置，互相正交、点哪个都带齐当前另一组一起落库；复审下线（按钮删掉，老 need_review 行仍显示「复审」）。`preaudit_verdicts` 加 `ocr_verdict` / `source` 两列（queue / train），AutoMigrate 补列。
+
+- **判决列回填修**：Queue 的 Scan 里 `verdict_*` 是别名，gorm Scan 只认 schema 字段名，`Verdict` 挂着 `gorm:"-"` 根本扫不进去——队列人审列从 P110 起一直显示「未审」。`fillVerdicts` Scan 完按 user_id 捞最新一条手动塞回。
+
+- **训练页**：队列旁新 tab。`GET /admin/preaudit/train/draw?seed&n=30` 随机抽 30 个有预审结果的人，排序键 `md5(user_id || seed)` 全序散列——同 seed 同批，进页面自动抽第一批，「刷新抽取」换 seed。卡片两张 h-44 原图 + 同样两组按钮，判决带 `source='train'` 落库；stats 加 trainTotal / trainOcrOk / trainOcrWrong / trainApproved / trainRejected 五个计数。
+
+- **UI 放大**：队列缩略图 32×44 → 64×96（`Thumb` 加 lg 档），MiniBtn 10px → 11px、内距加大。
+
+- **活错误率**：统计卡「实测错误率 0%」「实测错误率 57%」是写死的字符串，改成 autoBad/autoTotal 与 manualBad/manualTotal 活值。
+
+- **事故补录（生产 dead OCR）**：两个根因叠在一起——compose 是 v34.0.0 铺设包，没有 ocr-sidecar service、api 没 `PREAUDIT_OCR` env；sidecar 镜像 python:3.12-slim 里 rapidocr 拉的是完整版 opencv-python，cv2 缺 `libGL.so.1`，每个 /ocr 全 500，Go 侧写「sidecar 无响应」。Dockerfile 补 `libgl1 libglib2.0-0`，`fix-ocr-sidecar.sh` 自拉三文件铺设。详见 PREAUDIT.md 事故记录。
+
+- **验证**：go build 净 · tsc 0 · 本地 api/web 镜像源码重建起栈 · 队列/训练页判决往返落库。
+
 ## v35.20.0 — 波 P120–P123：杯赛合作管线——总积分榜 + 晋级 + 分场（2026-12-28）
 
 MINOR：合作赛事从「甲方 CSV 进、名单单出」长成完整管线——320 队 → 海选 → 保送/补位 → 分场，25 场 tournament 用 `tournaments.series` 串起来。

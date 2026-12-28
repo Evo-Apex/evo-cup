@@ -95,7 +95,7 @@ interface QueueRow {
   engineVersion: string;
   errorReason?: string;
   computedAt?: string;
-  verdict?: { decision: string; note: string } | null;
+  verdict?: { decision: string; note: string; ocrVerdict?: string; source?: string } | null;
 }
 
 export default function PreauditPage() {
@@ -103,7 +103,7 @@ export default function PreauditPage() {
   const [status, setStatus] = useState("pending");
   const [tier, setTier] = useState("all");
   const [q, setQ] = useState("");
-  const [tab, setTab] = useState<"queue" | "settings" | "keys">("queue");
+  const [tab, setTab] = useState<"queue" | "train" | "settings" | "keys">("queue");
   const [open, setOpen] = useState<QueueRow | null>(null);
   const [running, setRunning] = useState(false);
   const [jobId, setJobId] = useState<string | null>(null);
@@ -263,12 +263,12 @@ export default function PreauditPage() {
           <Metric
             label="可直接通过"
             value={String(stats.data?.byTier?.auto ?? 0)}
-            hint="实测错误率 0%"
+            hint={rateHint(stats.data?.autoBad, stats.data?.autoTotal, "错误率")}
           />
           <Metric
             label="人工细看"
             value={String(stats.data?.byTier?.manual ?? 0)}
-            hint="实测错误率 57%"
+            hint={rateHint(stats.data?.manualBad, stats.data?.manualTotal, "驳回率")}
           />
           <Metric label="两槽同图" value={String(stats.data?.dup ?? 0)} hint="只交了一份证据" />
         </div>
@@ -279,6 +279,7 @@ export default function PreauditPage() {
         {(
           [
             ["queue", `队列 ${queue.data?.total ?? ""}`],
+            ["train", "训练"],
             ["settings", "阈值与词表"],
             ["keys", `密钥 ${keys.data?.items?.length ?? 0}`],
           ] as const
@@ -358,7 +359,7 @@ export default function PreauditPage() {
                 <TH>选手</TH>
                 <TH>截图</TH>
                 <TH>预审结论</TH>
-                <TH>人审</TH>
+                <TH>机器评判 / 人判</TH>
                 <TH className="text-right">操作</TH>
               </THead>
               <tbody>
@@ -378,6 +379,8 @@ export default function PreauditPage() {
           />
         </Panel>
       )}
+
+      {tab === "train" && <TrainPanel stats={stats.data} flash={flash} />}
 
       {tab === "settings" && (
         <SettingsTab
@@ -414,11 +417,21 @@ function QueueTr({
   flash: (m: string) => void;
 }) {
   const qc = useQueryClient();
+  const [ocr, setOcr] = useState(row.verdict?.ocrVerdict ?? "");
+  const [dec, setDec] = useState(row.verdict?.decision ?? "");
   const vote = useMutation({
-    mutationFn: (decision: string) =>
-      api.post(`/admin/preaudit/${row.userId}/verdict`, { preauditDecision: decision }),
-    onSuccess: (_v, decision) => {
-      flash(`${row.username} 记为 ${decision}`);
+    mutationFn: (vars: { ocr: string; dec: string }) =>
+      api.post(`/admin/preaudit/${row.userId}/verdict`, {
+        preauditDecision: vars.dec,
+        preauditOcr: vars.ocr,
+        source: "queue",
+      }),
+    onSuccess: (_v, vars) => {
+      setOcr(vars.ocr);
+      setDec(vars.dec);
+      const o = vars.ocr === "ok" ? "同意" : vars.ocr === "wrong" ? "错误" : "—";
+      const d = vars.dec === "approved" ? "通过" : vars.dec === "rejected" ? "驳回" : "—";
+      flash(`${row.username}：机器 ${o} · 人判 ${d}`);
       void qc.invalidateQueries({ queryKey: ["preaudit"] });
     },
     onError: (e) => flash(apiError(e)),
@@ -457,25 +470,55 @@ function QueueTr({
       </TD>
       <TD>
         <div className="flex items-center gap-1.5">
-          <Thumb src={shotURL(row, "rank")} label="排位数据页" />
-          <Thumb src={shotURL(row, "hist")} label="勋章墙" />
+          <Thumb src={shotURL(row, "rank")} label="排位数据页" lg />
+          <Thumb src={shotURL(row, "hist")} label="勋章墙" lg />
         </div>
       </TD>
       <TD className="max-w-[340px]">
         <PreauditBadgeInline p={summary} tier={meta} row={row} />
       </TD>
       <TD>
-        {row.verdict?.decision ? (
-          <span className="text-[10px] text-muted">
-            {row.verdict.decision === "approved" ? "通过" : row.verdict.decision === "rejected" ? "驳回" : "复审"}
-          </span>
-        ) : (
-          <span className="text-[10px] text-muted/50">未审</span>
-        )}
-        <div className="mt-1 flex gap-1">
-          <MiniBtn onClick={() => vote.mutate("approved")} label="通过" tone="ok" />
-          <MiniBtn onClick={() => vote.mutate("need_review")} label="复审" tone="warn" />
-          <MiniBtn onClick={() => vote.mutate("rejected")} label="驳回" tone="bad" />
+        <div className="flex flex-wrap items-center gap-1 text-[10px]">
+          {dec === "approved" && (
+            <span className="border border-emerald-500/40 px-1 py-0.5 text-emerald-300">通过</span>
+          )}
+          {dec === "rejected" && (
+            <span className="border border-red-500/40 px-1 py-0.5 text-red-300">驳回</span>
+          )}
+          {dec === "need_review" && (
+            <span className="border border-amber-500/40 px-1 py-0.5 text-amber-300">复审</span>
+          )}
+          {ocr === "ok" && <span className="border border-line px-1 py-0.5 text-muted">机器 ✓</span>}
+          {ocr === "wrong" && (
+            <span className="border border-red-500/40 px-1 py-0.5 text-red-300">机器 ✗</span>
+          )}
+          {!dec && !ocr && <span className="text-muted/50">未审</span>}
+        </div>
+        <div className="mt-1 flex flex-col gap-1">
+          <div className="flex gap-1">
+            <MiniBtn
+              onClick={() => vote.mutate({ ocr: ocr === "ok" ? "" : "ok", dec })}
+              label="同意"
+              tone={ocr === "ok" ? "ok" : "plain"}
+            />
+            <MiniBtn
+              onClick={() => vote.mutate({ ocr: ocr === "wrong" ? "" : "wrong", dec })}
+              label="错误"
+              tone={ocr === "wrong" ? "bad" : "plain"}
+            />
+          </div>
+          <div className="flex gap-1">
+            <MiniBtn
+              onClick={() => vote.mutate({ ocr, dec: dec === "approved" ? "" : "approved" })}
+              label="通过"
+              tone={dec === "approved" ? "ok" : "plain"}
+            />
+            <MiniBtn
+              onClick={() => vote.mutate({ ocr, dec: dec === "rejected" ? "" : "rejected" })}
+              label="驳回"
+              tone={dec === "rejected" ? "bad" : "plain"}
+            />
+          </div>
         </div>
       </TD>
       <TD className="text-right">
@@ -545,17 +588,18 @@ function shotURL(row: QueueRow, which: "rank" | "hist"): string {
  *  rank-proof / history-rank 的上传端点是波 P110 新写的，**没有生成缩略图**，
  *  所以 -thumb.webp 直接 404。这里加一道 onError 退回原图：缩略图能用就用，
  *  不能用就退，别再让审核员看一列空格。 */
-function Thumb({ src, label }: { src: string; label: string }) {
+function Thumb({ src, label, lg }: { src: string; label: string; lg?: boolean }) {
   const [full, setFull] = useState(false);
+  const box = lg ? "h-16 w-24" : "h-8 w-11";
   if (!src) {
     return (
-      <span className="flex h-8 w-11 items-center justify-center border border-dashed border-line text-[10px] text-muted/60">
+      <span className={cn("flex items-center justify-center border border-dashed border-line text-[10px] text-muted/60", box)}>
         缺
       </span>
     );
   }
   return (
-    <span className="block h-8 w-11 overflow-hidden border border-line bg-void/60" title={label}>
+    <span className={cn("block overflow-hidden border border-line bg-void/60", box)} title={label}>
       <img
         src={full ? src : thumbUrl(src)}
         alt={label}
@@ -586,7 +630,7 @@ function MiniBtn({
     <button
       type="button"
       onClick={onClick}
-      className={cn("border px-1.5 py-0.5 text-[10px] leading-none transition-colors", cls)}
+      className={cn("border px-2 py-1 text-[11px] leading-none transition-colors", cls)}
     >
       {label}
     </button>
@@ -608,6 +652,7 @@ function DetailDialog({
 }) {
   const qc = useQueryClient();
   const [note, setNote] = useState("");
+  const [ocr, setOcr] = useState(row.verdict?.ocrVerdict ?? "");
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", h, true);
@@ -615,8 +660,13 @@ function DetailDialog({
   }, [onClose]);
 
   const vote = useMutation({
-    mutationFn: (vars: { decision: string; note: string }) =>
-      api.post(`/admin/preaudit/${row.userId}/verdict`, vars),
+    mutationFn: (vars: { decision: string; ocr: string }) =>
+      api.post(`/admin/preaudit/${row.userId}/verdict`, {
+        preauditDecision: vars.decision,
+        preauditOcr: vars.ocr,
+        preauditNote: note,
+        source: "queue",
+      }),
     onSuccess: () => {
       flash("判决已记");
       void qc.invalidateQueries({ queryKey: ["preaudit"] });
@@ -669,22 +719,29 @@ function DetailDialog({
               placeholder="人话理由，例如：缺勋章墙，历史段位没有证据"
               className="w-full border border-line bg-void px-2 py-1.5 text-xs"
             />
-            <div className="flex gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[10px] text-muted">机器评判</span>
               <MiniBtn
-                onClick={() => vote.mutate({ decision: "approved", note })}
-                label="通过"
-                tone="ok"
+                onClick={() => {
+                  const v = ocr === "ok" ? "" : "ok";
+                  setOcr(v);
+                  vote.mutate({ decision: "", ocr: v });
+                }}
+                label="同意"
+                tone={ocr === "ok" ? "ok" : "plain"}
               />
               <MiniBtn
-                onClick={() => vote.mutate({ decision: "need_review", note })}
-                label="需复审"
-                tone="warn"
+                onClick={() => {
+                  const v = ocr === "wrong" ? "" : "wrong";
+                  setOcr(v);
+                  vote.mutate({ decision: "", ocr: v });
+                }}
+                label="错误"
+                tone={ocr === "wrong" ? "bad" : "plain"}
               />
-              <MiniBtn
-                onClick={() => vote.mutate({ decision: "rejected", note })}
-                label="驳回"
-                tone="bad"
-              />
+              <span className="ml-3 text-[10px] text-muted">人判</span>
+              <MiniBtn onClick={() => vote.mutate({ decision: "approved", ocr })} label="通过" tone="ok" />
+              <MiniBtn onClick={() => vote.mutate({ decision: "rejected", ocr })} label="驳回" tone="bad" />
             </div>
           </div>
 
@@ -704,6 +761,139 @@ function DetailDialog({
         </div>
       </div>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------ 训练页
+
+/** 训练页：每轮随机抽 30 份提交，同样的两组按钮判一遍，判决带
+ *  source='train' 落库。反馈环：训练判决 + 队列判决 → 训练导出 →
+ *  review-lab 回放 → 改规则改词表。进页面自动抽一批，刷新抽取换 seed。 */
+function TrainPanel({ stats, flash }: { stats?: Stats; flash: (m: string) => void }) {
+  const qc = useQueryClient();
+  const [seed, setSeed] = useState<number>(() => Date.now() % 1_000_000_000);
+  const [marks, setMarks] = useState<Record<string, { ocr?: string; dec?: string }>>({});
+  const draw = useQuery({
+    queryKey: ["preaudit-train", seed],
+    queryFn: () => api.get<{ items: QueueRow[]; seed: number; n: number }>(`/admin/preaudit/train/draw?seed=${seed}&n=30`),
+  });
+  const vote = useMutation({
+    mutationFn: (vars: { userId: string; ocr: string; dec: string }) =>
+      api.post(`/admin/preaudit/${vars.userId}/verdict`, {
+        preauditDecision: vars.dec,
+        preauditOcr: vars.ocr,
+        source: "train",
+      }),
+    onSuccess: (_v, vars) => {
+      setMarks((m) => ({
+        ...m,
+        [vars.userId]: { ...m[vars.userId], ocr: vars.ocr || undefined, dec: vars.dec || undefined },
+      }));
+      void qc.invalidateQueries({ queryKey: ["preaudit"] });
+    },
+    onError: (e) => flash(apiError(e)),
+  });
+
+  const items: QueueRow[] = draw.data?.items ?? [];
+  const answered = items.filter((r) => {
+    const m = marks[r.userId];
+    return m && (m.ocr || m.dec);
+  }).length;
+  const ocrTotal = items.filter((r) => marks[r.userId]?.ocr).length;
+  const ocrWrong = items.filter((r) => marks[r.userId]?.ocr === "wrong").length;
+
+  return (
+    <Panel>
+      <PanelHead
+        title="训练 · 随机 30 份"
+        hint={
+          items.length
+            ? `本轮 ${answered}/${items.length} · 机器错 ${ocrWrong}/${ocrTotal} · 累计 train 判决 ${stats?.trainTotal ?? 0}（错 ${stats?.trainOcrWrong ?? 0} / 驳回 ${stats?.trainRejected ?? 0}）`
+            : "进页面自动抽一批；「刷新抽取」换一批"
+        }
+        actions={
+          <Toolbar>
+            <MiniBtn
+              onClick={() => {
+                setMarks({});
+                setSeed(Date.now() % 1_000_000_000);
+              }}
+              label="刷新抽取"
+              tone="plain"
+            />
+          </Toolbar>
+        }
+      />
+      {draw.isPending ? (
+        <div className="p-6 text-xs text-muted">抽取中…</div>
+      ) : draw.isError ? (
+        <ErrorBlock title="训练批没加载出来" message={apiError(draw.error)} onRetry={() => void draw.refetch()} />
+      ) : items.length === 0 ? (
+        <EmptyBlock title="抽不到人" hint="先跑一轮预审批再回来" />
+      ) : (
+        <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+          {items.map((r) => {
+            const m = marks[r.userId] ?? {};
+            const ocr = m.ocr ?? r.verdict?.ocrVerdict ?? "";
+            const dec = m.dec ?? r.verdict?.decision ?? "";
+            const tm = TIER_META[(r.tier as keyof typeof TIER_META) ?? "manual"] ?? TIER_META.manual;
+            return (
+              <div key={r.userId} className="border border-line bg-void/40">
+                <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-medium text-fg">{r.username}</div>
+                    <div className="truncate text-[10px] text-muted">{r.eaId || r.qq || r.userId.slice(0, 8)}</div>
+                  </div>
+                  <span className={cn("shrink-0 border px-1.5 py-0.5 text-[10px] leading-none", tm.cls)}>
+                    {r.confidence}% {r.tierLabel || tm.label}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1 p-2">
+                  <img
+                    src={shotURL(r, "rank")}
+                    alt="排位数据页"
+                    loading="lazy"
+                    className="h-44 w-full border border-line bg-void object-contain"
+                  />
+                  <img
+                    src={shotURL(r, "hist")}
+                    alt="勋章墙"
+                    loading="lazy"
+                    className="h-44 w-full border border-line bg-void object-contain"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-1 border-t border-line px-2 py-2">
+                  <div className="flex gap-1">
+                    <MiniBtn
+                      onClick={() => vote.mutate({ userId: r.userId, ocr: ocr === "ok" ? "" : "ok", dec })}
+                      label="同意"
+                      tone={ocr === "ok" ? "ok" : "plain"}
+                    />
+                    <MiniBtn
+                      onClick={() => vote.mutate({ userId: r.userId, ocr: ocr === "wrong" ? "" : "wrong", dec })}
+                      label="错误"
+                      tone={ocr === "wrong" ? "bad" : "plain"}
+                    />
+                  </div>
+                  <div className="flex gap-1">
+                    <MiniBtn
+                      onClick={() => vote.mutate({ userId: r.userId, ocr, dec: dec === "approved" ? "" : "approved" })}
+                      label="通过"
+                      tone={dec === "approved" ? "ok" : "plain"}
+                    />
+                    <MiniBtn
+                      onClick={() => vote.mutate({ userId: r.userId, ocr, dec: dec === "rejected" ? "" : "rejected" })}
+                      label="驳回"
+                      tone={dec === "rejected" ? "bad" : "plain"}
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </Panel>
   );
 }
 
@@ -803,8 +993,23 @@ interface Stats {
   ruleHits: number;
   verdicts: number;
   agreement: number;
+  autoBad: number;
+  autoTotal: number;
+  manualBad: number;
+  manualTotal: number;
+  trainTotal: number;
+  trainOcrOk: number;
+  trainOcrWrong: number;
+  trainApproved: number;
+  trainRejected: number;
   engineVersion: string;
   computedAt: string;
+}
+
+/** 「实测错误率 57%」那种 hint 以前是写死的字符串——P122 改成活值。 */
+function rateHint(bad: number | undefined, total: number | undefined, word: string): string {
+  if (!total) return `实测${word} —`;
+  return `实测${word} ${Math.round(((bad ?? 0) / total) * 100)}%（${bad ?? 0}/${total}）`;
 }
 interface RunReport {
   scanned: number;

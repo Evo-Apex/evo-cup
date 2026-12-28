@@ -118,6 +118,13 @@ type PreauditVerdict struct {
 	// 训练时它是最有价值的字段：机器规则就是从这些句子里长出来的。
 	Note string `gorm:"size:512;default:''" json:"note"`
 
+	// OcrVerdict 是对机器结论的人评：ok = OCR 与档位判断跟图对得上，
+	// wrong = 机器判错了。跟 Decision 正交——Decision 是人会怎么处置，
+	// OcrVerdict 是机器准不准。训练页的反馈就落这两列。
+	OcrVerdict string `gorm:"size:16;default:''" json:"ocrVerdict"`
+	// Source 是从哪个页面点的：queue / train / ''（P122 前的老行）。
+	Source string `gorm:"size:16;default:''" json:"source"`
+
 	// 判决当时的机器结论快照 —— 用来回答「规则改了之后，同样的图还会不会判错」。
 	ConfidenceAt int    `gorm:"not null;default:0" json:"confidenceAt"`
 	TierAt       string `gorm:"size:16;default:''" json:"tierAt"`

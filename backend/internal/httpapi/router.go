@@ -403,6 +403,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.GET("/preaudit", preaudit.queue)
 	admin.GET("/preaudit/summary", preaudit.summaries)
 	admin.GET("/preaudit/stats", preaudit.stats)
+	admin.GET("/preaudit/train/draw", preaudit.trainDraw)
 	// 单人详情放 stats 后面：gin 的静态段优先于 :userId 参数段，
 	// 顺序反了 /summary /stats 会被 :userId 吃掉。
 	admin.GET("/preaudit/:userId", preaudit.detail)

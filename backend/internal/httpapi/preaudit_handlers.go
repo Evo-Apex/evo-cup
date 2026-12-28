@@ -170,11 +170,15 @@ func (h *preauditHandler) recompute(c *gin.Context) {
 
 // verdictInput 是 PATCH /api/admin/player-verifications/:id 上挂的判决字段。
 type verdictInput struct {
-	Decision string `json:"preauditDecision"` // approved | rejected | need_review
+	Decision string `json:"preauditDecision"` // approved | rejected | need_review | ""
 	Note     string `json:"preauditNote"`
+	// OcrVerdict 是机器评判那一组：ok | wrong | ""（没点）。
+	OcrVerdict string `json:"preauditOcr"`
+	// Source 区分队列点的还是训练页点的。
+	Source string `json:"source"`
 }
 
-// RecordVerdict 单独记一条判决（不动 verify_status）。
+// recordVerdict 单独记一条判决（不动 verify_status）。
 func (h *preauditHandler) recordVerdict(c *gin.Context) {
 	id, ok := pathID(c, "userId")
 	if !ok {
@@ -184,12 +188,32 @@ func (h *preauditHandler) recordVerdict(c *gin.Context) {
 	if !bindJSON(c, &in) {
 		return
 	}
-	v, err := h.svc.Preaudit().RecordPreauditVerdict(currentUser(c), id, in.Decision, in.Note)
+	v, err := h.svc.Preaudit().RecordPreauditVerdict(currentUser(c), id, in.Decision, in.Note, in.OcrVerdict, in.Source)
 	if err != nil {
 		respondError(c, err)
 		return
 	}
 	respondOK(c, http.StatusOK, v)
+}
+
+// trainDraw 训练页抽一批：随机 n 个有预审结果的人。
+//
+//	GET /api/admin/preaudit/train/draw?seed=…&n=30
+//
+// seed 缺省取当前时间——进页面第一次自动抽一批；前端「刷新抽取」换新 seed。
+// 同 seed 同批，审核员中途刷页面不会换一批人。
+func (h *preauditHandler) trainDraw(c *gin.Context) {
+	seed, err := strconv.ParseInt(strings.TrimSpace(c.Query("seed")), 10, 64)
+	if err != nil || seed == 0 {
+		seed = time.Now().UnixNano() % 1_000_000_000
+	}
+	n := queryInt(c, "n", 30)
+	items, derr := h.svc.Preaudit().TrainDraw(n, seed)
+	if derr != nil {
+		respondError(c, derr)
+		return
+	}
+	respondOK(c, http.StatusOK, gin.H{"items": items, "seed": seed, "n": len(items)})
 }
 
 // ================================================================ 设置

@@ -761,3 +761,35 @@ manual 135**——selftest 是 226/68/48/135，+3 是 E2E 老用户（Marionette
 引擎 + DB + worker + 队列查询全链路健康，生产 auto=0 的锅在输入侧：
 sidecar 没回话。error_reason 剩 3 条是测试用户 hist 指向 corpus 里不存在的文件
 （avatar-*、300.webp、test-rank.webp），seed 产物。
+
+## 生产事故第二层：libGL，与审核 UX 重做（波 P125 · v35.21.0）
+
+16:31 那批 auto=0 诊断出两个根因，第一个修完（compose 缺 ocr-sidecar service）
+数还是不对——**第二个根因在镜像里**：sidecar 是 python:3.12-slim，rapidocr-onnxruntime
+拉的是完整版 opencv-python，cv2 的 .so 要 `libGL.so.1` 和 `libglib2.0-0`，slim 两个
+都没带。容器起得来、/health 活着、POST /ocr 每张 500：traceback 落在
+`app.py:69 from rapidocr_onnxruntime import RapidOCR → import cv2 → ImportError:
+libGL.so.1`。Go 侧把 500 写成「sidecar 无响应」，于是 487 条全是 no-ocr 形状。
+Windows 本地 uvicorn 复现不了——cv2 在 Windows 走 DLL，不缺 GL 库，所以 P110 以来
+docker 里的 OCR 路径一次都没真跑过。
+
+修法：`tools/ocr-sidecar/Dockerfile` pip 前补一层
+`apt-get install -y --no-install-recommends libgl1 libglib2.0-0`。本地 build +
+corpus 卷起 ocr-test 容器，POST 真图 30 行 1704ms 带框带分数，收口。
+
+### 审核 UX 重做（同一波）
+
+- **两组判决**：队列行与详情弹窗「同意 / 错误」评机器、「通过 / 驳回」是人判，
+  正交两轴，点哪个都带齐另一组一起落库；复审按钮下线，老 need_review 行照显。
+  `preaudit_verdicts` 加 `ocr_verdict` / `source`（queue / train）。
+- **判决列回填**：Queue 的 `verdict_*` 是 Scan 别名，gorm 只认 schema 字段名，
+  `Verdict` 挂 `gorm:"-"` 扫不进去——队列人审列从 P110 起一直显示「未审」。
+  `fillVerdicts` 在 Scan 后按 user_id 捞最新一条塞回。训练抽人复用同一个回填。
+- **训练页**：`GET /admin/preaudit/train/draw?seed&n=30`，`md5(user_id || seed)`
+  全序散列抽样，同 seed 同批；进页面自动抽，刷新换 seed。卡片两张 h-44 原图 +
+  两组按钮，判决 source='train'。stats 加五个 train 计数。
+- **活错误率**：统计卡「0% / 57%」是写死字符串，改 autoBad/autoTotal、
+  manualBad/manualTotal 活值；队列缩略图 32×44 → 64×96。
+
+教训记一条：**sidecar 的 /health 只证明进程活着，不证明 cv2 能 import。**
+下次加 sidecar 进 compose，验收要 POST 一张真图看 lines 非空，别 curl /health 就收工。
