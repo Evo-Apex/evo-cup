@@ -512,8 +512,7 @@ export function AppShell() {
       <div className="pointer-events-none fixed inset-0 hud-grid opacity-[0.1] [mask-image:radial-gradient(ellipse_at_top,black,transparent_62%)]" />
 
       <div>
-        <header className="sticky top-0 z-40">
-          <div className="fx-tel-line h-px w-full opacity-80" />
+        <header className="sticky top-0 z-40" data-cup={inCup || undefined}>
           <div className="border-b border-line/70 bg-void/80 backdrop-blur-xl supports-[backdrop-filter]:bg-void/70">
             <div className="mx-auto flex h-16 w-full max-w-[1680px] items-center gap-3 px-4 sm:px-6 lg:px-10">
               <Link
@@ -737,6 +736,7 @@ export function AppShell() {
               ) : null}
             </AnimatePresence>
           </div>
+          <div className="fx-tel-line h-px w-full opacity-80" />
         </header>
 
         <main

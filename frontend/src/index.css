@@ -622,6 +622,24 @@
   --evo-hairline: color-mix(in srgb, var(--bg) 34%, transparent);
 }
 
+/* 波 P118.6：杯赛页的导航——浅色系配套。整条 nav 全走 token
+   （bg-void / text-ink / text-muted / border-line），只换变量不动结构：
+   void=天空玻璃、ink=墨蓝、muted=蓝灰、line=杯浅蓝。text-white 是硬编码
+   的品牌字标，单独点名。 */
+header[data-cup] {
+  /* @theme inline：工具类构建期直接内联 var(--bg)/var(--fg)——--color-*
+     映射层被绕过，覆盖必须打在基础 token 上。bg-void→--bg、text-ink/
+     text-white→--fg、text-muted→--muted、border-line→--line 全部命中。 */
+  --bg: #f1faff;
+  --fg: #11386e;
+  --muted: #456282;
+  --line: rgb(16 97 213 / 0.2);
+  --line-strong: rgb(16 97 213 / 0.42);
+}
+header[data-cup] .bg-white\/\[0\.03\] {
+  background-color: rgb(16 97 213 / 0.06);
+}
+
 /* 波 P118.6：杯赛页的页脚——直接用世界尽头杯的背景样式（天空格纹纸）。
    三平面全部透明，内容坐在格纸上，格纹整幅连续；墨蓝字、杯浅蓝分隔。
    （上一版三块实色平面压在浅色页面下太突兀。）容器放开 1680 上限。 */
