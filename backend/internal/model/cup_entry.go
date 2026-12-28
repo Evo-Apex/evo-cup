@@ -59,9 +59,14 @@ type CupEntry struct {
 	BuiltCreds string `gorm:"size:512" json:"-"`
 
 	AdminNote  string    `gorm:"size:300" json:"adminNote"`
-	ImportedBy string    `gorm:"size:36" json:"importedBy"`
-	CreatedAt  time.Time `json:"createdAt"`
-	UpdatedAt  time.Time `json:"updatedAt"`
+	// AdvanceStage / AdvancedAt（波 P121）：晋级阶段。top4=海选每场前4保送、
+	// wildcard16=总积分榜前16补位、round2=海选轮2、final40=40强、
+	// groupAB=A/B 组、final20=决赛20强。空 = 未晋级；后台总积分榜页批量设。
+	AdvanceStage string     `gorm:"size:24;index" json:"advanceStage"`
+	AdvancedAt   *time.Time `json:"advancedAt"`
+	ImportedBy   string     `gorm:"size:36" json:"importedBy"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	UpdatedAt    time.Time  `json:"updatedAt"`
 }
 
 func (CupEntry) TableName() string { return "cup_entries" }

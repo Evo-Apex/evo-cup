@@ -117,3 +117,27 @@ func (h *cupEntryHandler) me(c *gin.Context) {
 	}
 	respondOK(c, http.StatusOK, view)
 }
+// standings 是系列总积分榜（波 P121）：?eventKey= 缺省 worlds-edge。
+func (h *cupEntryHandler) standings(c *gin.Context) {
+	view, err := h.svc.CupSeriesStandings(c.Query("eventKey"))
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, view)
+}
+
+// advance 是批量晋级：{ids[], stage}，stage 空串 = 清除。
+func (h *cupEntryHandler) advance(c *gin.Context) {
+	var in service.CupAdvanceInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		respondError(c, service.BadRequest("参数格式不对"))
+		return
+	}
+	n, err := h.svc.AdvanceCupEntries(in)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, gin.H{"updated": n})
+}

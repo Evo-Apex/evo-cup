@@ -34,6 +34,9 @@ type CupEntry = {
   status: "collected" | "provisioned" | "rejected";
   builtTeamId: string;
   adminNote: string;
+  /** 波 P121：晋级阶段（后台总积分榜页设置），空 = 未晋级。 */
+  advanceStage?: string;
+  advancedAt?: string | null;
   createdAt: string;
 };
 
@@ -79,6 +82,16 @@ const ENTRY_STEPS = [
   { key: "collected", label: "名单已收录" },
   { key: "provisioned", label: "账号战队已开通" },
 ] as const;
+
+/** 晋级阶段中文（与后台 CupStandings / 后端 CupAdvanceStages 一致）。 */
+const STAGE_LABELS: Record<string, string> = {
+  top4: "海选前4保送",
+  wildcard16: "总榜前16补位",
+  round2: "海选轮2",
+  final40: "40强",
+  groupAB: "A/B 分组",
+  final20: "决赛20强",
+};
 
 const CHIP: Record<string, string> = {
   collected: "cup-chip-wait",
@@ -240,6 +253,11 @@ function TeamPanels({ me }: { me: CupMe }) {
           {entry && (
             <>
               <EntryStepper entry={entry} />
+              {entry.advanceStage && (
+                <p className="cup-note">
+                  晋级阶段:<strong>{STAGE_LABELS[entry.advanceStage] ?? entry.advanceStage}</strong>
+                </p>
+              )}
               {entry.adminNote && <p className="cup-note">赛事组备注:{entry.adminNote}</p>}
               {entry.status === "rejected" && <p className="cup-note cup-note-off">名单资料被退回,等赛事组联系修改。</p>}
             </>

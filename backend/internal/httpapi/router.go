@@ -318,6 +318,8 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.POST("/cup-entries/import", cupEntries.importCSV)
 	admin.GET("/cup-entries/template.csv", cupEntries.template)
 	admin.POST("/cup-entries/provision", cupEntries.provision)
+	admin.GET("/cup-standings", cupEntries.standings)
+	admin.POST("/cup-entries/advance", cupEntries.advance)
 	admin.GET("/cup-entries/export.csv", cupEntries.exportCSV)
 	admin.PATCH("/cup-entries/:id", cupEntries.update)
 	admin.DELETE("/cup-entries/:id", cupEntries.remove)
