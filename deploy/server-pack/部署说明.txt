@@ -70,3 +70,11 @@ ApexNexus 服务器铺设包（基线 v34.0.0 · 2026-12-22）
     第一次 apply 时 Updater 自动落。
   · 以后发版 = 本地 git push main + 打 tag 推 tag → 后台点按钮，服务器零操作。
   · 详细手册（演练/回滚/组织迁移）：仓库 docs/AUTO_UPDATE.md
+波 P121.2 补记（2026-12-28）
+--------------------------
+  本包基线 v34.0.0 的 compose 没有 ocr-sidecar 服务——v35.19.9 首跑
+  auto=0 的根因（api 解析不到 ocr-sidecar，OCR 全死全员 no-ocr）。
+  本文件的 compose 与 deploy/fix-ocr-sidecar.sh 已补：
+    · ocr-sidecar 服务（本地 build，镜像不进 ghcr）
+    · api env 两行 PREAUDIT_OCR / PREAUDIT_UPLOAD_DIR
+  老服务器补法：跑 deploy/fix-ocr-sidecar.sh（幂等，自动备份 compose）。

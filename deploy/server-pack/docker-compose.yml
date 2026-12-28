@@ -47,6 +47,8 @@ services:
     container_name: apexnexus-api
     environment:
       PORT: "8080"
+      PREAUDIT_OCR: http://ocr-sidecar:8000
+      PREAUDIT_UPLOAD_DIR: /app/uploads
       DATABASE_URL: postgres://apex:apex@postgres:5432/apexnexus?sslmode=disable
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production-apexnexus}
@@ -138,6 +140,24 @@ services:
       - apexnexus-uploads:/app/uploads
     restart: "no"
 
+
+  # ---- 波 P110：截图预审 OCR sidecar ----
+  # 无状态，只做图 URL 进 / 带坐标文本框出；挂了不判死整条管线，
+  # 只是落 no-ocr 低置信档。卷跟 api 同一份 uploads，只读。
+  # release.yml 不构建这个镜像——服务器本地 build（tools/ 在）。
+  ocr-sidecar:
+    image: apexnexus-ocr:local
+    build:
+      context: ./tools/ocr-sidecar
+      dockerfile: Dockerfile
+    container_name: apexnexus-ocr
+    environment:
+      UPLOAD_DIR: /data/uploads
+      MAX_SIDE: "2000"
+      DETECT_LIMIT: "800"
+    restart: unless-stopped
+    volumes:
+      - apexnexus-uploads:/data/uploads:ro
 
 volumes:
   apexnexus-pgdata:
