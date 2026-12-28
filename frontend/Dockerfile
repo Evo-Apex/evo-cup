@@ -41,6 +41,10 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
+# 演示开关：杯页演示数据（波 P118.6）。GHCR 线上构建不传 → 关；
+# 本地 compose dev overlay 传 VITE_CUP_DEMO=1。
+ARG VITE_CUP_DEMO=""
+ENV VITE_CUP_DEMO=${VITE_CUP_DEMO}
 # 构建期额外产出 .br 预压缩（vite precompress 插件识别 BROTLI=1）。
 ENV BROTLI=1
 RUN npm run build

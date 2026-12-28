@@ -50,6 +50,8 @@ API_BASE=http://127.0.0.1:49880/api CAPTCHA_DEV_CODE=246810 \
 - 种子账号：`referee`（超管）/ `ops`、`ops2`（维护员）/ `caster`（主播），密码 `apexnexus2026`；
   生产部署请勿开启 `SEED_DEMO`。
 - E2E 脚本自带清理（创建的用户/赛事/消息都会删），可重复执行。
+- 杯页 `/worlds-edge-cup` 的示例数据（示例名单 + 模拟报名）走 `VITE_CUP_DEMO` 构建参数——
+  GHCR 线上构建默认关，参赛名单显示「参赛名单即将公布」；本地 compose dev overlay 传 1。
 
 ## 3. 清空数据（重新开始）
 

@@ -31,6 +31,8 @@ services:
   web:
     build:
       context: ./frontend
+      args:
+        VITE_CUP_DEMO: "1"
   # ---- 波 P110：截图预审 OCR sidecar ----
   # 本地开发叠这层就够：主文件的 build 段只管 api/web，sidecar 只有
   # tools/ocr-sidecar 一个 build context，主文件已经写了，这里不用重复。

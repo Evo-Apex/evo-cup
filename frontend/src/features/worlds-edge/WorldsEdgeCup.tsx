@@ -8,8 +8,13 @@ import zd from "./assets/zd-mark.svg";
 import "./page.css";
 
 // 波 P118.3 起住进 AppShell 站内壳（导航 / 页脚 / 主题都是站点的）。
-// 名单仍是示例数据：报名状态只保存在当前页面，不写入账号或赛事接口。
-const teams = [
+// 演示开关：dev server 恒开；本机构建走 compose dev overlay 传
+// VITE_CUP_DEMO=1；GHCR 线上构建不带这个参数 → 无演示数据，名单与
+// 赛程留给真数据接入。
+const CUP_DEMO = import.meta.env.DEV || import.meta.env.VITE_CUP_DEMO === "1";
+
+// 示例名单：报名状态只保存在当前页面，不写入账号或赛事接口。
+const demoTeams = [
   { tag: "FF", name: "霜火小队", captain: "小雪", players: ["青柠", "阿洛"], color: "#1c61d7" },
   { tag: "MO", name: "橘子汽水", captain: "橙子", players: ["柚子", "乌龙"], color: "#c45313" },
   { tag: "PG", name: "企鹅冲锋队", captain: "冰块", players: ["团子", "阿白"], color: "#097866" },
@@ -17,7 +22,8 @@ const teams = [
   { tag: "SK", name: "晴空万里", captain: "风铃", players: ["阿飞", "北岛"], color: "#0d79b5" },
   { tag: "ST", name: "星轨列车", captain: "布丁", players: ["洛洛", "蓝莓"], color: "#b2376d" },
 ];
-type Team = (typeof teams)[number];
+type Team = (typeof demoTeams)[number];
+const teams: Team[] = CUP_DEMO ? demoTeams : [];
 
 function Roster({ team }: { team: Team }) {
   return (
@@ -56,7 +62,7 @@ function Directory() {
       <div className="paper">
         <div className="listtop">
           <b aria-live="polite">
-            {query ? "搜索结果" : "示例名单"} · {matches.length} 支战队
+            {query ? "搜索结果" : CUP_DEMO ? "示例名单" : "参赛名单"} · {matches.length} 支战队
           </b>
           <label className="search">
             <Search aria-hidden />
@@ -75,7 +81,9 @@ function Directory() {
               <Roster team={team} />
             </div>
           ))}
-          {!matches.length && <p>没有匹配的战队，试试其他关键词。</p>}
+          {!matches.length && (
+            <p>{teams.length ? "没有匹配的战队，试试其他关键词。" : "参赛名单即将公布。"}</p>
+          )}
         </div>
       </div>
     </section>
@@ -184,7 +192,7 @@ export default function WorldsEdgeCup() {
           <section id="signup">
             <Heading>战队报名</Heading>
             <div className="paper">
-              {!applied && (
+              {CUP_DEMO && !applied && (
                 <form id="registration" ref={registration} tabIndex={-1} onSubmit={submit}>
                   <fieldset>
                     <legend>选择你的战队，核对出战名单</legend>
