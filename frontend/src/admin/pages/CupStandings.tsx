@@ -78,6 +78,45 @@ type CupSeriesStandings = {
   scoredTeams: number;
 };
 
+/** 波 P122 分场：池子 × 场次列。 */
+type CupAssignTeam = {
+  entryId: string;
+  teamId: string;
+  name: string;
+  tag: string;
+  rank: number;
+  advanceStage: string;
+  captain: string;
+  captainUsername: string;
+};
+
+type CupAssignTournament = {
+  id: string;
+  title: string;
+  stage: string;
+  status: string;
+  capacity: number;
+  teams: CupAssignTeam[];
+};
+
+type CupPoolEntry = {
+  entryId: string;
+  teamId: string;
+  teamName: string;
+  tag: string;
+  entryStatus: string;
+  advanceStage: string;
+  captainNick: string;
+  captainUsername: string;
+  assigned: string[];
+};
+
+type CupAssignView = {
+  eventKey: string;
+  tournaments: CupAssignTournament[];
+  pool: CupPoolEntry[];
+};
+
 /** 阶段值 → 中文（与后端 service.CupAdvanceStages 一一对应）。 */
 const STAGE_LABELS: Record<string, string> = {
   top4: "海选前4保送",
@@ -159,6 +198,58 @@ export default function CupStandings() {
     onSuccess: (r) => {
       toast.success(`保送标记完成：${r.updated} 队`);
       qc.invalidateQueries({ queryKey: qk.admin("cup-standings") });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  // ── 分场（波 P122）──
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const assignQ = useQuery({
+    queryKey: qk.admin("cup-assignments", "worlds-edge"),
+    queryFn: () => api.get<CupAssignView>("/admin/cup-assignments?eventKey=worlds-edge"),
+  });
+  const pickedIds = Object.keys(picked).filter((k) => picked[k]);
+
+  const invalidCup = () => {
+    qc.invalidateQueries({ queryKey: qk.admin("cup-assignments") });
+    qc.invalidateQueries({ queryKey: qk.admin("cup-standings") });
+    qc.invalidateQueries({ queryKey: qk.admin("cup-entries") });
+  };
+
+  const assignMut = useMutation({
+    mutationFn: (tournamentId: string) =>
+      api.post<{ requested: number; assigned: number; skipped: { teamName: string; reason: string }[] }>(
+        "/admin/cup-entries/assign",
+        { tournamentId, ids: pickedIds },
+      ),
+    onSuccess: (r) => {
+      toast.success(`分场完成：${r.assigned}/${r.requested}`);
+      const reasons = (r.skipped ?? []).slice(0, 3).map((x) => `${x.teamName}（${x.reason}）`);
+      if (reasons.length) toast.message("有队没进去", { description: reasons.join("；") });
+      setPicked({});
+      invalidCup();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const unassignMut = useMutation({
+    mutationFn: (body: { tournamentId: string; entryId: string }) =>
+      api.post<{ removed: number }>("/admin/cup-entries/unassign", {
+        tournamentId: body.tournamentId,
+        ids: [body.entryId],
+      }),
+    onSuccess: (r) => {
+      toast.success(`撤下 ${r.removed} 队`);
+      invalidCup();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const qualMut = useMutation({
+    mutationFn: () => api.post<{ top4: number; wildcard16: number }>("/admin/cup-entries/qualifiers?eventKey=worlds-edge"),
+    onSuccess: (r) => {
+      toast.success(`晋级名单：保送 ${r.top4} 队 + 补位 ${r.wildcard16} 队`);
+      invalidCup();
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -361,6 +452,126 @@ export default function CupStandings() {
             </tbody>
           </TableWrap>
         )}
+      </Panel>
+
+      {/* ── 分场（波 P122）── */}
+      <Panel>
+        <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3">
+          <span className="text-sm font-semibold">分场</span>
+          <span className="text-[12px] text-muted">勾池子里的队，点场次的「分进场」——分场就是一条 confirmed 报名</span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={qualMut.isPending}
+            onClick={() => qualMut.mutate()}
+          >
+            生成 80 队名单
+          </Button>
+          {pickedIds.length > 0 ? (
+            <span className="ml-auto text-[12px] text-cyan-300">已勾 {pickedIds.length} 队</span>
+          ) : null}
+        </div>
+        <div className="grid gap-4 p-4 lg:grid-cols-[320px_1fr]">
+          {/* 池子 */}
+          <div className="rounded-lg border border-line">
+            <div className="border-b border-line px-3 py-2 text-[12px] text-muted">
+              池子 · 已开通名单单（已分场的勾不动）
+            </div>
+            <div className="max-h-[430px] overflow-y-auto">
+              {(assignQ.data?.pool ?? []).map((e) => (
+                <label
+                  key={e.entryId}
+                  className="flex items-start gap-2 border-b border-line/50 px-3 py-2 text-[12px] last:border-0"
+                >
+                  <input
+                    type="checkbox"
+                    checked={!!picked[e.entryId]}
+                    disabled={e.assigned.length > 0}
+                    onChange={(ev) =>
+                      setPicked((prev) => ({ ...prev, [e.entryId]: ev.target.checked }))
+                    }
+                    className="mt-0.5"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{e.teamName}</span>
+                    <span className="text-muted">
+                      [{e.tag}] 队长 {e.captainUsername || "—"}
+                    </span>
+                    {e.advanceStage ? (
+                      <span className="ml-1 align-middle">
+                        <StageChip stage={e.advanceStage} />
+                      </span>
+                    ) : null}
+                    {e.assigned.length > 0 ? (
+                      <span className="block text-[11px] text-cyan-300/80">在：{e.assigned.join("、")}</span>
+                    ) : (
+                      <span className="block text-[11px] text-muted">未分场</span>
+                    )}
+                  </span>
+                </label>
+              ))}
+              {(assignQ.data?.pool ?? []).length === 0 ? (
+                <div className="px-3 py-6 text-center text-[12px] text-muted">池子空——先开通名单单</div>
+              ) : null}
+            </div>
+          </div>
+          {/* 场次列 */}
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {(assignQ.data?.tournaments ?? []).map((t) => {
+              const teams = t.teams ?? [];
+              const full = teams.length >= t.capacity;
+              return (
+                <div key={t.id} className="flex flex-col rounded-lg border border-line">
+                  <div className="border-b border-line px-3 py-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[13px] font-medium">{t.title}</span>
+                      <span className={`font-mono text-[11px] ${full ? "text-rose-300" : "text-muted"}`}>
+                        {teams.length}/{t.capacity}
+                      </span>
+                    </div>
+                    {t.stage ? <div className="text-[11px] text-muted">{t.stage}</div> : null}
+                  </div>
+                  <div className="max-h-[300px] min-h-[80px] flex-1 overflow-y-auto">
+                    {teams.map((team) => (
+                      <div
+                        key={team.teamId}
+                        className="flex items-center gap-2 border-b border-line/50 px-3 py-1.5 text-[12px] last:border-0"
+                      >
+                        <span className="w-6 text-right font-mono text-muted">{team.rank || "—"}</span>
+                        <span className="min-w-0 flex-1 truncate">{team.name}</span>
+                        {team.advanceStage ? <StageChip stage={team.advanceStage} /> : null}
+                        {team.entryId ? (
+                          <button
+                            type="button"
+                            disabled={unassignMut.isPending}
+                            onClick={() => unassignMut.mutate({ tournamentId: t.id, entryId: team.entryId })}
+                            className="rounded border border-line px-1.5 py-0.5 text-[11px] text-muted hover:border-rose-400/50 hover:text-rose-300"
+                          >
+                            撤
+                          </button>
+                        ) : null}
+                      </div>
+                    ))}
+                    {teams.length === 0 ? (
+                      <div className="px-3 py-6 text-center text-[12px] text-muted">还没分场</div>
+                    ) : null}
+                  </div>
+                  <div className="border-t border-line p-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="w-full"
+                      disabled={pickedIds.length === 0 || full || assignMut.isPending}
+                      onClick={() => assignMut.mutate(t.id)}
+                    >
+                      {full ? "已满" : `分进场（${pickedIds.length}）`}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </Panel>
     </div>
   );

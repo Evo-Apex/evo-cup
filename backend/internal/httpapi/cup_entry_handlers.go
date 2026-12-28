@@ -141,3 +141,53 @@ func (h *cupEntryHandler) advance(c *gin.Context) {
 	}
 	respondOK(c, http.StatusOK, gin.H{"updated": n})
 }
+
+// assignments 是分场面板（波 P122）：池子 × 场次列。
+func (h *cupEntryHandler) assignments(c *gin.Context) {
+	view, err := h.svc.CupAssignments(c.Query("eventKey"))
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, view)
+}
+
+// assign 是批量分场：{tournamentId, ids[]} → 逐条建 confirmed 报名。
+func (h *cupEntryHandler) assign(c *gin.Context) {
+	var in service.CupAssignInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		respondError(c, service.BadRequest("参数格式不对"))
+		return
+	}
+	res, err := h.svc.AssignCupTeams(in)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, res)
+}
+
+// unassign 是批量撤场。
+func (h *cupEntryHandler) unassign(c *gin.Context) {
+	var in service.CupAssignInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		respondError(c, service.BadRequest("参数格式不对"))
+		return
+	}
+	n, err := h.svc.UnassignCupTeams(in)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, gin.H{"removed": n})
+}
+
+// qualifiers 是「生成 80 队名单」：每场前 4 保送 + 总榜前 16 补位。
+func (h *cupEntryHandler) qualifiers(c *gin.Context) {
+	res, err := h.svc.GenerateCupQualifiers(c.Query("eventKey"))
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, res)
+}
