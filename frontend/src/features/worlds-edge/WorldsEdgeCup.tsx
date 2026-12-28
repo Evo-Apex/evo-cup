@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import { Flag, ChevronsDown, Mic, Search } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { EVO_LOGO } from "@/lib/skinIcon";
@@ -8,7 +7,8 @@ import logo from "./assets/logo.webp";
 import zd from "./assets/zd-mark.svg";
 import "./page.css";
 
-// 仅供视觉预览。报名状态只保存在当前页面，不写入账号或赛事接口。
+// 波 P118.3 起住进 AppShell 站内壳（导航 / 页脚 / 主题都是站点的）。
+// 名单仍是示例数据：报名状态只保存在当前页面，不写入账号或赛事接口。
 const teams = [
   { tag: "FF", name: "霜火小队", captain: "小雪", players: ["青柠", "阿洛"], color: "#1c61d7" },
   { tag: "MO", name: "橘子汽水", captain: "橙子", players: ["柚子", "乌龙"], color: "#c45313" },
@@ -105,8 +105,7 @@ export default function WorldsEdgeCup() {
   return (
     <div className="worlds-edge">
       <Seo title={cupTitle} description="世界尽头电竞俱乐部 × Evo · 世界尽头杯视觉提案" noIndex />
-      <main>
-        <section id="home">
+      <section id="home">
           <div className="hero">
             <div className="intro">
               <div className="eyebrow">
@@ -139,7 +138,7 @@ export default function WorldsEdgeCup() {
             </svg>
           </div>
         </section>
-        <div className="wrap">
+      <div className="wrap">
           <section id="lineup">
             <Heading>赛事阵容</Heading>
             <dl className="credits">
@@ -234,11 +233,7 @@ export default function WorldsEdgeCup() {
               </div>
             </div>
           </section>
-        </div>
-      </main>
-      <footer>
-        世界尽头电竞俱乐部 <span>×</span> <Link to="/">EVO CUP</Link>　·　视觉提案
-      </footer>
+      </div>
     </div>
   );
 }

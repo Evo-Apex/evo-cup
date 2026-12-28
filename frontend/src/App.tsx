@@ -104,8 +104,10 @@ export default function App() {
       >
         <RouteErrorBoundary resetKey={location.pathname + location.search}>
         <Routes>
-          <Route path={cupPath} element={<CupGate />} />
           <Route element={<AppShell />}>
+            {/* 波 P118.3：杯赛页搬进站内布局——站点导航 / 页脚 / 主题壳都在，
+                杯赛自己的蓝白提案身份收在内容区里（原独立单页浮在壳外）。 */}
+            <Route path={cupPath} element={<CupGate />} />
             <Route index element={<Home />} />
             <Route path="tournaments" element={<Tournaments />} />
             <Route path="tournaments/:id/drop" element={<LandingRedirect />} />

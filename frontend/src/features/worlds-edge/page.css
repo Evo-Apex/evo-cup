@@ -8,19 +8,26 @@
   --border: #bbdefb;
   --shadow: 0 5px 0 #b8dcfa80, 0 10px 25px #1262b20e;
 }
+/* 波 P118.3：从 100dvh 独立页收进 AppShell 内容区——去掉视口化三件套
+   （min-height / flex 列 / margin 归零），加圆角描边变成站内的一座蓝白岛。 */
 .worlds-edge {
   background:
     linear-gradient(90deg, #97c7eb1f 1px, transparent 1px) center top/32px 32px,
     linear-gradient(#97c7eb1f 1px, transparent 1px) center top/32px 32px,
     var(--sky);
   color: var(--ink);
-  margin: 0;
   font:
     16px/1.6 "Microsoft YaHei",
     sans-serif;
-  display: flex;
-  min-height: 100dvh;
-  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+}
+/* EVO 皮的「* 归零」大法则（index.css: [data-skin=evo] * { border-radius:0 !important }）
+   会给整座岛剃平——杯岛豁免这一条：蓝白纸岛是杯赛自己的身份，皮让一步。
+   阴影/发光不豁免，跟着皮走 0。 */
+[data-skin="evo"] .worlds-edge {
+  border-radius: 18px !important;
 }
 .worlds-edge button,
 .worlds-edge a,
@@ -251,17 +258,6 @@
 .worlds-edge .heading i:last-child {
   transform: scaleX(-1);
 }
-.worlds-edge footer {
-  font-size: 13px;
-  color: #436181;
-  text-align: center;
-  padding: 25px 10px;
-  letter-spacing: 0.04em;
-}
-.worlds-edge footer span {
-  color: var(--blue);
-  margin: 0 0.4em;
-}
 .worlds-edge .team-shield {
   flex: none;
   width: 52px;
@@ -279,7 +275,8 @@
 }
 .worlds-edge section:not(#home),
 .worlds-edge #mine {
-  scroll-margin-top: 32px;
+  /* 让开吸顶导航（h-16 = 64px）——锚点滚动不再钻到导航底下 */
+  scroll-margin-top: 88px;
 }
 .worlds-edge .wrap section {
   margin-top: clamp(42px, 4.2vw, 72px);
@@ -491,9 +488,6 @@
 }
 .worlds-edge .search:focus-within {
   border-color: var(--blue);
-}
-.worlds-edge footer {
-  margin-top: 38px;
 }
 @media (hover: hover) {
   .worlds-edge .btn:hover {
