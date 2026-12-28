@@ -1,0 +1,627 @@
+/* 波 P126.6：/cup-checkin 独立收集页——复用世界尽头杯身份。
+   色板/纸卡/黄按钮/星饰/波底全部对齐 page.css 的 .worlds-edge，
+   但作用域是 .cup-checkin（浮在 AppShell 外的单页，不借杯赛页布局）。 */
+
+.cup-checkin {
+  --ink: #11386e;
+  --deep: #083b86;
+  --blue: #1061d5;
+  --sky: #f1faff;
+  --muted: #456282;
+  --border: #bbdefb;
+  --shadow: 0 5px 0 #b8dcfa80, 0 10px 25px #1262b20e;
+  --display: 900 1rem/1.35 "Alibaba PuHuiTi", "Microsoft YaHei", sans-serif;
+
+  background:
+    linear-gradient(90deg, #97c7eb1f 1px, transparent 1px) center top/32px 32px,
+    linear-gradient(#97c7eb1f 1px, transparent 1px) center top/32px 32px,
+    var(--sky);
+  color: var(--ink);
+  font:
+    16px/1.6 "Microsoft YaHei",
+    sans-serif;
+  min-height: 100dvh;
+}
+.cup-checkin button,
+.cup-checkin input {
+  font: inherit;
+  color: inherit;
+}
+.cup-checkin h1,
+.cup-checkin h2,
+.cup-checkin h3,
+.cup-checkin legend {
+  font: var(--display);
+}
+.cup-checkin a:focus-visible,
+.cup-checkin button:focus-visible,
+.cup-checkin input:focus-visible {
+  outline: 3px solid #004cd8;
+  outline-offset: 3px;
+}
+.cup-checkin button:not(:disabled) {
+  cursor: pointer;
+}
+.cup-checkin button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* ── 顶栏：天空渐变 + 杯徽 + 药丸 tab ── */
+.cup-checkin .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  border-bottom: 2px solid #cbe6fb;
+  background: linear-gradient(180deg, #ffffff, #eaf5ff);
+  box-shadow: 0 4px 14px #1262b21a;
+}
+.cup-checkin .topbar .in {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(94%, 1240px);
+  margin: auto;
+  padding: 10px 0;
+}
+.cup-checkin .topbar img {
+  height: 34px;
+  width: auto;
+  display: block;
+}
+.cup-checkin .topbar .brand {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  color: #114790;
+  font: var(--display);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  border-left: 2px solid #cbe6fb;
+  padding-left: 12px;
+}
+.cup-checkin .topbar .brand small {
+  font: 700 11px/1.2 "Microsoft YaHei", sans-serif;
+  color: #5d86b5;
+  letter-spacing: 0.02em;
+}
+.cup-checkin .tabs {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border: 2px solid #cbe6fb;
+  border-radius: 999px;
+  background: white;
+}
+.cup-checkin .tabs button {
+  border-radius: 999px;
+  padding: 7px 20px;
+  font: var(--display);
+  font-size: 14px;
+  color: #456282;
+  transition:
+    background 0.18s,
+    color 0.18s;
+}
+.cup-checkin .tabs button:hover {
+  background: #eaf5ff;
+  color: var(--deep);
+}
+.cup-checkin .tabs button[aria-current="page"] {
+  background: var(--blue);
+  color: white;
+  box-shadow: 0 3px #094db2;
+}
+
+/* ── hero 条：波底接天空 ── */
+.cup-checkin .hero {
+  position: relative;
+  border-bottom: 2px solid #cbe6fb;
+  background:
+    radial-gradient(120% 150% at 88% 20%, #cdeaff 0%, transparent 58%),
+    linear-gradient(160deg, #d8efff, #f4fbff 72%);
+}
+.cup-checkin .hero .in {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+  width: min(94%, 1240px);
+  margin: auto;
+  padding: 26px 0 34px;
+}
+.cup-checkin .hero .dino {
+  width: clamp(96px, 9vw, 132px);
+  aspect-ratio: 1;
+  flex: none;
+  background: url(./assets/pack.webp) 50% 50%/300% 100% no-repeat;
+  filter: drop-shadow(0 4px 3px #0837832e);
+}
+.cup-checkin .hero h1 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 44px);
+  color: var(--deep);
+  letter-spacing: 0.04em;
+  text-shadow: 0 3px white;
+}
+.cup-checkin .hero h1 b {
+  color: var(--blue);
+  font-weight: inherit;
+}
+.cup-checkin .hero p {
+  margin: 6px 0 0;
+  color: #0b3a7e;
+  font-size: 15px;
+  text-shadow: 0 1px white;
+}
+.cup-checkin .hero .tagline {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 2px solid #ffda88;
+  border-radius: 14px;
+  background: linear-gradient(110deg, #ffedb8, #fffdf6);
+  padding: 9px 16px;
+  color: #974415;
+  font: var(--display);
+  font-size: 13px;
+}
+.cup-checkin .wave {
+  display: block;
+  width: 100%;
+  height: 26px;
+}
+
+/* ── 纸卡：白底 2px 蓝边 28px 圆角 + 底部厚影 ── */
+.cup-checkin .paper {
+  border: 2px solid var(--border);
+  border-radius: 28px;
+  background: white;
+  padding: clamp(16px, 2vw, 26px);
+  box-shadow: var(--shadow);
+}
+.cup-checkin .paper.note {
+  background: linear-gradient(110deg, #dcf1ff, white 78%);
+  border-color: white;
+  box-shadow:
+    0 0 0 2px #9dd4ff,
+    0 6px #9dd4ff;
+}
+.cup-checkin .sec-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  color: var(--deep);
+  font-size: 17px;
+}
+.cup-checkin .sec-title .no {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 2px solid #094db2;
+  border-radius: 999px;
+  background: linear-gradient(#4d95f0, #1061d5);
+  color: white;
+  font: var(--display);
+  font-size: 14px;
+  box-shadow: 0 3px #094db2;
+}
+.cup-checkin .sec-title small {
+  font: 700 12px/1.4 "Microsoft YaHei", sans-serif;
+  color: #5d86b5;
+}
+.cup-checkin .sec-title .star {
+  color: #ffbc20;
+}
+
+/* ── 输入 ── */
+.cup-checkin .field > span.lbl {
+  display: block;
+  margin-bottom: 5px;
+  color: #1d4c86;
+  font: var(--display);
+  font-size: 12.5px;
+}
+.cup-checkin .field > span.lbl em {
+  font: 400 11.5px/1 "Microsoft YaHei", sans-serif;
+  font-style: normal;
+  color: #7d9dc4;
+}
+.cup-checkin .inp {
+  width: 100%;
+  min-height: 46px;
+  border: 2px solid #bbdefb;
+  border-radius: 16px;
+  background: #f8fcff;
+  padding: 10px 14px;
+  font-size: max(1rem, 1em);
+  color: var(--ink);
+  transition:
+    border-color 0.16s,
+    background 0.16s,
+    box-shadow 0.16s;
+}
+.cup-checkin .inp::placeholder {
+  color: #9ab0d0;
+}
+.cup-checkin .inp:hover {
+  border-color: #93c6f5;
+}
+.cup-checkin .inp:focus {
+  border-color: var(--blue);
+  background: white;
+  outline: none;
+  box-shadow: 0 0 0 4px #1061d522;
+}
+
+/* ── 图片槽：纸卡内虚线蓝框 ── */
+.cup-checkin .slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 2px dashed #a8cff3;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #f4fbff, #e8f4ff);
+  text-align: center;
+  transition:
+    border-color 0.16s,
+    box-shadow 0.16s;
+}
+.cup-checkin .slot:hover {
+  border-color: var(--blue);
+  box-shadow: 0 4px 14px #1262b21f;
+}
+.cup-checkin .slot.square {
+  aspect-ratio: 1;
+}
+.cup-checkin .slot.mini {
+  height: 74px;
+}
+.cup-checkin .slot .plus {
+  color: #6d99c9;
+  font: var(--display);
+  font-size: 13px;
+}
+.cup-checkin .slot img.shot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cup-checkin .slot .zoom,
+.cup-checkin .slot .drop {
+  position: absolute;
+  z-index: 2;
+  border-radius: 999px;
+  font: 700 10px/1 "Microsoft YaHei", sans-serif;
+  padding: 5px 8px;
+}
+.cup-checkin .slot .zoom {
+  inset: 0;
+}
+.cup-checkin .slot .drop {
+  top: 6px;
+  right: 6px;
+  background: #11386ecc;
+  color: white;
+}
+.cup-checkin .slot .drop:hover {
+  background: #e05252;
+}
+
+/* 示例图块 */
+.cup-checkin .example {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  border: 2px solid #ffda88;
+  border-radius: 12px;
+  background: #fffdf6;
+  padding: 3px 8px 3px 3px;
+  transition: box-shadow 0.16s;
+}
+.cup-checkin .example:hover {
+  box-shadow: 0 3px 10px #ed8a1340;
+}
+.cup-checkin .example img {
+  height: 46px;
+  width: 78px;
+  border-radius: 8px;
+  object-fit: cover;
+  display: block;
+}
+.cup-checkin .example b {
+  color: #974415;
+  font-size: 11px;
+}
+
+/* ── 队员行 ── */
+.cup-checkin .member {
+  border: 2px solid #d6ebfd;
+  border-radius: 22px;
+  background: linear-gradient(160deg, #fbfdff, #f2f9ff);
+  padding: 14px;
+}
+.cup-checkin .member legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  color: #1d4c86;
+  font-size: 13px;
+}
+.cup-checkin .member legend .no {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #094db2;
+  border-radius: 999px;
+  background: #4d95f0;
+  color: white;
+  font-size: 11px;
+}
+.cup-checkin .member legend .del {
+  margin-left: auto;
+  border-radius: 999px;
+  padding: 4px 10px;
+  color: #7d9dc4;
+  font: 700 11px/1 "Microsoft YaHei", sans-serif;
+}
+.cup-checkin .member legend .del:hover {
+  background: white;
+  color: #e05252;
+}
+
+/* ── 按钮 ── */
+.cup-checkin .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  min-height: 50px;
+  border: 2px solid white;
+  border-radius: 999px;
+  padding: 0.65em 1.6em;
+  font: var(--display);
+  font-size: 16px;
+  transition:
+    transform 0.18s,
+    filter 0.18s;
+}
+.cup-checkin .btn.gold {
+  border-color: #fff9cc;
+  background: linear-gradient(#ffe872, #ffbf28);
+  color: #623200;
+  box-shadow:
+    0 5px #ed8a13,
+    0 9px 14px #62551625;
+}
+.cup-checkin .btn.gold:hover {
+  filter: brightness(1.04);
+}
+.cup-checkin .btn.light {
+  border-color: #c0e7ff;
+  background: white;
+  color: #0d57b9;
+  box-shadow:
+    0 4px #90c6f7,
+    0 8px 13px #1757ab25;
+}
+.cup-checkin .btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.cup-checkin .btn-add {
+  width: 100%;
+  min-height: 46px;
+  border: 2px dashed #a8cff3;
+  border-radius: 18px;
+  background: #f8fcff;
+  color: var(--blue);
+  font: var(--display);
+  font-size: 13.5px;
+}
+.cup-checkin .btn-add:hover {
+  border-color: var(--blue);
+  background: #eaf5ff;
+}
+
+/* ── 声明 / 提示条 ── */
+.cup-checkin .notice {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  border: 3px solid white;
+  border-radius: 22px;
+  background: linear-gradient(110deg, #dcf1ff, white 78%);
+  box-shadow:
+    0 0 0 2px #9dd4ff,
+    0 6px #9dd4ff;
+  padding: 14px 18px;
+  color: #37618f;
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+.cup-checkin .notice b {
+  display: block;
+  margin-bottom: 2px;
+  color: #0b3a7e;
+  font: var(--display);
+  font-size: 13.5px;
+}
+.cup-checkin .notice .dino-sm {
+  width: 54px;
+  aspect-ratio: 1;
+  flex: none;
+  transform: rotate(-9deg);
+  background: url(./assets/pack.webp) 50% 50%/300% 100% no-repeat;
+}
+.cup-checkin .alert {
+  border: 2px solid #ffc9c9;
+  border-radius: 16px;
+  background: #fff5f5;
+  padding: 10px 16px;
+  color: #c04545;
+  font-size: 14px;
+}
+.cup-checkin .pill {
+  border: 2px solid #cbe6fb;
+  border-radius: 999px;
+  background: white;
+  padding: 6px 14px;
+  color: #456282;
+  font-size: 12px;
+}
+
+/* ── 布局 ── */
+.cup-checkin .wrap {
+  width: min(94%, 1240px);
+  margin: auto;
+  padding: 24px 0 56px;
+}
+.cup-checkin .cols {
+  display: grid;
+  gap: 20px;
+}
+@media (min-width: 1024px) {
+  .cup-checkin .cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.cup-checkin .stack {
+  display: grid;
+  gap: 20px;
+  align-content: start;
+}
+.cup-checkin .grid2 {
+  display: grid;
+  gap: 14px;
+}
+@media (min-width: 640px) {
+  .cup-checkin .grid2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.cup-checkin .grid3 {
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 640px) {
+  .cup-checkin .grid3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.cup-checkin .span2 {
+  grid-column: 1 / -1;
+}
+.cup-checkin .submit-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  margin-top: 22px;
+}
+.cup-checkin .submit-row .btn {
+  margin-left: auto;
+  min-width: 220px;
+  font-size: 19px;
+}
+
+/* ── 提交查询 tab ── */
+.cup-checkin .stat {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.cup-checkin .stat > div {
+  flex: 1 1 150px;
+  border: 2px solid #d6ebfd;
+  border-radius: 18px;
+  background: linear-gradient(160deg, #fbfdff, #eef7ff);
+  padding: 12px 16px;
+}
+.cup-checkin .stat b {
+  display: block;
+  color: var(--deep);
+  font: var(--display);
+  font-size: 24px;
+}
+.cup-checkin .stat span {
+  color: #5d86b5;
+  font-size: 12px;
+}
+.cup-checkin .entry {
+  border: 2px solid #d6ebfd;
+  border-radius: 22px;
+  background: white;
+  padding: 16px;
+  box-shadow: 0 4px 14px #1262b20f;
+}
+.cup-checkin .badge {
+  border-radius: 999px;
+  padding: 3px 12px;
+  font: var(--display);
+  font-size: 12px;
+}
+.cup-checkin .badge.ok {
+  background: #e3f8ea;
+  color: #227a41;
+}
+.cup-checkin .badge.wait {
+  background: #fff5da;
+  color: #9a6c11;
+}
+.cup-checkin .badge.back {
+  background: #fdeaea;
+  color: #c04545;
+}
+.cup-checkin .badge.tag {
+  background: #e4f0ff;
+  color: var(--blue);
+}
+.cup-checkin .creds th,
+.cup-checkin .creds td {
+  padding: 9px 10px;
+  text-align: left;
+  border-bottom: 1px solid #e6f2fd;
+}
+.cup-checkin .creds th {
+  color: #5d86b5;
+  font: var(--display);
+  font-size: 12px;
+}
+.cup-checkin .creds td {
+  color: var(--ink);
+  font-size: 14px;
+}
+.cup-checkin .creds tr:last-child td {
+  border-bottom: 0;
+}
+.cup-checkin .mono {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+@media (max-width: 720px) {
+  .cup-checkin .hero .tagline {
+    margin-left: 0;
+  }
+  .cup-checkin .topbar .brand {
+    display: none;
+  }
+  .cup-checkin .tabs button {
+    padding: 7px 14px;
+    font-size: 13px;
+  }
+}

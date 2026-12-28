@@ -5,12 +5,13 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import cupLogo from "./assets/logo.webp";
 import { CupLightbox, useCupLightbox } from "./CupLightbox";
+import "./checkin.css";
 
 /**
- * 世界尽头杯 · 表单提交审核页（波 P126）
+ * 世界尽头杯 · 收集页提交面板（波 P126，P126.6 主题对齐）。
  *
- * 公开路径 /cup-checkin/submissions——赛事组自己进（或路径直入），
- * 看全部 form 单。开通走后台「杯赛名单」页的既有开通链。
+ * 无壳内容层——CupCheckin 的「提交查询」tab 与 /cup-checkin/submissions
+ * 深链共用。隐私口径：公开列表只露队徽 / 头像 / 昵称,账号密码走查询表。
  */
 
 interface CheckinEntry {
@@ -20,13 +21,13 @@ interface CheckinEntry {
   captainNick: string;
   captainUsername: string;
   captainContact: string;
-  players: { nick: string; contact?: string }[];
   status: string;
   createdAt: string;
-  captainAvatar?: string;
-  rankShotUrl?: string;
-  historyRankShotUrl?: string;
-  teamLogoUrl?: string;
+  teamLogoUrl: string;
+  captainAvatar: string;
+  rankShotUrl: string;
+  historyRankShotUrl: string;
+  players: { nick: string; contact?: string; username?: string }[];
 }
 
 /** 波 P126.5 隐私口径：公开列表只露队徽 + 头像；排位/历史/账号/联系方式留在开通链与 CSV。 */
@@ -36,9 +37,9 @@ const IMG_LABELS: { key: keyof CheckinEntry; label: string }[] = [
 ];
 
 const statusMeta: Record<string, { label: string; cls: string }> = {
-  collected: { label: "待开通", cls: "bg-[#fff7e0] text-[#a07818] border-[#eeda9a]" },
-  provisioned: { label: "已开通", cls: "bg-[#e8f8ee] text-[#2a7d45] border-[#b8e2c5]" },
-  rejected: { label: "已退回", cls: "bg-[#fdecec] text-[#c04545] border-[#f0c8c8]" },
+  collected: { label: "待开通", cls: "wait" },
+  provisioned: { label: "已开通", cls: "ok" },
+  rejected: { label: "已退回", cls: "back" },
 };
 
 function timeText(iso: string) {
@@ -75,156 +76,198 @@ export function CupCheckinSubmissionsPanel() {
 
   const items = q.data?.items ?? [];
   const lk = lookup.data;
+  const total = q.data?.total ?? 0;
+  const ready = items.filter((e) => e.status === "provisioned").length;
+  const players = items.reduce((n, e) => n + e.players.length + 1, 0);
 
   return (
-    <div className="mx-auto w-full max-w-[1240px] px-4 py-8 sm:px-6">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-black text-[#1a2b4a]">收集页提交</h1>
-          <p className="mt-1 text-sm text-[#5a7295]">
-            /cup-checkin 收到的全部表单。开通在后台「杯赛名单」页走既有链。
-          </p>
-        </div>
-        <span className="self-start rounded-lg border border-[#dfe9fb] bg-[#f8fbff] px-3 py-1.5 text-[11px] text-[#8aa0c0]">
-          公开列表只露队徽 / 头像 / 昵称
-        </span>
-      </div>
-
-      {/* 波 P126.3：队长查询——输队标查自己那单的账号密码 */}
-      <search className="mb-5 block rounded-2xl border border-[#dfe9fb] bg-white p-4 shadow-[0_4px_16px_rgba(59,130,246,0.06)]">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (query.trim()) lookup.mutate(query.trim());
-          }}
-        >
-        <div className="flex flex-wrap items-center gap-2">
-          <div>
-            <p className="text-sm font-black text-[#1a2b4a]">账号查询</p>
-            <p className="text-xs text-[#8aa0c0]">队长输队标（或队长账号）查自己的账号密码。开通完成后才显示凭据。</p>
-          </div>
-          <div className="ml-auto flex gap-2">
-            <label className="sr-only" htmlFor="checkin-lookup">队标或队长账号</label>
-            <input
-              id="checkin-lookup"
-              type="search"
-              name="q"
-              className="h-11 w-56 rounded-xl border border-[#c9daf5] bg-white px-3 text-sm text-[#1a2b4a] outline-none placeholder:text-[#9ab0d0] focus:border-[#3b82f6] focus:ring-2 focus:ring-[#3b82f6]/20"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="队标 / 队长账号"
-              autoComplete="off"
-            />
-            <button
-              type="submit"
-              className="rounded-xl bg-[#3b82f6] px-5 text-sm font-bold text-white hover:bg-[#2f6fe0] disabled:opacity-50"
-              disabled={lookup.isPending}
-            >
-              {lookup.isPending ? "查询中…" : "查询"}
-            </button>
-          </div>
-        </div>
-        {lk && (
-          <div className="mt-4 border-t border-[#e3ecfa] pt-4">
-            <p className="text-sm font-black text-[#1a2b4a]">
-              {lk.teamName} <span className="ml-1 rounded bg-[#f2f7ff] px-1.5 py-0.5 text-xs font-bold text-[#3b82f6]">{lk.teamTag}</span>
-              <span className="ml-2 text-xs font-normal text-[#8aa0c0]">{lk.status === "provisioned" ? "已开通" : "未开通——暂无凭据"}</span>
-            </p>
-            {lk.credentials.length > 0 && (
-              <table className="mt-3 w-full text-sm">
-                <thead>
-                  <tr className="border-b border-[#e3ecfa] text-left text-xs text-[#8aa0c0]">
-                    <th className="py-1.5 pr-3 font-bold">角色</th>
-                    <th className="py-1.5 pr-3 font-bold">昵称</th>
-                    <th className="py-1.5 pr-3 font-bold">账号</th>
-                    <th className="py-1.5 font-bold">密码</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lk.credentials.map((c) => (
-                    <tr key={c.username} className="border-b border-[#f0f5fc] last:border-0">
-                      <td className="py-2 pr-3">
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${c.role === "captain" ? "bg-[#e8f0ff] text-[#3b6fc4]" : "bg-[#f2f4f8] text-[#5a7295]"}`}>
-                          {c.role === "captain" ? "队长" : "队员"}
-                        </span>
-                      </td>
-                      <td className="py-2 pr-3 text-[#1a2b4a]">{c.nick || "—"}</td>
-                      <td className="py-2 pr-3 font-mono text-[#1a2b4a]">{c.username}</td>
-                      <td className="py-2 font-mono text-[#3d5578]">{c.password}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        )}
-        {lookup.isError && (
-          <p role="alert" className="mt-3 text-sm text-[#c04545]">
-            {typeof lookup.error === "object" && lookup.error && "message" in lookup.error
-              ? String((lookup.error as { message: string }).message)
-              : "查询失败"}
-          </p>
-        )}
-        </form>
-      </search>
-
-      {q.isError && <div className="rounded-xl border border-[#f0c8c8] bg-[#fff5f5] p-4 text-sm text-[#c04545]">读取失败</div>}
-      {!q.isError && items.length === 0 && (
-        <div className="rounded-xl border border-[#d8e4f8] bg-white p-10 text-center text-sm text-[#8aa0c0]">还没有提交</div>
-      )}
-
-      <div className="space-y-3">
-        {items.map((e) => {
-          const meta = statusMeta[e.status] ?? statusMeta.collected;
-          return (
-            <div key={e.id} className="rounded-xl border border-[#d8e4f8] bg-white p-4 shadow-[0_4px_16px_rgba(59,130,246,0.06)]">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-base font-black text-[#1a2b4a]">{e.teamName}</span>
-                <span className="rounded bg-[#f2f7ff] px-1.5 py-0.5 text-xs font-bold text-[#3b82f6]">{e.teamTag}</span>
-                <span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${meta.cls}`}>{meta.label}</span>
-                <span className="ml-auto text-xs text-[#8aa0c0]">{timeText(e.createdAt)}</span>
-              </div>
-              <div className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
-                <div className="rounded-lg bg-[#f8fbff] px-3 py-2">
-                  <span className="text-xs text-[#8aa0c0]">队长</span>
-                  <p className="text-[#1a2b4a]">{e.captainNick}</p>
-                </div>
-                <div className="rounded-lg bg-[#f8fbff] px-3 py-2">
-                  <span className="text-xs text-[#8aa0c0]">队员（{e.players.length}）</span>
-                  <p className="text-[#1a2b4a]">{e.players.length === 0 ? "—" : e.players.map((p) => p.nick).join("、")}</p>
-                </div>
-              </div>
-              {IMG_LABELS.some(({ key }) => e[key]) && (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {IMG_LABELS.filter(({ key }) => e[key]).map(({ key, label }) => (
-                    <button key={key} type="button" className="group block" title={`${label} · 点击放大`} onClick={() => lightbox.open(String(e[key]))}>
-                      <img
-                        src={String(e[key])}
-                        alt={label}
-                        className="h-14 rounded-lg border border-[#d8e4f8] object-cover transition group-hover:border-[#3b82f6] group-hover:ring-2 group-hover:ring-[#3b82f6]/30"
-                      />
-                      <span className="mt-0.5 block text-center text-[10px] text-[#8aa0c0]">{label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+    <div className="cup-checkin">
+      <div className="wrap">
+        {/* hero 条 */}
+        <div className="hero" style={{ margin: "0 calc(min(94vw, 1240px) * -0.0357)", borderTop: 0 }}>
+          <div className="in">
+            <i className="dino" aria-hidden />
+            <div>
+              <h1>
+                提交 <b>· 查询</b>
+              </h1>
+              <p>收集页收到的全部表单。公开列表只露队徽 / 头像 / 昵称，账号密码凭队标自查。</p>
             </div>
-          );
-        })}
+            <div className="tagline">✦ 共 {total} 份提交</div>
+          </div>
+          <svg className="wave" preserveAspectRatio="none" viewBox="0 0 1440 64" aria-hidden>
+            <path fill="#ffffffc9" d="M0 10Q250 71 540 33T1010 31T1440 8V64H0Z" />
+            <path fill="#f1faff" d="M0 24Q180 58 410 39T822 38T1160 40T1440 21V64H0Z" />
+          </svg>
+        </div>
+
+        {/* 统计 */}
+        <div className="stat mb-5">
+          <div>
+            <b>{total}</b>
+            <span>提交总数</span>
+          </div>
+          <div>
+            <b>{ready}</b>
+            <span>已开通</span>
+          </div>
+          <div>
+            <b>{players}</b>
+            <span>累计人数（含队长）</span>
+          </div>
+        </div>
+
+        {/* 账号查询 */}
+        <search className="block">
+          <section className="paper mb-5">
+            <div className="flex flex-wrap items-center gap-3">
+              <div>
+                <h2 className="sec-title mb-0">
+                  <span className="no">🔍</span>账号查询
+                  <span className="star" aria-hidden>
+                    ✦
+                  </span>
+                </h2>
+                <p className="text-[12.5px] text-[#5d86b5]">队长输队标（或队长账号）查自己的账号密码。开通完成后才显示凭据。</p>
+              </div>
+              <form
+                className="ml-auto flex flex-wrap items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (query.trim()) lookup.mutate(query.trim());
+                }}
+              >
+                <label className="sr-only" htmlFor="checkin-lookup">
+                  队标或队长账号
+                </label>
+                <input
+                  id="checkin-lookup"
+                  type="search"
+                  name="q"
+                  className="inp w-full min-w-[200px] sm:w-56"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="队标 / 队长账号"
+                  autoComplete="off"
+                />
+                <button type="submit" className="btn gold" disabled={lookup.isPending}>
+                  {lookup.isPending ? "查询中…" : "查询"}
+                </button>
+              </form>
+            </div>
+
+            {lk && (
+              <div className="mt-4 border-t-2 border-[#e6f2fd] pt-4">
+                <p className="text-[15px] font-black text-[#083b86]">
+                  {lk.teamName} <span className="badge tag ml-1">{lk.teamTag}</span>
+                  <span className="ml-2 text-[12px] font-normal text-[#5d86b5]">{lk.status === "provisioned" ? "已开通" : "未开通——暂无凭据"}</span>
+                </p>
+                {lk.credentials.length > 0 && (
+                  <div className="mt-3 overflow-x-auto">
+                    <table className="creds w-full">
+                      <thead>
+                        <tr>
+                          <th>角色</th>
+                          <th>昵称</th>
+                          <th>账号</th>
+                          <th>密码</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {lk.credentials.map((c) => (
+                          <tr key={c.username}>
+                            <td>
+                              <span className={`badge ${c.role === "captain" ? "tag" : "ok"}`}>{c.role === "captain" ? "队长" : "队员"}</span>
+                            </td>
+                            <td>{c.nick || "—"}</td>
+                            <td className="mono">{c.username}</td>
+                            <td className="mono">{c.password}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+            {lookup.isError && (
+              <p role="alert" className="mt-3 text-sm text-[#c04545]">
+                {typeof lookup.error === "object" && lookup.error && "message" in lookup.error
+                  ? String((lookup.error as { message: string }).message)
+                  : "查询失败"}
+              </p>
+            )}
+          </section>
+        </search>
+
+        {/* 列表 */}
+        <h2 className="sec-title px-1">
+          <span className="no">📋</span>全部提交
+          <span className="star" aria-hidden>
+            ✦
+          </span>
+        </h2>
+        <div className="stack">
+          {q.isLoading && <p className="text-sm text-[#5d86b5]">读取中…</p>}
+          {q.isError && <div className="alert">读取失败</div>}
+          {q.data?.total === 0 && <p className="text-sm text-[#5d86b5]">还没有提交。</p>}
+          {items.map((e) => {
+            const meta = statusMeta[e.status] ?? { label: e.status, cls: "tag" };
+            return (
+              <div key={e.id} className="entry">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-[16px] font-black text-[#083b86]">{e.teamName}</h3>
+                  <span className="badge tag">{e.teamTag}</span>
+                  <span className={`badge ${meta.cls}`}>{meta.label}</span>
+                  <span className="ml-auto text-[12px] text-[#7d9dc4]">{timeText(e.createdAt)}</span>
+                </div>
+                <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                  <div className="rounded-[16px] border-2 border-[#e6f2fd] bg-[#f8fcff] px-3 py-2">
+                    <span className="text-[11.5px] text-[#7d9dc4]">队长</span>
+                    <p className="text-[#11386e]">{e.captainNick}</p>
+                  </div>
+                  <div className="rounded-[16px] border-2 border-[#e6f2fd] bg-[#f8fcff] px-3 py-2">
+                    <span className="text-[11.5px] text-[#7d9dc4]">队员（{e.players.length}）</span>
+                    <p className="text-[#11386e]">{e.players.length === 0 ? "—" : e.players.map((p) => p.nick).join("、")}</p>
+                  </div>
+                </div>
+                {IMG_LABELS.some(({ key }) => e[key]) && (
+                  <div className="mt-3 flex flex-wrap gap-3">
+                    {IMG_LABELS.filter(({ key }) => e[key]).map(({ key, label }) => (
+                      <button key={key} type="button" className="group block" title={`${label} · 点击放大`} onClick={() => lightbox.open(String(e[key]))}>
+                        <img
+                          src={String(e[key])}
+                          alt={label}
+                          className="h-16 w-16 rounded-[14px] border-2 border-[#d6ebfd] object-cover transition group-hover:border-[#1061d5] group-hover:shadow-[0_4px_12px_#1262b22b]"
+                        />
+                        <span className="mt-1 block text-center text-[10.5px] text-[#7d9dc4]">{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
       <CupLightbox src={lightbox.src} onClose={lightbox.close} />
     </div>
   );
 }
 
-/** 深链壳: /cup-checkin/submissions 直达查询 tab(默认导出保留给旧链接)。 */
+/** 深链壳: /cup-checkin/submissions（tab 版由 CupCheckin 承载）。 */
 export default function CupCheckinSubmissions() {
   return (
-    <div className="min-h-screen bg-[#0a1424]">
-      <header className="border-b border-white/10 bg-[#0d1830]">
-        <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-5 py-3">
-          <img src={cupLogo} alt="EVO CUP" className="h-9 w-auto" />
-          <span className="ml-1 border-l border-white/15 pl-3 text-[11px] tracking-wide text-[#7d93b5]">世界尽头杯 · 提交审核</span>
+    <div className="min-h-dvh bg-[#f1faff]">
+      <header className="cup-checkin">
+        <div className="topbar" style={{ position: "static" }}>
+          <div className="in">
+            <img src={cupLogo} alt="世界尽头杯" />
+            <span className="brand">
+              世界尽头杯 · 提交审核
+              <small>世界尽头电竞俱乐部 × Evo</small>
+            </span>
+          </div>
         </div>
       </header>
       <CupCheckinSubmissionsPanel />
