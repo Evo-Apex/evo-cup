@@ -22,6 +22,10 @@ import (
 type EPPreview struct {
 	model.EPSettlement
 	DefaultMultiplier float64  `json:"defaultMultiplier"`
+	// Profile 是本场命中的倍率 profile 名（regular / match_point / metal /
+	// metal_match_point），Bases 是本场用的名次段基础分——都进快照与前端展示。
+	Profile           string   `json:"profile"`
+	Bases             []int    `json:"bases"`
 	Issues            []string `json:"issues"`
 	CanConfirm        bool     `json:"canConfirm"`
 	sourceFingerprint string
@@ -60,19 +64,12 @@ func (s *Service) EPEvents(actor *model.User) ([]EPEvent, error) {
 	return events, err
 }
 
-func defaultEPMultiplier(format model.Format) float64 {
-	if format == model.FormatMatchPoint {
-		return 1.5
-	}
-	return 1
-}
-
-func epRate(format model.Format, last float64, input *float64) (float64, error) {
+func epRate(def float64, last float64, input *float64) (float64, error) {
 	if input == nil {
 		if last > 0 {
 			return last, nil
 		}
-		return defaultEPMultiplier(format), nil
+		return def, nil
 	}
 	n := *input
 	if math.IsNaN(n) || n < 0.01 || n > 100 || math.Round(n*100)/100 != n {
@@ -81,30 +78,15 @@ func epRate(format model.Format, last float64, input *float64) (float64, error) 
 	return n, nil
 }
 
-func epRankBonus(rank int) int64 {
-	switch {
-	case rank == 1:
-		return 80
-	case rank == 2:
-		return 70
-	case rank == 3:
-		return 60
-	case rank <= 5:
-		return 50
-	case rank <= 8:
-		return 40
-	case rank <= 10:
-		return 30
-	case rank <= 15:
-		return 20
-	default:
-		return 0
+// epAward 名次段基础分查表，乘 profile 倍率，再按出场局数占比折算：
+// 中间过程保留精度，只对最后的整数 EP 四舍五入。分母是终局实际总局数。
+func epAward(r *model.EPResult, played int, multiplier float64, bases []int) {
+	if len(bases) != 9 {
+		// 设置行残缺或测试直接构造 preview 时的兜底。
+		bases = DefaultEPSetting().Bases
 	}
-}
-
-// epAward 中间过程保留精度，只对最后的整数 EP 四舍五入。分母是终局实际总局数。
-func epAward(r *model.EPResult, played int, multiplier float64) {
-	r.Base, r.Bonus = 40, epRankBonus(r.Rank)
+	r.Base = int64(bases[epBand(r.Rank)])
+	r.Bonus = 0
 	scaled := (r.Base + r.Bonus) * int64(r.Games) * int64(math.Round(multiplier*100))
 	denominator := int64(played) * 100
 	r.Points = (scaled + denominator/2) / denominator
@@ -141,13 +123,16 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool) (*EPPrevi
 	if err := tx.Where("tournament_id = ?", event.ID).Order("revision DESC").Limit(1).Find(&last).Error; err != nil {
 		return nil, err
 	}
-	rate, err := epRate(event.Format, last.Multiplier, multiplier)
+	set := loadEPSetting(tx)
+	profile := epProfile(event.Format, event.MetalExemptionEnabled)
+	def := set.Multipliers[profile]
+	rate, err := epRate(def, last.Multiplier, multiplier)
 	if err != nil {
 		return nil, err
 	}
 	p := &EPPreview{EPSettlement: model.EPSettlement{
 		TournamentID: event.ID, Title: event.Title, Revision: last.Revision, Multiplier: rate, Rows: []model.EPResult{},
-	}, DefaultMultiplier: defaultEPMultiplier(event.Format), Issues: []string{}}
+	}, DefaultMultiplier: def, Profile: profile, Bases: set.Bases, Issues: []string{}}
 	if event.RewardType != model.RewardTypeEvoPoints {
 		p.Issues = append(p.Issues, "这场比赛未配置 EP 奖励")
 	}
@@ -331,7 +316,7 @@ func (p *EPPreview) fillRows(imp model.OverstatImport, roster []model.Registrati
 		default:
 			used[user.UserID] = true
 			row := model.EPResult{UserID: user.UserID, Name: user.Name, TeamID: id, TeamName: rank.Name, Rank: rank.Rank, Games: count}
-			epAward(&row, p.Played, p.Multiplier)
+			epAward(&row, p.Played, p.Multiplier, p.Bases)
 			p.Rows = append(p.Rows, row)
 		}
 	}

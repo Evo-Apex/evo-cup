@@ -42,6 +42,27 @@ func registerEPRoutes(api *gin.RouterGroup, svc *service.Service) {
 		}
 		respondOK(c, http.StatusOK, balance)
 	})
+	// 结算参数（波 P126）：名次段基础分 + 四个倍率 profile。bands / profiles
+	// 一并返回，后台设置页不用自己抄一份标签和键名。
+	admin.GET("/settings", func(c *gin.Context) {
+		respondOK(c, http.StatusOK, gin.H{
+			"setting":  svc.EPSettings(),
+			"bands":    service.EPBandLabels,
+			"profiles": service.EPMultiplierProfiles,
+		})
+	})
+	admin.PUT("/settings", func(c *gin.Context) {
+		var in service.EPSettingsInput
+		if !bindJSON(c, &in) {
+			return
+		}
+		row, err := svc.SaveEPSettings(currentUser(c), in)
+		if err != nil {
+			respondError(c, err)
+			return
+		}
+		respondOK(c, http.StatusOK, gin.H{"setting": row})
+	})
 	admin.GET("/stats", func(c *gin.Context) {
 		stats, err := svc.EPStats(currentUser(c))
 		if err != nil {

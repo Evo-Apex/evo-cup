@@ -68,8 +68,24 @@ type EPSource struct {
 	TournamentID string `gorm:"type:uuid;not null;index"`
 }
 
+// EPSetting 是 EP 结算的参数表（波 P126），永远只有 id=1 一行：
+// 名次段基础分 + 四个倍率 profile。结算确认时把当时的值快照进
+// EPSettlement 明细，改参数不回溯已结算的账。
+type EPSetting struct {
+	ID    int `gorm:"primaryKey;autoIncrement:false" json:"id"`
+	// Bases 是九个名次段的基础分（第 1 / 2 / 3 / 4 / 5 / 6-7 / 8-10 / 11-15 / 16-20+），
+	// 常规赛口径；金属杯与赛点制靠倍率 profile 拉开，不再各存一张表。
+	Bases []int `gorm:"serializer:json;type:jsonb;not null" json:"bases"`
+	// Multipliers 四个 profile：regular / match_point / metal / metal_match_point。
+	Multipliers map[string]float64 `gorm:"serializer:json;type:jsonb;not null" json:"multipliers"`
+	UpdatedAt   time.Time          `json:"updatedAt"`
+	UpdatedBy   string             `gorm:"size:36;default:''" json:"updatedBy"`
+}
+
+func (EPSetting) TableName() string { return "ep_settings" }
+
 func EPModels() []any {
-	return []any{&EPAccount{}, &EPEntry{}, &EPSettlement{}, &EPSource{}}
+	return []any{&EPAccount{}, &EPEntry{}, &EPSettlement{}, &EPSource{}, &EPSetting{}}
 }
 
 // ProtectEPLedger 和 0039_ep.sql 使用相同的数据库保护。后台、普通 CRUD 和原生 SQL

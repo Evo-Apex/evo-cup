@@ -152,6 +152,8 @@ export interface EPWallet {
 export interface EPPreview {
   tournamentId: string;
   defaultMultiplier: number;
+  profile?: string;
+  bases?: number[];
   title: string;
   multiplier: number;
   played: number;

@@ -10,23 +10,25 @@ import (
 )
 
 func TestEPRatesAndAwards(t *testing.T) {
-	for format, want := range map[model.Format]float64{model.FormatPoints: 1, model.FormatMatchPoint: 1.5} {
-		got, err := epRate(format, 0, nil)
+	for profile, want := range map[string]float64{"regular": 1, "match_point": 1.5, "metal": 0.8, "metal_match_point": 1.2} {
+		got, err := epRate(DefaultEPSetting().Multipliers[profile], 0, nil)
 		if err != nil || got != want {
-			t.Fatalf("%s: got %g, %v", format, got, err)
+			t.Fatalf("%s: got %g, %v", profile, got, err)
 		}
 	}
-	if got, err := epRate(model.FormatMatchPoint, 1.25, nil); err != nil || got != 1.25 {
+	if got, err := epRate(1.5, 1.25, nil); err != nil || got != 1.25 {
 		t.Fatalf("更正必须沿用先前的倍率：%g, %v", got, err)
 	}
 	for _, bad := range []float64{-1, 0, 0.125, 101, math.NaN(), math.Inf(1)} {
-		if _, err := epRate(model.FormatPoints, 0, &bad); err == nil {
+		if _, err := epRate(1, 0, &bad); err == nil {
 			t.Fatalf("接受了无效倍率 %g", bad)
 		}
 	}
-	for i, want := range []int64{120, 110, 100, 90, 90, 80, 80, 80, 70, 70, 60, 60, 60, 60, 60, 40, 40, 40, 40, 40} {
+	// 波 P126：名次段基础分查表，满场满倍率时每人领的就是基础分本身。
+	bases := DefaultEPSetting().Bases
+	for i, want := range []int64{120, 100, 87, 73, 67, 60, 60, 53, 53, 53, 47, 47, 47, 47, 47, 40, 40, 40, 40, 40} {
 		r := model.EPResult{Rank: i + 1, Games: 6}
-		epAward(&r, 6, 1)
+		epAward(&r, 6, 1, bases)
 		if r.Points != want {
 			t.Fatalf("第 %d 名应领 %d，实际 %d", r.Rank, want, r.Points)
 		}
@@ -34,9 +36,9 @@ func TestEPRatesAndAwards(t *testing.T) {
 	for _, tc := range []struct {
 		rank, games int
 		want        int64
-	}{{1, 8, 180}, {1, 6, 135}, {1, 2, 45}, {2, 4, 83}, {10, 2, 26}} {
+	}{{1, 8, 180}, {1, 6, 135}, {1, 2, 45}, {2, 4, 75}, {10, 2, 20}} {
 		r := model.EPResult{Rank: tc.rank, Games: tc.games}
-		epAward(&r, 8, 1.5)
+		epAward(&r, 8, 1.5, bases)
 		if r.Points != tc.want {
 			t.Fatalf("%+v 计算得 %d", tc, r.Points)
 		}

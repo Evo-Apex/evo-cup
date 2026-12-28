@@ -148,6 +148,7 @@ function Settlement() {
             {[
               ["实际局数", p.played],
               ["匹配选手", p.rows.length],
+              ["倍率 profile", PROFILE_LABELS[p.profile ?? ""] ?? "—"],
               ["本次净变动", signed(p.rows.reduce((sum, r) => sum + r.delta, 0)) + " EP"],
               ["已结算次数", p.revision],
             ].map(([k, v]) => (
@@ -164,7 +165,7 @@ function Settlement() {
               ))}
             </ul>
           )}
-          <Grid cols={["名次", "战队", "选手", "出场", "基础 + 排名", "倍率", "应得 EP", "已发 EP", "本次变动"]}>
+          <Grid cols={["名次", "战队", "选手", "出场", "基础分", "倍率", "应得 EP", "已发 EP", "本次变动"]}>
             {p.rows.map((r, i) => (
               <tr key={r.userId + ":" + i}>
                 <td>#{r.rank}</td>
@@ -173,9 +174,7 @@ function Settlement() {
                 <td>
                   {r.games} / {p.played}
                 </td>
-                <td>
-                  {r.base} + {r.bonus}
-                </td>
+                <td>{r.base}</td>
                 <td>×{p.multiplier}</td>
                 <td>{r.points}</td>
                 <td>{r.previous}</td>
@@ -454,6 +453,123 @@ function Adjustments() {
   );
 }
 
+const PROFILE_LABELS: Record<string, string> = {
+  regular: "常规赛",
+  match_point: "常规赛赛点制",
+  metal: "金属杯",
+  metal_match_point: "金属杯赛点制",
+};
+
+interface EPSettingView {
+  id: number;
+  bases: number[];
+  multipliers: Record<string, number>;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+/** 结算设置（波 P126）：名次段基础分 + 四个倍率 profile 的手动入口。
+ *
+ *  倍率 profile 的两轴：赛制（常规 / 赛点制）× 家族（常规赛 / 金属杯）。
+ *  金属杯的识别是赛事上的「金属杯免审」开关——免审本来就只开在金属杯赛事上。
+ *  单场覆盖仍走赛事结算页的倍率输入；这里改的是默认值。 */
+function SettlementSettings() {
+  const query = useQueryClient();
+  const manager = useAuthStore((s) => s.user?.id);
+  const loaded = useQuery({
+    queryKey: ["admin", "ep", "settings", manager],
+    queryFn: () => api.get<{ setting: EPSettingView }>(`/admin/ep/settings`),
+  });
+  const s = loaded.data?.setting;
+  const [bases, setBases] = useState<string[]>([]);
+  const [mults, setMults] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!s) return;
+    setBases(s.bases.map(String));
+    setMults(Object.fromEntries(Object.entries(s.multipliers).map(([k, v]) => [k, String(v)])));
+  }, [s]);
+  const dirty =
+    !!s &&
+    (bases.some((b, i) => b !== String(s.bases[i])) ||
+      Object.entries(mults).some(([k, v]) => v !== String(s.multipliers[k])));
+  const save = useShopMutation({
+    mutationFn: () =>
+      api.put<{ setting: EPSettingView }>(`/admin/ep/settings`, {
+        bases: bases.map(Number),
+        multipliers: Object.fromEntries(Object.entries(mults).map(([k, v]) => [k, Number(v)])),
+      }),
+    onSuccess: () => {
+      toast.success("EP 结算参数已保存，下一场预览生效");
+      void query.invalidateQueries({ queryKey: ["admin", "ep"] });
+    },
+    onError: (err) => toast.error(err.message),
+  });
+  if (loaded.isPending) return <div className="p-5 text-sm text-muted">正在读取参数…</div>;
+  if (loaded.error) return <div className="p-5 text-sm text-warning">{loaded.error.message}</div>;
+  if (!s) return null;
+  const bandLabels = ["第 1", "第 2", "第 3", "第 4", "第 5", "第 6–7", "第 8–10", "第 11–15", "第 16–20+"];
+  return (
+    <div className="space-y-6 p-5">
+      <div>
+        <h3 className="font-semibold">名次段基础分</h3>
+        <p className="mt-1 text-sm text-muted">
+          常规赛口径的九个名次段基础分；金属杯与赛点制靠下面的倍率 profile 拉开，不再各存一张表。
+        </p>
+        <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-9">
+          {bandLabels.map((label, i) => (
+            <label key={label} className="grid gap-1 text-sm">
+              <span className="text-muted">{label}</span>
+              <input
+                className={input}
+                type="number"
+                min={1}
+                max={100000}
+                value={bases[i] ?? ""}
+                onChange={(e) => setBases((b) => b.map((v, j) => (j === i ? e.target.value : v)))}
+              />
+            </label>
+          ))}
+        </div>
+      </div>
+      <div>
+        <h3 className="font-semibold">倍率 profile</h3>
+        <p className="mt-1 text-sm text-muted">
+          结算时按「赛制 × 家族」命中一档；金属杯看赛事的「金属杯免审」开关。单场临时覆盖仍走结算页的倍率输入。
+        </p>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {Object.entries(PROFILE_LABELS).map(([key, label]) => (
+            <label key={key} className="grid gap-1 text-sm">
+              <span className="text-muted">{label}</span>
+              <input
+                className={input}
+                type="number"
+                min={0.01}
+                max={100}
+                step={0.01}
+                value={mults[key] ?? ""}
+                onChange={(e) => setMults((m) => ({ ...m, [key]: e.target.value }))}
+              />
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="flex items-center gap-3 border-t border-line pt-4">
+        <button
+          className={primary}
+          disabled={!dirty || save.isPending}
+          onClick={() => save.mutate()}
+        >
+          {save.isPending ? "保存中…" : "保存参数"}
+        </button>
+        {dirty && <span className="text-sm text-warning">有未保存的改动。</span>}
+        <span className="text-sm text-muted">
+          上次更新：{s.updatedAt ? new Date(s.updatedAt).toLocaleString("zh-CN") : "默认值（尚未保存过）"}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export default function EpAdmin() {
   const [tab, setTab] = useState("赛事结算");
   const id = useAuthStore((s) => s.user?.id);
@@ -472,13 +588,15 @@ export default function EpAdmin() {
         className="[&>button]:min-h-11"
         value={tab}
         onChange={setTab}
-        tabs={["赛事结算", "账户与调整", "运营概览"].map((label) => ({ key: label, label }))}
+        tabs={["赛事结算", "账户与调整", "结算设置", "运营概览"].map((label) => ({ key: label, label }))}
       />
       <div className="border border-line bg-panel">
         {tab === "赛事结算" ? (
           <Settlement key={id} />
         ) : tab === "账户与调整" ? (
           <Adjustments key={id} />
+        ) : tab === "结算设置" ? (
+          <SettlementSettings key={id} />
         ) : (
           <EpOperations key={id} />
         )}
