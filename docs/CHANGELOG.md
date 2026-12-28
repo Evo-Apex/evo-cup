@@ -1,5 +1,15 @@
 # ApexNexus 更新记录
 
+## v35.24.1 — 波 P126.8：杯赛积分榜 null 崩页修复——nil slice 序列化口径（2026-12-28）
+
+PATCH：后台杯赛积分榜报「Cannot read properties of null (reading 'length')」。根因是 Go nil slice 序列化成 JSON `null`——总榜里有 6 行队伍打过 0 局，`perTournament` 是 nil，前端 `r.perTournament.length` 直接炸穿 ErrorBoundary。
+
+- **model.StringList.MarshalJSON**：nil 一律出 `[]`——`builtUserIds` 在 cup-entries / 提交列表里同样裸 null，一处修所有端点（cup_entry / shop / team_roster 共用此类型）。
+- **cup_standings.go**：行构建前 `a.Per == nil` 补空集，`perTournament` 不再出 null。
+- **CupStandings.tsx 护栏**：`perTournament` / `selected.rows` / `e.assigned` 三组读取全部 `?? []`，页头改用已兜底的 `tournaments` 常量。
+- **排查面**：cup-standings / cup-assignments / cup-entries / cup/me / checkin-submissions / checkin-lookup 六端点逐键扫 null——`perTournament`×6、`builtUserIds`×2+1 已清；余下 `advancedAt: null` 是合法可空时间戳（未晋级），`cup/me` 的 entry/team/members 是管理员无战队的正常态，CupPanels 已有 `?? []`。
+- **验证**：重扫 API null 归零；无头 Chrome 登录进 /admin/cup-standings 零 pageerror，标题正常渲染。
+
 ## v35.24.0 — 波 P126.2–P126.7：队长收集页 /cup-checkin——杯赛皮主题 + 隐私口径 + 9 位密码（2026-12-28）
 
 MINOR：新增无鉴权公开收集页（AppShell 外独立单页）——队长填一次全队进名单，赛事组后台走既有开通链；配提交查询面板、凭据自查、隐私口径与 9 位随机密码。

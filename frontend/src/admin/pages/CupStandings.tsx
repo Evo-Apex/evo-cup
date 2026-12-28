@@ -287,7 +287,7 @@ export default function CupStandings() {
       <PageHeader
         eyebrow="CUP"
         title="杯赛积分榜"
-        description={`系列 ${view.eventKey} · ${view.tournaments.length} 场赛事 · 名单 ${view.entryTotal} 队 · 有成绩 ${view.scoredTeams} 队`}
+        description={`系列 ${view.eventKey} · ${tournaments.length} 场赛事 · 名单 ${view.entryTotal} 队 · 有成绩 ${view.scoredTeams} 队`}
       />
 
       {/* ── 总积分榜 ── */}
@@ -327,10 +327,10 @@ export default function CupStandings() {
                   <TD className="text-right font-mono">{r.bestRank || "—"}</TD>
                   <TD>
                     <div className="flex max-w-[260px] flex-wrap gap-1">
-                      {r.perTournament.length === 0 ? (
+                      {(r.perTournament ?? []).length === 0 ? (
                         <span className="text-[12px] text-muted">未上场</span>
                       ) : (
-                        r.perTournament.map((p) => (
+                        (r.perTournament ?? []).map((p) => (
                           <span
                             key={p.tournamentId}
                             title={`${p.title} · ${p.points} 分 ${p.kills} 杀`}
@@ -387,7 +387,7 @@ export default function CupStandings() {
           {selected ? (
             <>
               <span className="text-[12px] text-muted">
-                {selected.rows.length} 队有成绩 · 已录 {selected.rounds} 轮
+                {(selected.rows ?? []).length} 队有成绩 · 已录 {selected.rounds} 轮
               </span>
               <Button
                 size="sm"
@@ -400,7 +400,7 @@ export default function CupStandings() {
             </>
           ) : null}
         </div>
-        {!selected || selected.rows.length === 0 ? (
+        {!selected || (selected.rows ?? []).length === 0 ? (
           <EmptyBlock title="这场还没有成绩" hint="裁判录分后这里出单场积分榜" />
         ) : (
           <TableWrap>
@@ -486,7 +486,7 @@ export default function CupStandings() {
                   <input
                     type="checkbox"
                     checked={!!picked[e.entryId]}
-                    disabled={e.assigned.length > 0}
+                    disabled={(e.assigned ?? []).length > 0}
                     onChange={(ev) =>
                       setPicked((prev) => ({ ...prev, [e.entryId]: ev.target.checked }))
                     }
@@ -502,7 +502,7 @@ export default function CupStandings() {
                         <StageChip stage={e.advanceStage} />
                       </span>
                     ) : null}
-                    {e.assigned.length > 0 ? (
+                    {(e.assigned ?? []).length > 0 ? (
                       <span className="block text-[11px] text-cyan-300/80">在：{e.assigned.join("、")}</span>
                     ) : (
                       <span className="block text-[11px] text-muted">未分场</span>

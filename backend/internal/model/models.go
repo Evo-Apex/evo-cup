@@ -365,6 +365,15 @@ const (
 // StringList 以 JSONB 存储字符串数组（常用位置等）。
 type StringList []string
 
+// MarshalJSON 波 P126.8:nil slice 默认序列化成 null——前端拿到 null 调
+// .length 直接炸页。统一给空数组。
+func (s StringList) MarshalJSON() ([]byte, error) {
+	if s == nil {
+		return []byte("[]"), nil
+	}
+	return json.Marshal([]string(s))
+}
+
 func (s StringList) Value() (driver.Value, error) {
 	if s == nil {
 		return "[]", nil

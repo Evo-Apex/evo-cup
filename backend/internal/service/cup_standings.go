@@ -85,24 +85,24 @@ type CupSeriesRow struct {
 
 // CupSeriesStandingsView 是总积分榜响应。
 type CupSeriesStandingsView struct {
-	EventKey    string                   `json:"eventKey"`
-	Tournaments []CupTournamentStanding  `json:"tournaments"`
-	Rows        []CupSeriesRow           `json:"rows"`
-	EntryTotal  int                      `json:"entryTotal"`
-	ScoredTeams int                      `json:"scoredTeams"`
+	EventKey    string                  `json:"eventKey"`
+	Tournaments []CupTournamentStanding `json:"tournaments"`
+	Rows        []CupSeriesRow          `json:"rows"`
+	EntryTotal  int                     `json:"entryTotal"`
+	ScoredTeams int                     `json:"scoredTeams"`
 }
 
 type cupAgg struct {
-	TeamID        string
-	Name          string
-	Tag           string
-	LogoURL       string
-	Points        int
-	Kills         int
-	Rounds        int
-	Tournaments   int
-	BestRank      int
-	Per           []CupPerTournament
+	TeamID      string
+	Name        string
+	Tag         string
+	LogoURL     string
+	Points      int
+	Kills       int
+	Rounds      int
+	Tournaments int
+	BestRank    int
+	Per         []CupPerTournament
 }
 
 // CupSeriesStandings 聚合一个系列的总积分榜。
@@ -185,6 +185,10 @@ func (s *Service) CupSeriesStandings(eventKey string) (*CupSeriesStandingsView, 
 	rows := make([]CupSeriesRow, 0, len(aggByTeam))
 	scored := 0
 	for teamID, a := range aggByTeam {
+		// 波 P126.8:nil slice 序列化是 null,前端 r.perTournament.length 直接炸页——空集也给 []。
+		if a.Per == nil {
+			a.Per = []CupPerTournament{}
+		}
 		row := CupSeriesRow{
 			TeamID: teamID, Name: a.Name, Tag: a.Tag, LogoURL: a.LogoURL,
 			Points: a.Points, Kills: a.Kills, Rounds: a.Rounds,
