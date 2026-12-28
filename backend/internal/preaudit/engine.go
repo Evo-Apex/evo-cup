@@ -15,7 +15,10 @@ import (
 
 // Version 是引擎版本。规则一改就 bump，落进每条 result 里 ——
 // 训练对要能回答「这批判决是哪个版本的规则跑出来的」。
-const Version = "v2.6"
+//
+// v2.7：review-lab 四轮 109 张反标回灌——app 赛季徽章墙不算第三方、
+// career-noseason 进缺勋章硬规则。
+const Version = "v2.7"
 
 // ================================================================ 设置
 
@@ -386,8 +389,17 @@ func AnalyzeSlot(slotName string, u string, w, h int, boxes []OCRBox,
 	if hard > 0 {
 		v.Ballots["career"] = "career"
 	}
+	// 第三方 app 拆两半：带赛季徽章墙的（xhm8180 的 S28-S31 段位徽章）
+	// 本身就是历史段位证据，投 badge-wall；不带赛季徽章的（En0ugh 的
+	// 我的传奇/当前装备英雄）才是 En0ugh 那种缺勋章。sb 为真时 tp 路
+	// 改投 badge-wall，不制造分歧票。
+	sb := hasSeasonBadges(lines)
 	if tp > 0 {
-		v.Ballots["tp"] = "third-party"
+		if sb && hard == 0 {
+			v.Ballots["tp"] = "badge-wall"
+		} else {
+			v.Ballots["tp"] = "third-party"
+		}
 	}
 	// color 一路只在超宽时投票。
 	//
@@ -404,7 +416,7 @@ func AnalyzeSlot(slotName string, u string, w, h int, boxes []OCRBox,
 	default:
 		v.Color = 2
 	}
-	v.Kind, _ = tiebreak(v, nav, hard, tp, hasCounter, prog, sh, s)
+	v.Kind, _ = tiebreak(v, nav, hard, tp, hasCounter, prog, sh, sb, s)
 	v.Split = v.split()
 
 	isRanked := sh != nil && sh.Family != ""
@@ -451,6 +463,20 @@ func boolI(b bool) int {
 	return 0
 }
 
+// seasonBadgeRe 是 app 截图上的赛季徽章号（S28-S31）。
+var seasonBadgeRe = regexp.MustCompile(`S\d{2}`)
+
+// hasSeasonBadges 图里有没有 S\d{2} 赛季徽章号。xhm8180 的第三方 app 页
+// 带 S31/S30/S29/S28 四季段位徽章——那是历史段位证据，不是缺勋章。
+func hasSeasonBadges(lines []string) bool {
+	for _, t := range lines {
+		if seasonBadgeRe.MatchString(t) {
+			return true
+		}
+	}
+	return false
+}
+
 func countTokens(lines []string, toks []string) int {
 	n := 0
 	for _, t := range lines {
@@ -465,9 +491,14 @@ func countTokens(lines []string, toks []string) int {
 }
 
 // tiebreak 五路投票打平时按「勋章墙 > 生涯页 > 第三方 > 贴纸 > 裁切猜」定判型。
-func tiebreak(v voteSlot, nav, hard, tp, hasCounter, prog int, sh *seasonHit, s Settings) (string, []string) {
-	// 真勋章墙：侧边栏在 + （有排位表头 或 导航够多）
-	realBadge := nav >= s.BadgeNavN && (hasCounter > 0 || v.Nav > 0)
+func tiebreak(v voteSlot, nav, hard, tp, hasCounter, prog int, sh *seasonHit, sb bool, s Settings) (string, []string) {
+	// 真勋章墙：侧边栏在 + （有排位表头 或 导航够多）。
+	//
+	// v2.7：N/N 计数器是勋章墙的直接证据，不过 nav>=8 的闸——徽章墙侧边栏
+	// 有时只读出 6-7 个导航词（边框|姿势|徽章|追踪器|开场台词|击杀台词），
+	// 这时 counter 的 3 票单独成立。RrYY7 型驳回的 hist（纯生涯页）没有
+	// N/N 计数器，不会误翻。
+	realBadge := (nav >= s.BadgeNavN && (hasCounter > 0 || v.Nav > 0)) || hasCounter > 0
 	hasCareer := hard > 0 && prog >= 1
 
 	if realBadge && hasCareer {
@@ -481,6 +512,13 @@ func tiebreak(v voteSlot, nav, hard, tp, hasCounter, prog int, sh *seasonHit, s 
 			return "career", nil
 		}
 		return "career-noseason", nil
+	}
+	if sb && hard == 0 {
+		// 带赛季徽章的 app 截图 = 勋章墙证据（xhm8180 的 S28-S31），不是
+		// 第三方缺勋章。tp 词一个都没读出来（头部没有战绩/社区/排位地图）
+		// 也认——S\d{2} 本身就是证据。纯生涯页不出现 S 格式（赛季行是
+		// 「第31赛季」），En0ugh 的 app 页没有 S 号走下面的 third-party。
+		return "badge-wall", nil
 	}
 	if tp >= 2 && hard == 0 {
 		return "third-party", nil
@@ -886,8 +924,21 @@ func (e *Engine) hardRules(r, h *model.PreauditSlot, dup bool) []string {
 		// 只认「两槽都是」不认「hist 是」：hist 是生涯页但 rank 是勋章墙的
 		// 那批是**槽放反了**，可互换，39 人 5 驳 5 过，没有区分力。
 		// 两张都是生涯页才是真的「只交了一种证据」。
-		if r.Kind == "career" && h.Kind == "career" {
+		//
+		// v2.7：career-noseason 也算——rank 槽有排位数据、hist 槽是连赛季行
+		// 都没读出来的生涯页，勋章墙同样一张没有（review-lab 第四轮：
+		// ikun2542/AsuK4 那 16 张驳回全是这个形态）。
+		if r.Kind == "career" && (h.Kind == "career" || h.Kind == "career-noseason") {
 			out = append(out, "两槽都是生涯页")
+		}
+		// rank 槽是生涯页（或裁切猜/判不出）、hist 槽判不出勋章墙——缺勋章
+		// 墙的形态：hist 槽 OCR 瞎了（empty）、读不出型（other）或裁切猜
+		// （crop-guess）。review-lab 第四轮的两个漏网：iwasneverthere
+		// （hist empty，auto 92%）、Archi（crop-guess×2，fast 82%），都是
+		// 你的驳回/复审。
+		if (r.Kind == "career" || r.Kind == "crop-guess" || r.Kind == "empty" || r.Kind == "other") &&
+			(h.Kind == "empty" || h.Kind == "other" || h.Kind == "crop-guess") {
+			out = append(out, "hist槽缺勋章墙")
 		}
 		// 两槽判型器都认不出来。empty 不是「空图」，是 tiebreak 走到底都没
 		// 命中的兜底 —— 86 行字读出来了但既无赛季行也无计数器也无硬词，

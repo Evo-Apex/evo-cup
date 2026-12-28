@@ -597,3 +597,127 @@ HTTP 层：
 「两槽都判不出型」硬规则把 387 人全推进 manual 档 70%，页面上一样的看不出异常。
 所以 `no-ocr` 这个 kind 是必须的 —— 让「没证据」和「有证据说图里没字」在数据上
 分得开，`errorReason` 也要写进去。
+## v2.7：review-lab 四轮 109 张反标回灌（2026-12-28）
+
+review-lab 侧用同一批语料转了四轮预审板：审核员在板上对 109 张逐张点
+「机器判对不对 + 处置（通过/驳回/复审）」，102/105 判出卡对，识别率 97%。
+四轮批次 30+30+24+25 全覆盖，无重叠。规则回灌 Go 引擎，两处真改动：
+
+**① app 赛季徽章墙不算第三方（xhm8180）**
+
+第三方 app 截图拆两半。带 S28-S31 赛季徽章的（xhm8180 的 app 页：
+S31 铂金I / S30 钻石IV / S29 铂金IV / S28）本身就是历史段位证据，tp 路
+改投 badge-wall，tiebreak 直接定 badge-wall；不带的（En0ugh 的「我的传奇 /
+当前装备英雄 / 排位地图」）才走 third-party 压 manual。v2.6 之前两种都是
+third-party——xhm8180 被当缺勋章压进人工档，审核员点通过的那张。
+
+判据 `S\d{2}` 一个正则。sb 为真时 tp 路不制造分歧票（Ballots 只有一路
+投 badge-wall），split 不炸。
+
+**② career-noseason 进缺勋章硬规则**
+
+「两槽都是生涯页」原来只认 `h.Kind == "career"`。hist 槽是连赛季行都没
+读出来的生涯页（career-noseason）时漏掉——review-lab 第四轮 16 张驳回
+（ikun2542/AsuK4/TGKS…）全是 rank 有排位数据、hist 是裸生涯页的形态。
+v2.7 起 `career` 和 `career-noseason` 都算。
+
+**v2.6 已经覆盖、这次确认不用动的**：
+
+- seasonRe 两个方向（`第30赛季：排位` / `赛季30:分赛`）——GGbonddd/271/sutuan
+  的 `第 N 赛季：` 格式原生就吃；
+- NavTokens 已含边框/开场台词/击杀台词/追踪器/姿势/徽章——rancor 型拼接图
+  （生涯面板 + 徽章墙导航行）的 nav 票够用；
+- 同图 → manual 档硬拦截——manfall1/LUZaLID/zhouzhou8/plz 那批同图+拼接
+  全进人工档，审核员自己给终判；
+- 第三方路径 —— En0ugh 的 tp=3（战绩/排位地图/社区）压 manual；
+- rank 槽破译天机/诸神烙印/破天機 → hardRules ① 压 manual —— rapeterwu/
+  DOYOUKNOWNONO/rain_king 那批顶替。
+
+**回归 harness**：`.tmp/review-lab/regress_v27.py` 拿四轮 109 张的处置当
+ground truth，对 selftest 的 tier 分桶：通过 → 期望 auto/fast，驳回/复审 →
+期望 manual（look 算人档容忍）。`go run ./cmd/preaudit-selftest -all -json`
+出 JSON，脚本 diff。
+
+**③ N/N 计数器过 nav 闸（v2.7b）**
+
+第一版回归（109 张处置 vs tier）暴露：31 张你点通过的被压进 manual/look，
+其中 15 张是「两槽都是生涯页」——Go 的五路投票把**真勋章墙**判成了 career。
+徽章墙侧边栏只读出 6-7 个导航词时（边框|姿势|徽章|追踪器|开场台词|击杀台词），
+nav 票要 >= 8 才投，realBadge 不成立，career 路（击杀/对局数图例 + 数据/账户
+进度 tab）1 票抢走判型。
+
+修法：N/N 计数器（拥有 N/总数，两数相等且 2..40）是勋章墙的直接证据，
+不过 nav>=8 的闸，counter 的 3 票单独成立 realBadge。RrYY7 型驳回的 hist
+（纯生涯页，经验值 14583/2800 这种 3-5 位比不触发相等条件）没有 N/N
+计数器，不会误翻。canpu/Iamback/hyunwoo/Wa7s/sutuan/SUUSU 六张翻回
+badge-wall，落 auto/fast。
+
+**④ hist 槽缺勋章墙硬规则（v2.7b）**
+
+第一版回归的另外两个漏网方向——你驳回/复审、Go 却给 auto/fast：
+
+| 用户 | 你的处置 | v2.7 判 | 形态 |
+| --- | --- | --- | --- |
+| iwasneverthere | 复审（拼接图） | auto 92% | rank career + hist empty |
+| Archi | 驳回 | fast 82% | crop-guess × 2 |
+
+「两槽都是生涯页」只认 hist 是 career/career-noseason；hist 槽 OCR 瞎了
+（empty）、读不出型（other）或裁切猜（crop-guess）时漏掉。v2.7b 起
+`r.Kind == career && h.Kind ∈ {empty, other, crop-guess}` → 「hist槽缺勋章墙」
+压 manual。
+
+**回归判据**（regress_v27.py）：通过 → 期望 auto/fast；驳回/复审 → 期望
+manual（look 算人档容忍）。第一版：pass 31 压人档（③ 修 6 张，其余是
+你点开图自己通过的拼接图/同图/徽章墙无计数器形态，flag 工作不算漏）、
+rej/manual 漏 2（④ 修）。
+
+**③④ 的第二次修正（v2.7c）**：第二版回归暴露两处——
+
+- xhm8180 翻成 empty：app 页 tp 词只读出 1 个（头部没有战绩/社区），
+  `tp >= 2` 够不着。改 `tp >= 1 && sb && hard == 0 → badge-wall`。
+  S\d{2} 在纯生涯页上不出现（赛季行是「第31赛季」不是 S31），闸安全。
+- Archi 还是 fast 82%：两槽都 crop-guess，④ 原来只认 r.Kind == career。
+  扩到 r ∈ {career, crop-guess, empty, other} × h ∈ {empty, other, crop-guess}
+  → 「hist槽缺勋章墙」。两槽都判不出勋章墙的形态全压 manual。
+
+第三次修正：xhm8180 的 app 页 tp 词是 0 个（头部没有战绩/社区/排位地图），
+`tp >= 1` 还是够不着。闸改成 `sb && hard == 0 → badge-wall`，tp 词数不参与。
+S\d{2} 在纯生涯页不出现（赛季行是「第31赛季」不是 S31），En0ugh 的 app 页
+没有 S 号，仍走 third-party。
+
+### (career, empty) 63 人：v2.6 的 false-auto 金矿（v2.7d 终检）
+
+未判 429 人里 manual 112，其中 (career, empty) 占 63。抽 6 张直接打 sidecar：
+
+| 用户 | hist | 行数 | 内容 |
+| --- | --- | --- | --- |
+| 11111 | 1551x990 | 11 | 公会/app 页 |
+| 4everrr | 726x678 | 0 | 纯图无字 |
+| 6767 | 1920x1080 | 7 | 分赛计数 |
+| 7o_o7___7o_o7 | 1741x1108 | 15 | app 页 |
+| aian | 1920x1080 | 9 | app：排位 67/7 651/51 |
+| akagi | 1971x1038 | 10 | app：APEX击杀数 1581 |
+
+**empty 不是 0 行，是 tiebreak 走到底没命中**——app 统计页没有 tp 词表
+（战绩/社区/排位地图 一个没有）、没有赛季行、没有 N/N 计数器、没有生涯硬词。
+v2.6 没有规则认它，rank 槽 career 100 分直接把 conf 顶到 auto——**63 个
+hist 槽是 app 页或纯图的提交，v2.6 全部自动通过**。v2.7 的「hist槽缺勋章墙」
+把它们压进 manual，审核员打开看见 app 页或空图再判。4everrr 那种 0 行纯图
+也在里面。
+
+这是回灌最值钱的一条：不是修了 109 张里的 2 个漏网，是未判 cohort 里
+63 个 false-auto 一次性进队列。
+
+### v2.7d 终检（477 人全量）
+
+| 档 | v2.6 | v2.7d | 变化 |
+| --- | --- | --- | --- |
+| auto | 230 | 226 | -4 |
+| fast | 119 | 68 | -51 |
+| look | 64 | 48 | -16 |
+| manual | 64 | 135 | +71 |
+
+manual 翻倍全是「hist 槽判不出勋章墙」该开的队：63 个 (career, empty) +
+Archi 型 crop-guess×2 + career-noseason。109 张反标侧：通过 31 张 auto/fast
++ 31 张 look/manual（拼接 mixed / 同图 / 无计数器徽章墙——flag 工作，你点开
+自己通过）；驳回 40/40 manual；复审 6/6 人档。**false auto/fast 清零。**

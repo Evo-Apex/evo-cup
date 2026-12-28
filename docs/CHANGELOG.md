@@ -1,5 +1,23 @@
 # ApexNexus 更新记录
 
+## v35.19.9 — 波 P121：预审引擎 v2.7——四轮 109 张反标回灌（2026-12-28）
+
+- **① app 赛季徽章墙不算第三方**：`S\d{2}` 命中且 hard==0 → tiebreak 定 badge-wall。xhm8180 的 S28-S31 四季徽章从 third-party 翻成勋章墙证据（auto 100%）；En0ugh 的 app 页没有 S 号，仍走 third-party 压 manual。闸不看 tp 词数——xhm8180 的 app 页一个 tp 词都没读出来。
+
+- **② career-noseason 进缺勋章规则**：hist 槽连赛季行都没读出来的生涯页，和 career 一样算「两槽都是生涯页」——review-lab 第四轮 16 张驳回的形态。
+
+- **③ N/N 计数器过 nav 闸**：徽章墙侧边栏只读出 6-7 个导航词时 realBadge 不成立，career 路 1 票抢走判型——第一版回归 15 张你点通过的徽章墙全被判成 career。counter 的 3 票现在单独成立 realBadge；RrYY7 型纯生涯页没有 N/N 计数器（经验值 14583/2800 是 3-5 位比，不触发相等条件），不误翻。
+
+- **④ hist槽缺勋章墙硬规则**：r ∈ {career, crop-guess, empty, other} × h ∈ {empty, other, crop-guess} → manual。修掉两个漏网：iwasneverthere（hist empty，auto 92%）、Archi（crop-guess×2，fast 82%）。
+
+- **回灌回归**：109 张处置 vs tier——驳回 40/40 manual、复审 6/6 人档、**false auto/fast 清零**；通过 31 张 auto/fast + 31 张 look/manual（拼接 mixed / 同图 / 无计数器徽章墙，flag 工作，审核员点开自己通过）。
+
+- **(career, empty) 63 人**：未判 cohort 的 false-auto 金矿——hist 槽是 app 统计页（K/D、APEX击杀数）或纯图无字，没有 tp 词表、没有赛季行、没有计数器。empty 不是 0 行，是 tiebreak 走到底没命中；v2.6 没有规则认它，rank 槽 career 把 conf 顶到 auto，63 个全部自动通过。v2.7 一次进队列。
+
+- **全量 477**：auto 226 / fast 68 / look 48 / manual 135（v2.6：230/119/64/64）。manual 翻倍全是「hist 槽判不出勋章墙」该开的队。
+
+- **验证**：`go vet` 净 · selftest 四轮快照 `selftest_v27{,b,c,d}.json` · 回归 harness `.tmp/review-lab/regress_v27.py` · 规则文档 [PREAUDIT.md](PREAUDIT.md) v2.7 三节。
+
 ## v35.19.8 — 波 P118.5：杯赛页站点原生化重写（2026-12-28）
 
 - **从「嵌入」到「重铸」**：P118.4 的蓝白岛退场，整页改用站点设计语言——皮 token（bg-panel/border-line/text-ember）、clip-notch 斜切、font-display、PageHeader 语汇。素材原封不动：hero 场景图、杯赛字标、致动 mark、示例名单、报名演示逻辑。
