@@ -757,7 +757,38 @@ func (s *Service) CupMe(user *model.User) (*CupMeView, error) {
 		return nil, err
 	}
 	if len(entries) > 0 {
-		view.Entry = &entries[0]
+		e := entries[0]
+		// 波 P124.2：self 单报名后队员进进出出，单里的 players 是报名时刻
+		// 的快照——杯页已经 live 拉 team_members,这里用同一份 live 数据
+		// 重排,两个源不再对不上（captain 按当前队长排前）。
+		if e.Source == model.CupEntrySourceSelf && view.Team != nil && len(view.Members) > 0 {
+			live := make([]model.CupPlayer, 0, len(view.Members))
+			capNick := ""
+			for _, m := range view.Members {
+				nick := m.Nickname
+				if nick == "" {
+					nick = m.Username
+				}
+				if m.Role == string(model.MemberCaptain) || (capNick == "" && m.UserID == view.Team.CaptainID) {
+					capNick = nick
+				}
+				live = append(live, model.CupPlayer{Nick: nick})
+			}
+			// captain 排首位
+			for i, p := range live {
+				if p.Nick == capNick {
+					live[0], live[i] = live[i], live[0]
+					break
+				}
+			}
+			e.Players = live
+			if capNick != "" {
+				e.CaptainNick = capNick
+			}
+			view.Entry = &e
+		} else {
+			view.Entry = &e
+		}
 	}
 
 	var regs []model.Registration
@@ -864,5 +895,24 @@ func (s *Service) RegisterCupEntry(user *model.User, in CupRegisterInput) (*mode
 	if err := s.DB.Create(entry).Error; err != nil {
 		return nil, ErrFromDB(err, "报名写入失败")
 	}
+	// 波 P124.2：站内报名通知管理员——名单流有 P120b,站内流不能没人知道。
+	s.notifySelfRegistration(entry)
 	return entry, nil
+}
+
+// notifySelfRegistration 波 P124.2：站内 self 单落库后踢一脚所有 admin。
+// 通知失败不拦报名——人已经报上了,通知是锦上添花。
+func (s *Service) notifySelfRegistration(entry *model.CupEntry) {
+	var admins []model.User
+	if err := s.DB.Model(&model.User{}).
+		Where("role = ?", model.RoleAdmin).
+		Limit(50).Find(&admins).Error; err != nil {
+		return
+	}
+	title := "站内报名 · " + entry.TeamName
+	body := entry.TeamName + "（" + entry.TeamTag + "）从杯页自己报了进来,共 " +
+		fmt.Sprint(len(entry.Players)) + " 人——去杯赛名单看看。"
+	for _, a := range admins {
+		_ = s.Notify(a.ID, NotifyCupEntry, title, body, "/admin/cup-entries")
+	}
 }

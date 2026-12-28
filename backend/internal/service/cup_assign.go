@@ -297,6 +297,17 @@ func (s *Service) UnassignCupTeams(in CupAssignInput) (int64, error) {
 	if len(teamIDs) == 0 {
 		return 0, nil
 	}
+	// 波 P124.2：撤场是硬删 Registration——打过比赛再撤,比赛结果悬空,
+	// 总榜重算时队凭空消失。有赛果的场先拦住,要撤先清赛果。
+	var played int64
+	if err := s.DB.Model(&model.MatchResult{}).
+		Where("tournament_id = ? AND team_id IN ?", t.ID, teamIDs).
+		Count(&played).Error; err != nil {
+		return 0, ErrFromDB(err, "检查赛果失败")
+	}
+	if played > 0 {
+		return 0, BadRequest("这支队在「%s」已经有赛果了——撤单前先清掉比赛结果", t.Title)
+	}
 	res := s.DB.Where("tournament_id = ? AND team_id IN ? AND status = ?",
 		t.ID, teamIDs, model.RegConfirmed).Delete(&model.Registration{})
 	if res.Error != nil {
