@@ -29,6 +29,7 @@ const TYPE_LABELS: Record<string, string> = {
   ep_adjusted: "EP 调整",
   shop_order: "商城订单",
   shop_restock: "补货通知",
+  cup_entry: "赛事名单",
 };
 
 function typeLabel(type: string): string {

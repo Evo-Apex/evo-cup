@@ -33,6 +33,9 @@ const (
 	NotifyOverstatRejected = "overstat_rejected"
 	// 落点抽好了（随机跳点的结果，或选点的顺序），发给队长。
 	NotifyLanding = "landing"
+	// 合作赛事名单单（波 P120b）：赛事组退回或加备注时，退回全隊、
+	// 只加备注给队长——甲方赛事的玩家从通知中心点回杯页看备注。
+	NotifyCupEntry = "cup_entry"
 )
 
 const (

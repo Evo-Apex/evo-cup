@@ -211,6 +211,11 @@ type CupEntryUpdateInput struct {
 }
 
 func (s *Service) UpdateCupEntry(id string, in CupEntryUpdateInput) error {
+	// 波 P120b：改之前先留一份旧照——状态/备注变没变、退回时通知谁，都靠它。
+	var before model.CupEntry
+	_ = s.DB.Select("id", "team_name", "status", "admin_note", "built_team_id", "built_user_ids").
+		First(&before, "id = ?", id).Error
+
 	updates := map[string]any{}
 	if note := strings.TrimSpace(in.AdminNote); note != "" || in.AdminNote == "" {
 		updates["admin_note"] = truncateRunes(strings.TrimSpace(in.AdminNote), 300)
@@ -231,7 +236,51 @@ func (s *Service) UpdateCupEntry(id string, in CupEntryUpdateInput) error {
 	if res.RowsAffected == 0 {
 		return model.ErrNotFound
 	}
+	s.notifyCupEntryUpdate(&before, in)
 	return nil
+}
+
+// notifyCupEntryUpdate 波 P120b：名单单被赛事组动了之后告诉玩家。
+// 规则对齐报名审核那套：退回 → 全隊都该知道（同「移出报名」的理由）；
+// 只加/改备注 → 只发队长（BuiltUserIDs[0] 是开通时的第一个账号 = 队长）。
+// 未开通的名单单队长还不在平台上，解析不出收件人就安静跳过。
+func (s *Service) notifyCupEntryUpdate(before *model.CupEntry, in CupEntryUpdateInput) {
+	if before == nil || before.ID == "" {
+		return
+	}
+	note := strings.TrimSpace(in.AdminNote)
+	newStatus := model.CupEntryStatus(strings.TrimSpace(in.Status))
+	noteChanged := note != before.AdminNote
+	statusChanged := newStatus != "" && newStatus != before.Status
+	if !noteChanged && !statusChanged {
+		return
+	}
+	rejected := newStatus == model.CupEntryRejected
+	if !rejected && !noteChanged {
+		return // 只是 collected↔provisioned 状态翻动、没有新备注——不打扰人
+	}
+
+	var recipients []string
+	if rejected && before.BuiltTeamID != "" {
+		recipients = s.teamMemberUserIDs(before.BuiltTeamID)
+	} else if len(before.BuiltUserIDs) > 0 {
+		recipients = []string{before.BuiltUserIDs[0]}
+	}
+	if len(recipients) == 0 {
+		return
+	}
+
+	title := "合作赛事名单 · " + before.TeamName
+	body := "赛事组更新了名单单的处理结果。"
+	if rejected {
+		body = "名单单被赛事组退回，请联系赛事组确认原因。"
+	}
+	if note != "" {
+		body += " 赛事组备注：" + note
+	}
+	for _, uid := range recipients {
+		_ = s.Notify(uid, NotifyCupEntry, title, body, "/worlds-edge-cup")
+	}
 }
 
 func (s *Service) DeleteCupEntry(id string) error {
@@ -615,7 +664,13 @@ type CupMeView struct {
 // CupMe 汇总当前登录玩家的杯赛视角：我的队、采集单、报名、系列赛事。
 // 未在任何队 / 队没有采集单时对应字段为 null，前端各板块自行降级。
 func (s *Service) CupMe(user *model.User) (*CupMeView, error) {
-	view := &CupMeView{EventKey: CupEventKey}
+	// 两个 slice 在这里就落成空值：早退路径（没队）也保证序列化成 [] 不是 null——
+	// 前端 CupPanels 直接 .length，null 就是 RENDER/ERROR 那一屏。
+	view := &CupMeView{
+		EventKey:          CupEventKey,
+		Registrations:     []model.Registration{},
+		SeriesTournaments: []model.Tournament{},
+	}
 
 	var memberships []model.TeamMember
 	if err := s.DB.Where("user_id = ?", user.ID).Order("joined_at").Find(&memberships).Error; err != nil {

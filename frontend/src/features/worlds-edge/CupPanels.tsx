@@ -253,11 +253,11 @@ function TeamPanels({ me }: { me: CupMe }) {
         </div>
       )}
 
-      {me.registrations.length > 0 && (
+      {(me.registrations ?? []).length > 0 && (
         <div className="paper cup-card">
           <h3>报名与反馈</h3>
           <ul className="cup-regs">
-            {me.registrations.map((r) => (
+            {(me.registrations ?? []).map((r) => (
               <li key={r.id}>
                 <Link to={`/tournaments/${r.tournament?.slug ?? r.tournament?.id ?? ""}`}>{r.tournament?.title ?? "赛事"}</Link>
                 <span className="cup-chips">
@@ -271,12 +271,12 @@ function TeamPanels({ me }: { me: CupMe }) {
         </div>
       )}
 
-      {me.isCaptain && me.seriesTournaments.length > 0 && (
+      {me.isCaptain && (me.seriesTournaments ?? []).length > 0 && (
         <div className="paper cup-card">
           <h3>系列赛事 · 队长报名</h3>
           <p className="cup-sub">队长从这里进赛事报名;队员看进度就好。</p>
           <ul className="cup-series">
-            {me.seriesTournaments.map((t) => (
+            {(me.seriesTournaments ?? []).map((t) => (
               <li key={t.id}>
                 <div>
                   <strong>{t.title}</strong>

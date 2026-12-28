@@ -257,7 +257,7 @@ export default function CupEntries() {
                     <div>{e.captainNick}</div>
                     {e.captainContact && <div className="text-[11px] text-muted">{e.captainContact}</div>}
                   </TD>
-                  <TD>{e.players.map((p) => p.nick).join("、") || "—"}</TD>
+                  <TD>{(e.players ?? []).map((p) => p.nick).join("、") || "—"}</TD>
                   <TD>
                     <StatusChip status={e.status} />
                   </TD>
