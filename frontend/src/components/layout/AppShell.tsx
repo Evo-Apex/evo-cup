@@ -273,12 +273,13 @@ function EmberFooter() {
   );
 }
 
-/** EVO：黑 / 白 / 蓝 三平面横条，0 圆角、左对齐大字号 */
-function EvoFooter() {
+/** EVO：黑 / 白 / 蓝 三平面横条，0 圆角、左对齐大字号。
+ *  cupPage：世界尽头杯路由——三平面换合作方的杯子调色（见 index.css footer[data-cup]）。 */
+function EvoFooter({ cupPage = false }: { cupPage?: boolean }) {
   const cupOn = cupVisible(useAuthStore.getState().user?.role);
   const brand = useBrand();
   return (
-    <footer className="relative border-t border-line/70">
+    <footer className="relative border-t border-line/70" data-cup={cupPage || undefined}>
       <div className="mx-auto w-full max-w-[1680px] border-x border-line/60">
         <div className="grid grid-cols-12">
           {/* 平面一 · 黑（亮色模式下自动反转为白底黑字） */}
@@ -751,7 +752,7 @@ export function AppShell() {
         <AnnouncementPopup />
         <InvitePopup />
 
-        {skin === "ember" ? <EmberFooter /> : skin === "evo" ? <EvoFooter /> : <ApexFooter />}
+        {skin === "ember" ? <EmberFooter /> : skin === "evo" ? <EvoFooter cupPage={inCup} /> : <ApexFooter />}
       </div>
     </div>
   );

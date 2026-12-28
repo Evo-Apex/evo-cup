@@ -622,6 +622,28 @@
   --evo-hairline: color-mix(in srgb, var(--bg) 34%, transparent);
 }
 
+/* 波 P118.6：杯赛页的页脚——三平面换世界尽头杯调色板
+   （墨=深蓝 / 纸=纸白 / 蓝=杯蓝），容器放开 1680 上限跟内容区一起满宽。 */
+footer[data-cup] > div {
+  max-width: none;
+  border-inline-width: 0;
+}
+footer[data-cup] .evo-plane-ink {
+  background-color: #083b86;
+  color: #f1faff;
+  --evo-hairline: rgb(241 250 255 / 0.24);
+}
+footer[data-cup] .evo-plane-paper {
+  background-color: #f1faff;
+  color: #11386e;
+  --evo-hairline: rgb(17 56 110 / 0.16);
+}
+footer[data-cup] .evo-plane-blue {
+  background-color: #1061d5;
+  color: #f1faff;
+  --evo-hairline: rgb(241 250 255 / 0.3);
+}
+
 /* 平面内部的分隔线：永远用当前平面的对置色，不会在纸上画出看不见的线 */
 .evo-hairline {
   border-color: var(--evo-hairline, var(--line));
