@@ -66,6 +66,13 @@ PY
 fi
 
 cd "$DIR"
+if [ ! -f "$DIR/tools/ocr-sidecar/app.py" ]; then
+  echo '= tools/ocr-sidecar 不在（老 zip 铺设包没带），从 raw 拉三个文件'
+  mkdir -p "$DIR/tools/ocr-sidecar"
+  for f in Dockerfile app.py requirements.txt; do
+    curl -fsSL -o "$DIR/tools/ocr-sidecar/$f" "https://raw.githubusercontent.com/YtMour/ApexNexus/main/tools/ocr-sidecar/$f"
+  done
+fi
 echo '=== build + up ocr-sidecar（首跑 pip 装 onnxruntime，几分钟）==='
 docker compose up -d --build ocr-sidecar
 echo '=== 重建 api 带上 PREAUDIT_OCR env ==='
