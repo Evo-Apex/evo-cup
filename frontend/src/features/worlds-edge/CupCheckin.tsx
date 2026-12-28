@@ -97,6 +97,24 @@ function ImageSlot({
   );
 }
 
+/** 波 P126.2：独立单页壳——不进 AppShell,自带深色杯赛身份头。 */
+function StandaloneFrame({ children, sub }: { children: React.ReactNode; sub: string }) {
+  return (
+    <div className="min-h-screen bg-[#0a1424]">
+      <header className="border-b border-white/10 bg-[#0d1830]">
+        <div className="mx-auto flex max-w-[960px] items-center gap-3 px-5 py-4">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#3b82f6] text-sm font-black text-white">E</span>
+          <div>
+            <p className="text-sm font-black tracking-[0.2em] text-white">EVO CUP</p>
+            <p className="text-[10px] text-[#7d93b5]">{sub}</p>
+          </div>
+        </div>
+      </header>
+      {children}
+    </div>
+  );
+}
+
 const inputCls =
   "h-10 w-full rounded-lg border border-[#c8d8f0] bg-white px-3 text-sm text-[#1a2b4a] outline-none placeholder:text-[#9ab0d0] focus:border-[#3b82f6]";
 const labelCls = "mb-1 block text-xs font-bold text-[#3d5578]";
@@ -157,6 +175,7 @@ export default function CupCheckin() {
 
   if (result) {
     return (
+      <StandaloneFrame sub="世界尽头杯 · 战队报名">
       <div className="mx-auto w-full max-w-[640px] px-4 py-14">
         <div className="rounded-2xl border border-[#d8e4f8] bg-white p-8 text-center shadow-[0_8px_30px_rgba(59,130,246,0.08)]">
           <div className="text-4xl">✅</div>
@@ -180,10 +199,12 @@ export default function CupCheckin() {
           </button>
         </div>
       </div>
+      </StandaloneFrame>
     );
   }
 
   return (
+    <StandaloneFrame sub="世界尽头杯 · 战队报名">
     <div className="mx-auto w-full max-w-[720px] px-4 py-10 sm:py-14">
       <div className="mb-8 text-center">
         <div className="text-3xl font-black tracking-wide text-[#1a2b4a]">
@@ -300,5 +321,6 @@ export default function CupCheckin() {
         <p className="text-center text-xs text-[#8aa0c0]">同队标重复提交 = 覆盖更新；已开通的队改名单请联系赛事组。</p>
       </div>
     </div>
+    </StandaloneFrame>
   );
 }

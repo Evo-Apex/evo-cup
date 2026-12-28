@@ -32,6 +32,24 @@ const IMG_LABELS: { key: keyof CheckinEntry; label: string }[] = [
   { key: "historyRankShotUrl", label: "历史段位" },
 ];
 
+/** 波 P126.2：独立单页壳——不进 AppShell,自带深色杯赛身份头。 */
+function StandaloneFrame({ children, sub }: { children: React.ReactNode; sub: string }) {
+  return (
+    <div className="min-h-screen bg-[#0a1424]">
+      <header className="border-b border-white/10 bg-[#0d1830]">
+        <div className="mx-auto flex max-w-[960px] items-center gap-3 px-5 py-4">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#3b82f6] text-sm font-black text-white">E</span>
+          <div>
+            <p className="text-sm font-black tracking-[0.2em] text-white">EVO CUP</p>
+            <p className="text-[10px] text-[#7d93b5]">{sub}</p>
+          </div>
+        </div>
+      </header>
+      {children}
+    </div>
+  );
+}
+
 const statusMeta: Record<string, { label: string; cls: string }> = {
   collected: { label: "待开通", cls: "bg-[#fff7e0] text-[#a07818] border-[#eeda9a]" },
   provisioned: { label: "已开通", cls: "bg-[#e8f8ee] text-[#2a7d45] border-[#b8e2c5]" },
@@ -53,6 +71,7 @@ export default function CupCheckinSubmissions() {
   const items = q.data?.items ?? [];
 
   return (
+    <StandaloneFrame sub="世界尽头杯 · 提交审核">
     <div className="mx-auto w-full max-w-[960px] px-4 py-10">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -122,5 +141,6 @@ export default function CupCheckinSubmissions() {
         })}
       </div>
     </div>
+    </StandaloneFrame>
   );
 }

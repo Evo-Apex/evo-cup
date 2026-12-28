@@ -111,8 +111,6 @@ export default function App() {
             {/* 波 P118.3：杯赛页搬进站内布局——站点导航 / 页脚 / 主题壳都在，
                 杯赛自己的蓝白提案身份收在内容区里（原独立单页浮在壳外）。 */}
             <Route path={cupPath} element={<CupGate />} />
-            <Route path="cup-checkin" element={<CupCheckin />} />
-            <Route path="cup-checkin/submissions" element={<CupCheckinSubmissions />} />
             <Route index element={<Home />} />
             <Route path="tournaments" element={<Tournaments />} />
             <Route path="tournaments/:id/drop" element={<LandingRedirect />} />
@@ -157,6 +155,10 @@ export default function App() {
               </RequireAuth>
             }
           />
+        {/* 波 P126.2：收集页独立单页——浮在 AppShell 外,无站点导航页脚,
+            二维码扫进来就是它自己。 */}
+        <Route path="/cup-checkin" element={<CupCheckin />} />
+        <Route path="/cup-checkin/submissions" element={<CupCheckinSubmissions />} />
         <Route path="/login" element={<AuthPage mode="login" />} />
           <Route path="/register" element={<AuthPage mode="register" />} />
           <Route path="/evo/*" element={<ThemeEntry skin="evo" />} />
