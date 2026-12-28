@@ -429,6 +429,24 @@ function TeamRegisterCard() {
   );
 }
 
+/** 有队无单用户的「报进杯赛」按钮——复用 register 端点。 */
+function SelfRegisterButton({ teamId }: { teamId: string }) {
+  const qc = useQueryClient();
+  const mut = useMutation({
+    mutationFn: () => api.post("/cup/entries/register", { teamId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["cup-me"] });
+      toast.success("已报进世界尽头杯");
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  return (
+    <button className="btn gold" type="button" disabled={mut.isPending} onClick={() => mut.mutate()}>
+      报进世界尽头杯
+    </button>
+  );
+}
+
 /** 我的战队 + 反馈面板 + 队长报名区。 */
 function TeamPanels({ me }: { me: CupMe }) {
   const entry = me.entry;
@@ -492,7 +510,12 @@ function TeamPanels({ me }: { me: CupMe }) {
               {entry.status === "rejected" && <p className="cup-note cup-note-off">名单资料被退回,等赛事组联系修改。</p>}
             </>
           )}
-          {!entry && <p className="cup-note">名单还没导入或你的队不在本批名单里——账号已开通,资料先完善起来。</p>}
+          {!entry && (
+            <div className="cup-form">
+              <p className="cup-note">名单里还没有这支队——直接在杯页报进来,赛事组会在名单台账看到。</p>
+              <SelfRegisterButton teamId={me.team.id} />
+            </div>
+          )}
         </div>
       ) : (
         <TeamRegisterCard />

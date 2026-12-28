@@ -83,6 +83,7 @@ function StatusChip({ status }: { status: CupEntry["status"] }) {
 export default function CupEntries() {
   const qc = useQueryClient();
   const [status, setStatus] = useState("");
+  const [source, setSource] = useState("");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState(50);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
@@ -93,8 +94,8 @@ export default function CupEntries() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const listQ = useQuery({
-    queryKey: qk.admin("cup-entries", `${status}|${page}|${size}`),
-    queryFn: () => api.get<{ items: CupEntry[]; total: number }>(`/admin/cup-entries?status=${status}&page=${page}&size=${size}`),
+    queryKey: qk.admin("cup-entries", `${status}|${source}|${page}|${size}`),
+    queryFn: () => api.get<{ items: CupEntry[]; total: number }>(`/admin/cup-entries?status=${status}&source=${source}&page=${page}&size=${size}`),
   });
 
   const entries = listQ.data?.items ?? [];
@@ -165,6 +166,21 @@ export default function CupEntries() {
               <option value="collected">待开通</option>
               <option value="provisioned">已开通</option>
               <option value="rejected">已退回</option>
+            </select>
+          
+          </ToolbarField>
+          <ToolbarField label="来源">
+            <select
+              value={source}
+              onChange={(e) => {
+                setSource(e.target.value);
+                setPage(1);
+              }}
+              className="h-8 rounded-md border border-line bg-panel px-2 text-xs"
+            >
+              <option value="">全部</option>
+              <option value="roster">甲方名单</option>
+              <option value="self">站内报名</option>
             </select>
           </ToolbarField>
           <div className="ml-auto flex items-center gap-2">

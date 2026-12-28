@@ -17,6 +17,7 @@ type cupEntryHandler struct{ svc *service.Service }
 func (h *cupEntryHandler) list(c *gin.Context) {
 	entries, total, err := h.svc.ListCupEntries(
 		c.Query("status"),
+		c.Query("source"),
 		queryInt(c, "page", 1),
 		queryInt(c, "size", 50),
 	)

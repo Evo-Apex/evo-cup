@@ -1052,6 +1052,8 @@ const (
 	// （internal/upload/store.go 的 defaultPublicPrefix），
 	// 否则「刚上传成功的队徽」会被自己的白名单挡下来。
 	teamUploadPrefix = "/uploads/"
+	// teamAssetPrefix 是 web 镜像内的一级静态队徽目录（波 P124.1）。
+	teamAssetPrefix = "/assets/"
 )
 
 // UpdateTeamInput 是 PATCH /api/teams/:id 的入参。
@@ -1128,8 +1130,11 @@ func normalizeTeamLogoURL(raw string) (string, error) {
 	if len([]rune(logo)) > teamLogoMaxRunes {
 		return "", BadRequest("队徽地址最多 %d 个字符", teamLogoMaxRunes)
 	}
-	if strings.HasPrefix(logo, teamUploadPrefix) {
-		// 站内路径不允许出现上跳段：静态目录只服务 uploads 下的子目录，
+	// 波 P124.1：/assets/ 是前端打包进 web 镜像的一级队徽（杯赛 15 队），
+	// 和 /uploads/ 一样是站内可信路径——不开这个口子,杯赛队队长在编辑
+	// 框里看到自己的 /assets 队徽、原样保存反而 400。
+	if strings.HasPrefix(logo, teamUploadPrefix) || strings.HasPrefix(logo, teamAssetPrefix) {
+		// 站内路径不允许出现上跳段：静态目录只服务这两个前缀下的子目录，
 		// 放行 ".." 等于给出一个探测服务器任意文件的字符串入口。
 		if strings.Contains(logo, "..") {
 			return "", BadRequest("队徽地址不合法")
@@ -1169,12 +1174,17 @@ func teamUpdateColumns(team *model.Team, in UpdateTeamInput) (map[string]any, er
 	columns := make(map[string]any, 4)
 
 	if in.Name != nil {
-		name, err := normalizeTeamName(*in.Name)
-		if err != nil {
-			return nil, err
-		}
-		if name != team.Name {
-			columns["name"] = name
+		// 波 P124.1：队名没动就跳过校验——开通链建的中文队名（曙光列车）
+		// 本来就不符合 ^[A-Za-z]{3,24}$，队长改个队徽不该被队名校验连坐。
+		// 改名时才要求合规（新名字进记分表/字幕，口径不变）。
+		if strings.TrimSpace(*in.Name) != team.Name {
+			name, err := normalizeTeamName(*in.Name)
+			if err != nil {
+				return nil, err
+			}
+			if name != team.Name {
+				columns["name"] = name
+			}
 		}
 	}
 	if in.Tag != nil {

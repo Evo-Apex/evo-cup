@@ -185,7 +185,7 @@ func truncateRunes(s string, n int) string {
 
 // ---- 列表与维护 ----
 
-func (s *Service) ListCupEntries(status string, page, size int) ([]model.CupEntry, int64, error) {
+func (s *Service) ListCupEntries(status, source string, page, size int) ([]model.CupEntry, int64, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -195,6 +195,9 @@ func (s *Service) ListCupEntries(status string, page, size int) ([]model.CupEntr
 	q := s.DB.Model(&model.CupEntry{})
 	if st := model.CupEntryStatus(strings.TrimSpace(status)); st != "" {
 		q = q.Where("status = ?", st)
+	}
+	if src := strings.TrimSpace(source); src != "" {
+		q = q.Where("source = ?", src)
 	}
 	var total int64
 	q.Count(&total)
@@ -322,7 +325,8 @@ type CupExportRow struct {
 // ExportCupEntriesCSV 把已开通条目的账号密码导出成分发清单。
 // 明文只在 BuiltCreds 留档里有，hash 反推不出来——这就是分发闭环的落点。
 func (s *Service) ExportCupEntriesCSV(eventKey string) ([]byte, error) {
-	q := s.DB.Where("status = ?", model.CupEntryProvisioned)
+	// 波 P124.1：分发清单发回甲方，站内 self 单没有开通凭据，混进去是空行。
+	q := s.DB.Where("status = ? AND source = ?", model.CupEntryProvisioned, model.CupEntrySourceRoster)
 	if ek := strings.TrimSpace(eventKey); ek != "" {
 		q = q.Where("event_key = ?", ek)
 	}
@@ -704,7 +708,22 @@ func (s *Service) CupMe(user *model.User) (*CupMeView, error) {
 		return nil, err
 	}
 	if len(myTeams) > 0 {
+		// 波 P124.1：玩家在多支队里时，优先挑有杯赛单的那支——
+		// Order("name") 是字母序，杯赛队中文名排在后面就选错了。
 		pick := myTeams[0]
+		var entryTeams []string
+		s.DB.Model(&model.CupEntry{}).Where("event_key = ? AND built_team_id IN ?", CupEventKey, teamIDs).
+			Distinct().Pluck("built_team_id", &entryTeams)
+		entrySet := map[string]bool{}
+		for _, id := range entryTeams {
+			entrySet[id] = true
+		}
+		for _, t := range myTeams {
+			if entrySet[t.ID] {
+				pick = t
+				break
+			}
+		}
 		view.Team = &pick
 		for _, m := range memberships {
 			if m.TeamID == pick.ID {
@@ -791,6 +810,14 @@ func (s *Service) RegisterCupEntry(user *model.User, in CupRegisterInput) (*mode
 			return &existing, nil
 		}
 		return nil, BadRequest("这支队在赛事组名单里——报名的事找赛事组确认")
+	}
+	// 波 P124.1：名单单可能还没开通（collected 单 built_team_id 是空的），
+	// 上面的查法漏掉——同队名再堵一层，否则甲方名单和站内报名各拿一行单。
+	var nameClash model.CupEntry
+	err = s.DB.Where("event_key = ? AND team_name = ?", CupEventKey, team.Name).
+		Order("updated_at DESC").First(&nameClash).Error
+	if err == nil && nameClash.Source != model.CupEntrySourceSelf {
+		return nil, BadRequest("名单里有一支同名的队——报名的事找赛事组确认")
 	}
 
 	// 队员现拉：队长排第一，其余进 players。
