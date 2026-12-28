@@ -1,5 +1,15 @@
 # ApexNexus 更新记录
 
+## v35.25.0 — 波 P128：EP 结算四张基础分表、出场问题跳过、手动发放（2026-12-29）
+
+MINOR：生产三张截图——金属杯 1 组 / 2 组、常规训练赛 #2，预览全被出场问题拦死：53 / 51 / 57 人匹配，本次净变动 0 EP、已结算 0；金属杯场 profile 列显示「常规赛」；设计稿基础分表三行（赛点制 / 常规赛 / 金属杯）右列才是新口径。
+
+- **四张基础分表**：`ep_settings` 加 `familyBases`（jsonb，regular / match_point / metal / metal_match_point 四键 × 九名次段），默认值取设计稿右列（金属杯赛点制按金属杯 ×1.2 取整）；`epEffectiveBases` 按 profile 查表，残缺回旧 `bases`。四个兜底倍率回 1，家族差异进表；旧行没有 `familyBases` 时仍按 bases × 倍率 走，已结算的旧账不回溯。
+- **出场问题跳过 + 补排名**：`previewEP` 的 Issues 从字符串变结构化 `EPIssue{key,text,overstatId,teamId,name}`；未绑定、不在报名阵容、出场局数、队伍没匹配到最终排名、多编号五类带 key，确认载荷加 `waived` + `ranks`（队伍 ID → 1–99 的名次），跳过的人不发也不拦，快照进 `ep_settlements.waived / rank_overrides`；预览同收 `?waive=` 与 `?ranks=`，勾完实时出差额。标题带「金属杯」但免审开关没开的，Notes 提醒不拦确认。
+- **手动发放**：`/admin/ep/adjust` 加可选 `tournamentId`，流水原因挂赛事名；结算页新增手动发放块——查选手、填变动与原因，幂等编号沿用旧流程。
+- **前端**：结算设置改四行 × 九列基础分表 + 行末兜底倍率（旧行按 bases × 倍率 摊开）；结算页问题列表带勾选框、rank 问题带补排名输入、Notes 灰字提醒。
+- **验证**：go test 全绿（带 `EP_TEST_DATABASE_URL` 的 postgres 集成：四表、waive 跳过、补排名、http 层确认）；vitest 140；版本闸 13/13。
+
 ## v35.24.2 — 波 P126.8.1：路由守卫白名单补收集页——CI 红修复（2026-12-28）
 
 PATCH：release #142/#143 两条 CI 红——`TestEveryWriteRouteRequiresLogin` 抓到 `POST /api/cup/checkin` 是写接口却没登录。收集页本来就是队长匿名表单（队标即门禁、上传限 2MB 图片），路由是设计成公开的，缺的是守卫测试白名单里那两行。

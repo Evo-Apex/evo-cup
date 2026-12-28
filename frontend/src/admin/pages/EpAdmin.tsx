@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Search } from "lucide-react";
@@ -11,7 +11,7 @@ import { EpOperations } from "./EpOperations";
 import { useAuthStore } from "@/store/auth";
 import { Modal } from "@/features/shop/Modal";
 import { dateOf, ep, shopRequestId } from "@/features/shop/data";
-import type { EPPreview, EPWallet } from "@/features/shop/types";
+import type { EPIssue, EPPreview, EPWallet } from "@/features/shop/types";
 
 type Contest = { id: string; slug: string; title: string; startsAt: string; revision: number };
 const contestRef = (t: Contest) => dateOf(t.startsAt, true) + " · " + (t.slug || t.id);
@@ -40,6 +40,8 @@ function Grid({ cols, children }: { cols: string[]; children: ReactNode }) {
   );
 }
 
+const rankRe = /^[1-9][0-9]?$/;
+
 function Settlement() {
   const query = useQueryClient();
   const manager = useAuthStore((s) => s.user?.id);
@@ -47,6 +49,9 @@ function Settlement() {
   const [multiplier, setMultiplier] = useState("");
   const [reason, setReason] = useState("");
   const [confirm, setConfirm] = useState<EPPreview>();
+  // 波 P128：勾了跳过的出场问题 + 手工补的名次，都进预览 query 和确认载荷。
+  const [waived, setWaived] = useState<string[]>([]);
+  const [rankDraft, setRankDraft] = useState<Record<string, string>>({});
   const events = useQuery({
     queryKey: ["admin", "ep", "events", manager],
     queryFn: () => api.get<{ items: Contest[] }>("/admin/ep/tournaments"),
@@ -58,24 +63,87 @@ function Settlement() {
   const id = list?.some((t) => t.id === selected) ? selected : "";
   const reviewed = list?.find((t) => t.id === confirm?.tournamentId);
   const rateOK = !multiplier || (+multiplier >= 0.01 && +multiplier <= 100 && /^\d+(\.\d{1,2})?$/.test(multiplier));
+  const ranks = Object.fromEntries(
+    Object.entries(rankDraft).filter(([, v]) => rankRe.test(v)).map(([k, v]) => [k, Number(v)]),
+  );
+  const ranksParam = Object.entries(ranks).map(([k, v]) => k + ":" + v).join(",");
   const preview = useQuery({
-    queryKey: ["admin", "ep", "preview", manager, id, multiplier],
-    queryFn: () =>
-      api.get<EPPreview>(
-        `/admin/ep/tournaments/${id}/preview${multiplier ? "?multiplier=" + Number(multiplier) : ""}`,
-      ),
+    queryKey: ["admin", "ep", "preview", manager, id, multiplier, waived.join(","), ranksParam],
+    queryFn: () => {
+      const qs = new URLSearchParams();
+      if (multiplier) qs.set("multiplier", multiplier);
+      if (waived.length) qs.set("waive", waived.join(","));
+      if (ranksParam) qs.set("ranks", ranksParam);
+      const suffix = qs.size ? "?" + qs.toString() : "";
+      return api.get<EPPreview>(`/admin/ep/tournaments/${id}/preview${suffix}`);
+    },
     enabled: !!id && rateOK,
     retry: false,
   });
   const p = preview.data;
   const custom = !!p && p.defaultMultiplier != null && p.multiplier !== p.defaultMultiplier;
-  const reasonNeeded = !!p?.revision || custom;
+  const reasonNeeded = !!p?.revision || custom || waived.length > 0 || ranksParam !== "";
+  const issues = p?.issues ?? [];
+  const blocking = issues.filter((i) => !i.key);
+  const waivable = useMemo(() => {
+    const seen = new Map<string, EPIssue & { n: number }>();
+    for (const i of issues) {
+      if (!i.key) continue;
+      const cur = seen.get(i.key);
+      if (cur) cur.n += 1;
+      else seen.set(i.key, { ...i, n: 1 });
+    }
+    return [...seen.values()];
+  }, [issues]);
+  const toggleWaive = (key: string) =>
+    setWaived((w) => (w.includes(key) ? w.filter((k) => k !== key) : [...w, key]));
+  // 手动发放：跳过或单独补发的人走这条，流水挂赛事名。
+  const [gTerm, setGTerm] = useState("");
+  const [gKeyword, setGKeyword] = useState("");
+  const [gTarget, setGTarget] = useState<Player>();
+  const [gDelta, setGDelta] = useState("");
+  const [gReason, setGReason] = useState("");
+  const [gKey, setGKey] = useState("");
+  const gScope = "manual:" + manager + ":" + gTarget?.id;
+  const gUsers = useQuery({
+    queryKey: ["admin", "ep", "grant-users", manager, gKeyword],
+    queryFn: () => api.get<{ items: Player[] }>("/admin/ep/users?q=" + encodeURIComponent(gKeyword)),
+    enabled: true,
+  });
+  const grant = useShopMutation({
+    mutationFn: () => {
+      trackID(gScope, gKey);
+      return api.post("/admin/ep/adjust", {
+        userId: gTarget!.id,
+        delta: Number(gDelta),
+        reason: gReason.trim(),
+        requestId: gKey,
+        tournamentId: id,
+      });
+    },
+    onSuccess: () => {
+      forgetID(gScope, gKey);
+      toast.success("手动发放已写入流水");
+      setGKey("");
+      setGTarget(undefined);
+      setGDelta("");
+      setGReason("");
+      void query.invalidateQueries({ queryKey: ["admin", "ep"] });
+      void query.invalidateQueries({ queryKey: ["shop"] });
+    },
+    onError: (e) => {
+      if (!(e instanceof ApiError && e.code === "not_sent")) forgetID(gScope, gKey);
+      toast.error(e.message);
+    },
+  });
   const submit = useShopMutation({
     mutationFn: (snapshot: EPPreview) =>
       api.post<EPPreview>(`/admin/ep/tournaments/${snapshot.tournamentId}/confirm`, {
         multiplier: snapshot.multiplier,
         token: snapshot.token,
         reason: reason.trim(),
+        waived,
+        ranks,
       }),
     onSuccess: () => {
       toast.success("已记录 EP 结算和选手流水");
@@ -103,6 +171,8 @@ function Settlement() {
               setSelected(e.target.value);
               setReason("");
               setMultiplier("");
+              setWaived([]);
+              setRankDraft({});
             }}
           >
             {!events.data?.items.length && <option>{events.isPending ? "正在加载…" : "暂无符合条件的赛事"}</option>}
@@ -159,9 +229,42 @@ function Settlement() {
             ))}
           </div>
           {p.issues?.length > 0 && (
-            <ul className="mx-5 mb-4 list-disc space-y-1 border-l-2 border-warning bg-panel-2 px-7 py-3 text-sm">
-              {p.issues.map((v, i) => (
-                <li key={i}>{v}</li>
+            <div className="mx-5 mb-4 space-y-2 border-l-2 border-warning bg-panel-2 px-5 py-3 text-sm">
+              {blocking.map((i, n) => (
+                <p key={"block:" + n}>{i.text}</p>
+              ))}
+              {waivable.map((i) => {
+                const off = waived.includes(i.key ?? "");
+                return (
+                  <div key={i.key} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={off} onChange={() => toggleWaive(i.key ?? "")} />
+                      <span className={off ? "text-muted line-through" : ""}>
+                        {i.text}
+                        {i.n > 1 ? `（×${i.n}）` : ""}
+                      </span>
+                    </label>
+                    {i.key?.startsWith("rank:") && i.teamId && (
+                      <label className="flex items-center gap-2 text-muted">
+                        或手工补排名
+                        <input
+                          aria-label={"补 " + i.name + " 的名次"}
+                          className={input + " w-20"}
+                          inputMode="numeric"
+                          value={rankDraft[i.teamId] ?? ""}
+                          onChange={(e) => setRankDraft((r) => ({ ...r, [i.teamId!]: e.target.value }))}
+                        />
+                      </label>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {(p.notes?.length ?? 0) > 0 && (
+            <ul className="mx-5 mb-4 list-disc space-y-1 border-l-2 border-line px-7 py-3 text-sm text-muted">
+              {(p.notes ?? []).map((n, i) => (
+                <li key={i}>{n}</li>
               ))}
             </ul>
           )}
@@ -185,7 +288,7 @@ function Settlement() {
           <div className="flex flex-wrap items-end justify-between gap-3 border-t border-line p-5">
             {reasonNeeded && p.canConfirm ? (
               <label className="grid grow gap-2 text-sm">
-                {p.revision ? "更正原因" : "使用自定义倍率的原因"}
+                {p.revision ? "更正原因" : waived.length > 0 || ranksParam ? "跳过或补排名的原因" : "结算原因"}
                 {custom && (
                   <span className="text-warning">
                     本场赛制默认 ×{p.defaultMultiplier}，请确认 ×{p.multiplier} 已向选手公布。
@@ -214,6 +317,83 @@ function Settlement() {
               {p.revision ? "确认更正" : "确认发放 EP"}
             </button>
           </div>
+          <div className="border-t border-line p-5">
+            <h3 className="font-semibold">手动发放</h3>
+            <p className="mt-1 text-sm text-muted">
+              跳过的人、出场对不上的人从这里补发；流水挂这场赛事的名字，选手在流水里看得到。
+            </p>
+            <form
+              className="mt-3 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setGKeyword(gTerm.trim());
+                setGTarget(undefined);
+              }}
+            >
+              <input
+                aria-label="查找手动发放选手"
+                className={input + " flex-1"}
+                maxLength={64}
+                placeholder="账号、昵称或用户 ID"
+                value={gTerm}
+                onChange={(e) => setGTerm(e.target.value)}
+              />
+              <button className={btn} type="submit">
+                查找
+              </button>
+            </form>
+            {(gUsers.data?.items?.length ?? 0) > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {(gUsers.data?.items ?? []).map((u) => (
+                  <button
+                    key={u.id}
+                    className={btn + (gTarget?.id === u.id ? " border-ember text-ember" : "")}
+                    onClick={() => setGTarget(gTarget?.id === u.id ? undefined : u)}
+                  >
+                    {u.nickname || u.username}
+                  </button>
+                ))}
+              </div>
+            )}
+            {gUsers.error && <p className="mt-3 text-sm text-warning">{gUsers.error.message}</p>}
+            {gTarget && (
+              <div className="mt-4 flex flex-wrap items-end gap-3">
+                <label className="grid gap-2 text-sm">
+                  EP 变动
+                  <input
+                    className={input + " w-32"}
+                    type="number"
+                    min={-100000}
+                    max={100000}
+                    step={1}
+                    value={gDelta}
+                    onChange={(e) => setGDelta(e.target.value)}
+                    placeholder="可为负"
+                  />
+                </label>
+                <label className="grid grow gap-2 text-sm">
+                  原因
+                  <input
+                    className={input}
+                    maxLength={200}
+                    value={gReason}
+                    onChange={(e) => setGReason(e.target.value)}
+                    placeholder="1～200 字，选手可见"
+                  />
+                </label>
+                <button
+                  className={primary}
+                  disabled={grant.isPending || !gDelta || Number(gDelta) === 0 || !gReason.trim() || !id}
+                  onClick={() => {
+                    setGKey(crypto.randomUUID());
+                    grant.mutate();
+                  }}
+                >
+                  {grant.isPending ? "发放中…" : `发放 ${signed(Number(gDelta) || 0)} EP 给 ${gTarget.nickname || gTarget.username}`}
+                </button>
+              </div>
+            )}
+          </div>
         </>
       )}
       {confirm && (
@@ -227,6 +407,12 @@ function Settlement() {
             {signed(confirm.rows.reduce((n, r) => n + r.delta, 0))} EP。确认后仅可通过追加流水更正。
           </p>
           {reason && <p className="mb-4 break-words text-sm text-muted">{reason}</p>}
+          {(waived.length > 0 || ranksParam !== "") && (
+            <p className="mb-4 text-sm text-muted">
+              {waived.length > 0 ? `跳过 ${waived.length} 项出场问题，` : ""}
+              {ranksParam !== "" ? "手工补了部分队伍的名次。" : ""}确认后仅可通过追加流水更正。
+            </p>
+          )}
           <button
             className={primary + " w-full"}
             disabled={submit.isPending || !reviewed || p?.token !== confirm.token || preview.isError}
@@ -463,16 +649,17 @@ const PROFILE_LABELS: Record<string, string> = {
 interface EPSettingView {
   id: number;
   bases: number[];
+  familyBases?: Record<string, number[]>;
   multipliers: Record<string, number>;
   updatedAt: string;
   updatedBy: string;
 }
 
-/** 结算设置（波 P126）：名次段基础分 + 四个倍率 profile 的手动入口。
+/** 结算设置（波 P126，P128 改四张表）：每个 profile 一张九段基础分表 + 兜底倍率。
  *
- *  倍率 profile 的两轴：赛制（常规 / 赛点制）× 家族（常规赛 / 金属杯）。
- *  金属杯的识别是赛事上的「金属杯免审」开关——免审本来就只开在金属杯赛事上。
- *  单场覆盖仍走赛事结算页的倍率输入；这里改的是默认值。 */
+ *  设计稿三行（赛点制 / 常规赛 / 金属杯）就是四张表的右列口径；金属杯赛点制
+ *  按金属杯 ×1.2 取整。旧行没有 familyBases 时，页面按 bases × 倍率 摊出四张表，
+ *  保存后倍率回 1，家族差异留在表里。单场临时覆盖仍走结算页的倍率输入。 */
 function SettlementSettings() {
   const query = useQueryClient();
   const manager = useAuthStore((s) => s.user?.id);
@@ -481,21 +668,38 @@ function SettlementSettings() {
     queryFn: () => api.get<{ setting: EPSettingView }>(`/admin/ep/settings`),
   });
   const s = loaded.data?.setting;
-  const [bases, setBases] = useState<string[]>([]);
+  const [family, setFamily] = useState<Record<string, string[]>>({});
   const [mults, setMults] = useState<Record<string, string>>({});
   useEffect(() => {
     if (!s) return;
-    setBases(s.bases.map(String));
-    setMults(Object.fromEntries(Object.entries(s.multipliers).map(([k, v]) => [k, String(v)])));
+    const seeded: Record<string, string[]> = {};
+    for (const key of Object.keys(PROFILE_LABELS)) {
+      const stored = s.familyBases?.[key];
+      if (stored?.length === 9) seeded[key] = stored.map(String);
+      else if (key === "regular") seeded[key] = s.bases.map(String);
+      else seeded[key] = s.bases.map((b) => String(Math.round(b * (s.multipliers[key] ?? 1))));
+    }
+    setFamily(seeded);
+    setMults(
+      Object.fromEntries(
+        Object.entries(s.multipliers).map(([k, v]) => [k, s.familyBases ? String(v) : "1"]),
+      ),
+    );
   }, [s]);
   const dirty =
     !!s &&
-    (bases.some((b, i) => b !== String(s.bases[i])) ||
-      Object.entries(mults).some(([k, v]) => v !== String(s.multipliers[k])));
+    (Object.entries(family).some(([k, row]) =>
+      row.some((b, i) => {
+        const stored = s.familyBases?.[k]?.[i];
+        const base = stored ?? (k === "regular" ? s.bases[i] : Math.round(s.bases[i] * (s.multipliers[k] ?? 1)));
+        return b !== String(base);
+      }),
+    ) || Object.entries(mults).some(([k, v]) => v !== String(s.familyBases ? s.multipliers[k] : 1)));
   const save = useShopMutation({
     mutationFn: () =>
       api.put<{ setting: EPSettingView }>(`/admin/ep/settings`, {
-        bases: bases.map(Number),
+        bases: (family["regular"] ?? []).map(Number),
+        familyBases: Object.fromEntries(Object.entries(family).map(([k, row]) => [k, row.map(Number)])),
         multipliers: Object.fromEntries(Object.entries(mults).map(([k, v]) => [k, Number(v)])),
       }),
     onSuccess: () => {
@@ -511,45 +715,50 @@ function SettlementSettings() {
   return (
     <div className="space-y-6 p-5">
       <div>
-        <h3 className="font-semibold">名次段基础分</h3>
+        <h3 className="font-semibold">名次段基础分（按 profile 四张表）</h3>
         <p className="mt-1 text-sm text-muted">
-          常规赛口径的九个名次段基础分；金属杯与赛点制靠下面的倍率 profile 拉开，不再各存一张表。
+          命中哪个 profile 查哪张表；行末的 × 是兜底倍率，单场临时覆盖仍走结算页的倍率输入。
+          金属杯的识别看赛事的「金属杯免审」开关。
         </p>
-        <div className="mt-3 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-9">
-          {bandLabels.map((label, i) => (
-            <label key={label} className="grid gap-1 text-sm">
-              <span className="text-muted">{label}</span>
-              <input
-                className={input}
-                type="number"
-                min={1}
-                max={100000}
-                value={bases[i] ?? ""}
-                onChange={(e) => setBases((b) => b.map((v, j) => (j === i ? e.target.value : v)))}
-              />
-            </label>
-          ))}
-        </div>
-      </div>
-      <div>
-        <h3 className="font-semibold">倍率 profile</h3>
-        <p className="mt-1 text-sm text-muted">
-          结算时按「赛制 × 家族」命中一档；金属杯看赛事的「金属杯免审」开关。单场临时覆盖仍走结算页的倍率输入。
-        </p>
-        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mt-3 space-y-3">
           {Object.entries(PROFILE_LABELS).map(([key, label]) => (
-            <label key={key} className="grid gap-1 text-sm">
-              <span className="text-muted">{label}</span>
-              <input
-                className={input}
-                type="number"
-                min={0.01}
-                max={100}
-                step={0.01}
-                value={mults[key] ?? ""}
-                onChange={(e) => setMults((m) => ({ ...m, [key]: e.target.value }))}
-              />
-            </label>
+            <div key={key} className="grid gap-2 border border-line bg-panel-2 p-3 lg:grid-cols-[8rem_1fr_6rem]">
+              <div className="self-center text-sm font-semibold">{label}</div>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-9">
+                {bandLabels.map((band, i) => (
+                  <label key={band} className="grid gap-1 text-xs">
+                    <span className="text-muted">{band}</span>
+                    <input
+                      aria-label={label + " " + band}
+                      className={input}
+                      type="number"
+                      min={1}
+                      max={100000}
+                      value={family[key]?.[i] ?? ""}
+                      onChange={(e) =>
+                        setFamily((f) => ({
+                          ...f,
+                          [key]: (f[key] ?? []).map((v, j) => (j === i ? e.target.value : v)),
+                        }))
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+              <label className="grid gap-1 text-xs">
+                <span className="text-muted">兜底倍率</span>
+                <input
+                  aria-label={label + " 兜底倍率"}
+                  className={input}
+                  type="number"
+                  min={0.01}
+                  max={100}
+                  step={0.01}
+                  value={mults[key] ?? ""}
+                  onChange={(e) => setMults((m) => ({ ...m, [key]: e.target.value }))}
+                />
+              </label>
+            </div>
           ))}
         </div>
       </div>

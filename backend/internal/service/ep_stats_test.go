@@ -77,15 +77,15 @@ func TestEPStatsPostgres(t *testing.T) {
 	must(err)
 	settle := func(rate float64) {
 		t.Helper()
-		p, err := s.PreviewEP(admin, event, &rate)
+		p, err := s.PreviewEP(admin, event, &rate, nil, nil)
 		must(err)
 		_, err = s.ConfirmEP(admin, event, EPConfirmation{Token: p.Token, Multiplier: &rate, Reason: "核对赛事差额"})
 		must(err)
 	}
 	settle(1.5)
-	check(EPStats{Accounts: 7, Available: 1390, Spent: 60, Credited: 1475, Corrected: 25, Entries: 16, Settlements: 1})
+	check(EPStats{Accounts: 7, Available: 3325, Spent: 60, Credited: 3410, Corrected: 25, Entries: 16, Settlements: 1})
 	settle(1)
-	check(EPStats{Accounts: 7, Available: 1045, Spent: 60, Credited: 1475, Corrected: 370, Entries: 23, Settlements: 1})
+	check(EPStats{Accounts: 7, Available: 2335, Spent: 60, Credited: 3410, Corrected: 1015, Entries: 23, Settlements: 1})
 	settle(1.5)
-	check(EPStats{Accounts: 7, Available: 1390, Spent: 60, Credited: 1820, Corrected: 370, Entries: 30, Settlements: 1})
+	check(EPStats{Accounts: 7, Available: 3325, Spent: 60, Credited: 4400, Corrected: 1015, Entries: 30, Settlements: 1})
 }

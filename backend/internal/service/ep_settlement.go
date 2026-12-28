@@ -21,20 +21,60 @@ import (
 
 type EPPreview struct {
 	model.EPSettlement
-	DefaultMultiplier float64  `json:"defaultMultiplier"`
+	DefaultMultiplier float64 `json:"defaultMultiplier"`
 	// Profile 是本场命中的倍率 profile 名（regular / match_point / metal /
 	// metal_match_point），Bases 是本场用的名次段基础分——都进快照与前端展示。
-	Profile           string   `json:"profile"`
-	Bases             []int    `json:"bases"`
-	Issues            []string `json:"issues"`
+	Profile string `json:"profile"`
+	Bases   []int  `json:"bases"`
+	// Issues 是拦截确认的问题：Key 空的拦全场；有 Key 的是某一队或某一人的出场
+	// 问题，前端可以勾「跳过」 waive 掉再确认（波 P128）。
+	Issues []EPIssue `json:"issues"`
+	// Notes 是提醒不拦确认，比如名字像金属杯但免审开关没开。
+	Notes             []string `json:"notes,omitempty"`
 	CanConfirm        bool     `json:"canConfirm"`
 	sourceFingerprint string
+}
+
+// EPIssue 一条结算问题。Key 是 waive 的凭据：出场局数 games:<编号>、
+// 队伍没匹配到排名 rank:<队伍ID>、未绑定 bind:<编号>、多编号 multi:<编号>、
+// 不在报名阵容 roster:<编号>。
+type EPIssue struct {
+	Key        string `json:"key,omitempty"`
+	Text       string `json:"text"`
+	OverstatID string `json:"overstatId,omitempty"`
+	TeamID     string `json:"teamId,omitempty"`
+	Name       string `json:"name,omitempty"`
 }
 
 type EPConfirmation struct {
 	Token      string   `json:"token"`
 	Multiplier *float64 `json:"multiplier"`
 	Reason     string   `json:"reason"`
+	// Waived 是勾了跳过的出场问题键；Ranks 是手工补的最终排名（队伍 ID → 名次）。
+	Waived []string       `json:"waived"`
+	Ranks  map[string]int `json:"ranks"`
+}
+
+func sortedWaived(waive map[string]bool) []string {
+	if len(waive) == 0 {
+		return nil
+	}
+	keys := make([]string, 0, len(waive))
+	for k := range waive {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func waiveSet(waived []string) map[string]bool {
+	set := make(map[string]bool, len(waived))
+	for _, k := range waived {
+		if k != "" {
+			set[k] = true
+		}
+	}
+	return set
 }
 
 // EPEvent 是管理员选场时需要的摘要，不加载赛事完整赛果和选手信息。
@@ -92,21 +132,21 @@ func epAward(r *model.EPResult, played int, multiplier float64, bases []int) {
 	r.Points = (scaled + denominator/2) / denominator
 }
 
-func (s *Service) PreviewEP(actor *model.User, tournamentID string, multiplier *float64) (*EPPreview, error) {
+func (s *Service) PreviewEP(actor *model.User, tournamentID string, multiplier *float64, waive []string, ranks map[string]int) (*EPPreview, error) {
 	if !s.CanManageEP(actor) {
 		return nil, Forbidden("无权结算 EP")
 	}
 	var p *EPPreview
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
 		var err error
-		p, err = previewEP(tx, tournamentID, multiplier, false)
+		p, err = previewEP(tx, tournamentID, multiplier, false, waive, ranks)
 		return err
 	}, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	return p, err
 }
 
 // 预览只读。确认时重算，不接受前端传来的名单、分数或旧版本。
-func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool) (*EPPreview, error) {
+func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool, waived []string, rankOverrides map[string]int) (*EPPreview, error) {
 	var event model.Tournament
 	q := tx.Where("id::text = ? OR slug = ?", id, id)
 	if lock {
@@ -130,24 +170,36 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool) (*EPPrevi
 	if err != nil {
 		return nil, err
 	}
+	waive := waiveSet(waived)
+	ranks := make(map[string]int, len(rankOverrides))
+	for team, v := range rankOverrides {
+		if team == "" || v < 1 || v > 99 {
+			return nil, BadRequest("手工补的最终排名要在 1 到 99")
+		}
+		ranks[team] = v
+	}
 	p := &EPPreview{EPSettlement: model.EPSettlement{
 		TournamentID: event.ID, Title: event.Title, Revision: last.Revision, Multiplier: rate, Rows: []model.EPResult{},
-	}, DefaultMultiplier: def, Profile: profile, Bases: set.Bases, Issues: []string{}}
+		Waived: sortedWaived(waive), RankOverrides: ranks,
+	}, DefaultMultiplier: def, Profile: profile, Bases: epEffectiveBases(set, profile), Issues: []EPIssue{}}
+	if strings.Contains(event.Title, "金属杯") && (profile == "regular" || profile == "match_point") {
+		p.Notes = append(p.Notes, fmt.Sprintf("标题看着是金属杯，但「金属杯免审」开关没开，profile 命中了 %s——要在赛事上开开关或单场覆盖倍率", profile))
+	}
 	if event.RewardType != model.RewardTypeEvoPoints {
-		p.Issues = append(p.Issues, "这场比赛未配置 EP 奖励")
+		p.Issues = append(p.Issues, EPIssue{Text: "这场比赛未配置 EP 奖励"})
 	}
 	if event.Status != model.TStatusFinished {
-		p.Issues = append(p.Issues, "请先完成赛事结算")
+		p.Issues = append(p.Issues, EPIssue{Text: "请先完成赛事结算"})
 	}
 	if event.Mode != model.ModeBattleRoyale {
-		p.Issues = append(p.Issues, "目前仅支持大逃杀赛果")
+		p.Issues = append(p.Issues, EPIssue{Text: "目前仅支持大逃杀赛果"})
 	}
 	var imp model.OverstatImport
 	if err := tx.Where("tournament_id = ?", event.ID).Limit(1).Find(&imp).Error; err != nil {
 		return nil, err
 	}
 	if !imp.Final || imp.Data == nil || imp.Data.Played <= 0 {
-		p.Issues = append(p.Issues, "请导入最终 Overstat 赛果")
+		p.Issues = append(p.Issues, EPIssue{Text: "请导入最终 Overstat 赛果"})
 	} else {
 		if imp.Fingerprint == "" {
 			imp.Fingerprint = overstatFingerprint(imp.Data)
@@ -155,11 +207,11 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool) (*EPPrevi
 		if used, err := epSourceTaken(tx, imp.Fingerprint, event.ID); err != nil {
 			return nil, err
 		} else if used {
-			p.Issues = append(p.Issues, epSourceUsed)
+			p.Issues = append(p.Issues, EPIssue{Text: epSourceUsed})
 		}
 		p.Played = imp.Data.Played
 		if len(imp.Data.Games) != p.Played {
-			p.Issues = append(p.Issues, "请补齐逐局 CSV，EP 不能按全员打满估算")
+			p.Issues = append(p.Issues, EPIssue{Text: "请补齐逐局 CSV，EP 不能按全员打满估算"})
 		}
 	}
 	if len(p.Issues) > 0 {
@@ -186,12 +238,12 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool) (*EPPrevi
 		return nil, err
 	}
 	if len(numbers) != p.Played {
-		p.Issues = append(p.Issues, "站内已完成局数与 Overstat 不符")
+		p.Issues = append(p.Issues, EPIssue{Text: "站内已完成局数与 Overstat 不符"})
 		return p, nil
 	}
 	for i, n := range numbers {
 		if n != i+1 || imp.Data.Games[i].Number != n {
-			p.Issues = append(p.Issues, "逐局序号重复或不完整，请核对导入文件")
+			p.Issues = append(p.Issues, EPIssue{Text: "逐局序号重复或不完整，请核对导入文件"})
 			return p, nil
 		}
 	}
@@ -200,7 +252,7 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool) (*EPPrevi
 		return nil, err
 	}
 	if view.RoundsPlayed != p.Played || view.Champion == nil || len(view.Rows) == 0 || !view.Rows[0].Champion {
-		p.Issues = append(p.Issues, "请先核实站内最终排名、冠军和实际局数")
+		p.Issues = append(p.Issues, EPIssue{Text: "请先核实站内最终排名、冠军和实际局数"})
 		return p, nil
 	}
 	ids := make([]string, 0, len(imp.Data.Players))
@@ -212,7 +264,7 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool) (*EPPrevi
 		Joins("JOIN users u ON u.id=p.user_id").Where("p.overstat_id IN ?", ids).Scan(&users).Error; err != nil {
 		return nil, err
 	}
-	p.fillRows(imp, roster, users, view.Rows)
+	p.fillRows(imp, roster, users, view.Rows, waive, ranks)
 	if len(p.Issues) > 0 {
 		return p, nil
 	}
@@ -236,7 +288,7 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool) (*EPPrevi
 		}
 		for _, row := range p.Rows {
 			if row.Delta < 0 && available[row.UserID] < -row.Delta {
-				p.Issues = append(p.Issues, fmt.Sprintf("%s 可用 EP 不足以扣回 %d EP，请先处理差额", row.Name, -row.Delta))
+				p.Issues = append(p.Issues, EPIssue{Text: fmt.Sprintf("%s 可用 EP 不足以扣回 %d EP，请先处理差额", row.Name, -row.Delta), Name: row.Name})
 			}
 		}
 	}
@@ -259,10 +311,12 @@ type epBinding struct{ OverstatID, UserID, Name string }
 
 // 按逐局选手 ID 计数，不读传奇记录（传奇名未知也算出场），不按同名猜账号。
 // 绑定、报名快照、已确认排名三者必须指向同一位选手和同一支参赛队。
-func (p *EPPreview) fillRows(imp model.OverstatImport, roster []model.Registration, users []epBinding, standings []scoring.Row) {
-	ranks := map[string]scoring.Row{}
+// 波 P128：waive 里勾过的出场问题不再拦全场；ranks 给没匹配到最终排名的队伍
+// 手工补一个名次，补过的队按补的名次发。
+func (p *EPPreview) fillRows(imp model.OverstatImport, roster []model.Registration, users []epBinding, standings []scoring.Row, waive map[string]bool, ranks map[string]int) {
+	standingsByID := map[string]scoring.Row{}
 	for _, r := range standings {
-		ranks[r.TeamID] = r
+		standingsByID[r.TeamID] = r
 	}
 	byTeam := map[string]map[string]bool{}
 	for _, reg := range roster {
@@ -287,7 +341,7 @@ func (p *EPPreview) fillRows(imp model.OverstatImport, roster []model.Registrati
 			pl, ok := players[member.ID]
 			sizes[member.Team]++
 			if !ok || pl.Team != member.Team || seen[member.ID] || sizes[member.Team] > overstat.TeamSize {
-				p.Issues = append(p.Issues, fmt.Sprintf("第 %d 局 %s 出场记录异常，请检查逐局文件", g.Number, member.Name))
+				p.Issues = append(p.Issues, EPIssue{Text: fmt.Sprintf("第 %d 局 %s 出场记录异常，请检查逐局文件", g.Number, member.Name)})
 				return
 			}
 			seen[member.ID] = true
@@ -295,24 +349,43 @@ func (p *EPPreview) fillRows(imp model.OverstatImport, roster []model.Registrati
 		}
 	}
 	used := map[string]bool{}
+	skip := func(key, text, overstatID, teamID, name string) {
+		if waive[key] {
+			return
+		}
+		p.Issues = append(p.Issues, EPIssue{Key: key, Text: text, OverstatID: overstatID, TeamID: teamID, Name: name})
+	}
 	for _, pl := range imp.Data.Players {
 		id := imp.Teams[pl.Team]
-		rank := ranks[id]
 		user := bind[pl.ID]
 		count := games[pl.ID]
+		rank, patched := standingsByID[id]
+		if ov, ok := ranks[id]; ok {
+			rounds := count
+			if rounds == 0 {
+				rounds = 1
+			}
+			rank = scoring.Row{TeamID: id, Name: pl.Team, Rank: ov, Rounds: rounds}
+			patched = true
+		}
 		switch {
 		case count == 0 && pl.Games == 0:
 			continue
 		case count != pl.Games || count <= 0 || count > p.Played:
-			p.Issues = append(p.Issues, pl.Name+" 出场局数不一致")
-		case id == "" || rank.Rank < 1 || rank.Rounds == 0:
-			p.Issues = append(p.Issues, pl.Team+" 未匹配有效的最终排名，请核对参赛队伍")
+			skip("games:"+pl.ID, pl.Name+" 出场局数不一致", pl.ID, id, pl.Name)
+			continue
+		case id == "" || (!patched && (rank.Rank < 1 || rank.Rounds == 0)):
+			skip("rank:"+id, pl.Team+" 未匹配有效的最终排名，请核对参赛队伍", pl.ID, id, pl.Team)
+			continue
 		case user.UserID == "":
-			p.Issues = append(p.Issues, pl.Name+" 未绑定有效账号")
+			skip("bind:"+pl.ID, pl.Name+" 未绑定有效账号", pl.ID, id, pl.Name)
+			continue
 		case used[user.UserID]:
-			p.Issues = append(p.Issues, user.Name+" 匹配到多个 Overstat 编号，请核对")
+			skip("multi:"+pl.ID, user.Name+" 匹配到多个 Overstat 编号，请核对", pl.ID, id, pl.Name)
+			continue
 		case !byTeam[id][user.UserID]:
-			p.Issues = append(p.Issues, user.Name+" 不在「"+rank.Name+"」报名阵容中")
+			skip("roster:"+pl.ID, user.Name+" 不在「"+rank.Name+"」报名阵容中", pl.ID, id, rank.Name)
+			continue
 		default:
 			used[user.UserID] = true
 			row := model.EPResult{UserID: user.UserID, Name: user.Name, TeamID: id, TeamName: rank.Name, Rank: rank.Rank, Games: count}
@@ -321,7 +394,7 @@ func (p *EPPreview) fillRows(imp model.OverstatImport, roster []model.Registrati
 		}
 	}
 	if len(p.Rows) == 0 && len(p.Issues) == 0 {
-		p.Issues = append(p.Issues, "未找到有效出场记录")
+		p.Issues = append(p.Issues, EPIssue{Text: "未找到有效出场记录"})
 	}
 }
 
@@ -363,7 +436,7 @@ func (s *Service) ConfirmEP(actor *model.User, id string, in EPConfirmation) (*E
 	in.Reason = strings.TrimSpace(in.Reason)
 	var result *EPPreview
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
-		p, err := previewEP(tx, id, in.Multiplier, true)
+		p, err := previewEP(tx, id, in.Multiplier, true, in.Waived, in.Ranks)
 		if err != nil {
 			return err
 		}
@@ -373,8 +446,8 @@ func (s *Service) ConfirmEP(actor *model.User, id string, in EPConfirmation) (*E
 		if utf8.RuneCountInString(in.Reason) > 200 {
 			return BadRequest("EP 结算原因最多 200 字")
 		}
-		if in.Reason == "" && (p.Revision > 0 || p.Multiplier != p.DefaultMultiplier) {
-			return BadRequest("更正 EP 或变更默认倍率须填写 1～200 字原因，选手可见")
+		if in.Reason == "" && (p.Revision > 0 || p.Multiplier != p.DefaultMultiplier || len(p.Waived) > 0 || len(p.RankOverrides) > 0) {
+			return BadRequest("更正 EP、变更默认倍率、跳过出场问题或手工补排名须填写 1～200 字原因，选手可见")
 		}
 		p.Revision++
 		p.ActorID = actor.ID
@@ -441,6 +514,13 @@ func (p *EPPreview) post(tx *gorm.DB, actor *model.User) error {
 			return err
 		}
 	}
-	svc.RecordAudit(actor, "ep.settle", "tournament", p.TournamentID, fmt.Sprintf("第 %d 次确认，倍率 ×%g（默认 ×%g），%s", p.Revision, p.Multiplier, p.DefaultMultiplier, p.Reason))
+	audit := fmt.Sprintf("第 %d 次确认，倍率 ×%g（默认 ×%g），%s", p.Revision, p.Multiplier, p.DefaultMultiplier, p.Reason)
+	if len(p.Waived) > 0 {
+		audit += fmt.Sprintf("，跳过 %d 项出场问题", len(p.Waived))
+	}
+	if len(p.RankOverrides) > 0 {
+		audit += fmt.Sprintf("，手工补排名 %d 队", len(p.RankOverrides))
+	}
+	svc.RecordAudit(actor, "ep.settle", "tournament", p.TournamentID, audit)
 	return nil
 }

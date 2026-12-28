@@ -59,7 +59,12 @@ type EPSettlement struct {
 	Token        string     `gorm:"size:64;not null" json:"token"`
 	ActorID      string     `gorm:"type:uuid;not null" json:"-"`
 	Reason       string     `gorm:"size:200;not null" json:"-"`
-	CreatedAt    time.Time  `gorm:"not null" json:"-"`
+	// Waived 是本次确认被跳过的出场问题（波 P128）：没绑定、不在报名阵容、
+	// 出场对不上、队伍没匹配到最终排名这几类，管理员勾了就不发也不拦。
+	Waived []string `gorm:"serializer:json;type:jsonb" json:"waived,omitempty"`
+	// RankOverrides 是手工补的最终排名（队伍 ID → 名次），给没匹配上排名的队伍发 EP 用。
+	RankOverrides map[string]int `gorm:"serializer:json;type:jsonb" json:"rankOverrides,omitempty"`
+	CreatedAt     time.Time      `gorm:"not null" json:"-"`
 }
 
 // EPSource 保留每一份已结算赛果的归属。重导会覆盖 Overstat 的旧记录，但不会释放其指纹。
@@ -72,11 +77,15 @@ type EPSource struct {
 // 名次段基础分 + 四个倍率 profile。结算确认时把当时的值快照进
 // EPSettlement 明细，改参数不回溯已结算的账。
 type EPSetting struct {
-	ID    int `gorm:"primaryKey;autoIncrement:false" json:"id"`
+	ID int `gorm:"primaryKey;autoIncrement:false" json:"id"`
 	// Bases 是九个名次段的基础分（第 1 / 2 / 3 / 4 / 5 / 6-7 / 8-10 / 11-15 / 16-20+），
 	// 常规赛口径；金属杯与赛点制靠倍率 profile 拉开，不再各存一张表。
 	Bases []int `gorm:"serializer:json;type:jsonb;not null" json:"bases"`
+	// FamilyBases 是四个 profile 各自的一张基础分表（波 P128，设计稿三行 × 九段，
+	// 右列口径）：命中哪个 profile 就查哪张表，查不到或残缺回 Bases。
+	FamilyBases map[string][]int `gorm:"serializer:json;type:jsonb" json:"familyBases,omitempty"`
 	// Multipliers 四个 profile：regular / match_point / metal / metal_match_point。
+	// 波 P128 起家族差异进 FamilyBases，这里默认全 1，只留作单场之外的兜底倍率。
 	Multipliers map[string]float64 `gorm:"serializer:json;type:jsonb;not null" json:"multipliers"`
 	UpdatedAt   time.Time          `json:"updatedAt"`
 	UpdatedBy   string             `gorm:"size:36;default:''" json:"updatedBy"`

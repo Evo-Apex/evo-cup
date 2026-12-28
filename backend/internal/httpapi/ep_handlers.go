@@ -3,10 +3,24 @@ package httpapi
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/YtMour/ApexNexus/backend/internal/service"
 	"github.com/gin-gonic/gin"
 )
+
+func splitCSV(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	out := make([]string, 0, 4)
+	for _, part := range strings.Split(raw, ",") {
+		if s := strings.TrimSpace(part); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
 
 func registerEPRoutes(api *gin.RouterGroup, svc *service.Service) {
 	private := api.Group("", authRequired(svc), func(c *gin.Context) {
@@ -110,7 +124,22 @@ func registerEPRoutes(api *gin.RouterGroup, svc *service.Service) {
 			}
 			rate = &n
 		}
-		p, err := svc.PreviewEP(currentUser(c), c.Param("id"), rate)
+		// 波 P128：waive=games:xx,rank:yy 跳过出场问题；ranks=队伍ID:名次 手工补排名。
+		waive := splitCSV(c.Query("waive"))
+		ranks := map[string]int{}
+		for _, pair := range splitCSV(c.Query("ranks")) {
+			team, raw, ok := strings.Cut(pair, ":")
+			if !ok || team == "" {
+				continue
+			}
+			n, err := strconv.Atoi(raw)
+			if err != nil {
+				respondError(c, service.BadRequest("手工补的最终排名要是整数"))
+				return
+			}
+			ranks[team] = n
+		}
+		p, err := svc.PreviewEP(currentUser(c), c.Param("id"), rate, waive, ranks)
 		if err != nil {
 			respondError(c, err)
 			return

@@ -157,22 +157,22 @@ func TestEPHTTPPostgres(t *testing.T) {
 	if preview["canConfirm"] != true || preview["revision"] != float64(0) {
 		t.Fatalf("应能确认首轮 EP %+v", preview)
 	}
-	body := fmt.Sprintf(`{"token":%q,"multiplier":1.5,"rows":[{"userId":%q,"points":9999}]}`, preview["token"], player)
+	body := fmt.Sprintf(`{"token":%q,"multiplier":1.5,"reason":"HTTP 层核对首轮","rows":[{"userId":%q,"points":9999}]}`, preview["token"], player)
 	send(adminToken, "POST", settle+"/confirm", body, 200)
 	list(1)
 	send(adminToken, "POST", settle+"/confirm", body, 409)
 	before := send(playerToken, "GET", "/api/me/ep?userId="+other, "", 200)
-	if before["available"] != float64(180) || before["userId"] != player || before["canManageEP"] != false {
-		t.Fatal("结算应按后端重算的 180 EP 到账，用户只看自己")
+	if before["available"] != float64(540) || before["userId"] != player || before["canManageEP"] != false {
+		t.Fatal("结算应按后端重算的 540 EP 到账，用户只看自己")
 	}
 	send(adminToken, "POST", adjust, fmt.Sprintf(`{"userId":%q,"delta":-50,"reason":"更正","requestId":%q}`, player, uuid.NewString()), 200)
 	after := send(adminToken, "GET", account+"?limit=1&offset=1", "", 200)
-	if after["available"] != float64(130) || after["total"] != float64(2) || len(after["items"].([]any)) != 1 {
+	if after["available"] != float64(490) || after["total"] != float64(2) || len(after["items"].([]any)) != 1 {
 		t.Fatal("管理员流水分页或余额错误")
 	}
 	totals := send(adminToken, "GET", stats, "", 200)
-	want := map[string]float64{"accounts": 7, "available": 985, "frozen": 0, "earned": 985, "spent": 0,
-		"credited": 1035, "corrected": 50, "entries": 8, "settlements": 1}
+	want := map[string]float64{"accounts": 7, "available": 2920, "frozen": 0, "earned": 2920, "spent": 0,
+		"credited": 2970, "corrected": 50, "entries": 8, "settlements": 1}
 	if len(totals) != len(want) {
 		t.Fatalf("概览只应包含全站汇总数，实际 %v", totals)
 	}

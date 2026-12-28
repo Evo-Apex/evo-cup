@@ -149,6 +149,14 @@ export interface EPWallet {
   total: number;
 }
 
+export interface EPIssue {
+  key?: string;
+  text: string;
+  overstatId?: string;
+  teamId?: string;
+  name?: string;
+}
+
 export interface EPPreview {
   tournamentId: string;
   defaultMultiplier: number;
@@ -159,7 +167,8 @@ export interface EPPreview {
   played: number;
   revision: number;
   token: string;
-  issues: string[];
+  issues: EPIssue[];
+  notes?: string[];
   canConfirm: boolean;
   rows: {
     userId: string;

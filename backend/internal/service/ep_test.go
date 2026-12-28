@@ -10,7 +10,7 @@ import (
 )
 
 func TestEPRatesAndAwards(t *testing.T) {
-	for profile, want := range map[string]float64{"regular": 1, "match_point": 1.5, "metal": 0.8, "metal_match_point": 1.2} {
+	for profile, want := range map[string]float64{"regular": 1, "match_point": 1, "metal": 1, "metal_match_point": 1} {
 		got, err := epRate(DefaultEPSetting().Multipliers[profile], 0, nil)
 		if err != nil || got != want {
 			t.Fatalf("%s: got %g, %v", profile, got, err)
@@ -24,9 +24,23 @@ func TestEPRatesAndAwards(t *testing.T) {
 			t.Fatalf("接受了无效倍率 %g", bad)
 		}
 	}
-	// 波 P126：名次段基础分查表，满场满倍率时每人领的就是基础分本身。
-	bases := DefaultEPSetting().Bases
-	for i, want := range []int64{120, 100, 87, 73, 67, 60, 60, 53, 53, 53, 47, 47, 47, 47, 47, 40, 40, 40, 40, 40} {
+	// 波 P128：四个 profile 各一张表，命中哪张查哪张；满场满倍率时每人领的就是表里的数。
+	setting := DefaultEPSetting()
+	for profile, want := range map[string]int64{
+		"regular":           240,
+		"match_point":       360,
+		"metal":             192,
+		"metal_match_point": 230,
+	} {
+		if got := epEffectiveBases(setting, profile)[0]; got != int(want) {
+			t.Fatalf("%s 第 1 名基础分应领 %d，实际 %d", profile, want, got)
+		}
+	}
+	if old := epEffectiveBases(setting, "nope")[0]; old != 240 {
+		t.Fatalf("认不出的 profile 应回常规赛表，实际 %d", old)
+	}
+	bases := setting.Bases
+	for i, want := range []int64{240, 200, 174, 146, 134, 120, 120, 106, 106, 106, 94, 94, 94, 94, 94, 80, 80, 80, 80, 80} {
 		r := model.EPResult{Rank: i + 1, Games: 6}
 		epAward(&r, 6, 1, bases)
 		if r.Points != want {
@@ -36,7 +50,7 @@ func TestEPRatesAndAwards(t *testing.T) {
 	for _, tc := range []struct {
 		rank, games int
 		want        int64
-	}{{1, 8, 180}, {1, 6, 135}, {1, 2, 45}, {2, 4, 75}, {10, 2, 20}} {
+	}{{1, 8, 360}, {1, 6, 270}, {1, 2, 90}, {2, 4, 150}, {10, 2, 40}} {
 		r := model.EPResult{Rank: tc.rank, Games: tc.games}
 		epAward(&r, 8, 1.5, bases)
 		if r.Points != tc.want {
@@ -80,12 +94,35 @@ func TestEPMissingOrAmbiguousParticipation(t *testing.T) {
 				Played: 1, Players: tc.players, Games: []overstat.Game{{Number: 1, Players: tc.game}},
 			}}
 			p := EPPreview{EPSettlement: model.EPSettlement{Played: 1, Multiplier: 1}}
-			p.fillRows(imp, roster, tc.bind, standings)
+			p.fillRows(imp, roster, tc.bind, standings, nil, nil)
 			if len(p.Issues) == 0 || p.CanConfirm {
 				t.Fatalf("应阻止发放 %+v", p)
 			}
 		})
 	}
+	// 波 P128：勾了跳过的未绑定玩家不再拦全场，同队绑定的人照发。
+	t.Run("跳过未绑定", func(t *testing.T) {
+		imp := model.OverstatImport{Teams: map[string]string{"A": "a"}, Data: &overstat.Match{
+			Played: 1, Players: []overstat.Player{player, {ID: "002", Team: "A", Games: 1}},
+			Games: []overstat.Game{{Number: 1, Players: []overstat.GamePlayer{member, {ID: "002", Team: "A"}}}},
+		}}
+		p := EPPreview{EPSettlement: model.EPSettlement{Played: 1, Multiplier: 1}}
+		p.fillRows(imp, roster, []epBinding{valid}, standings, map[string]bool{"bind:002": true}, nil)
+		if len(p.Issues) != 0 || len(p.Rows) != 1 || p.Rows[0].UserID != "u" {
+			t.Fatalf("跳过未绑定后应只剩一行：%+v", p)
+		}
+	})
+	// 波 P128：队伍没匹配到最终排名时，手工补的名次直接进发放。
+	t.Run("手工补排名", func(t *testing.T) {
+		imp := model.OverstatImport{Teams: map[string]string{"A": "a"}, Data: &overstat.Match{
+			Played: 1, Players: []overstat.Player{player}, Games: []overstat.Game{{Number: 1, Players: []overstat.GamePlayer{member}}},
+		}}
+		p := EPPreview{EPSettlement: model.EPSettlement{Played: 1, Multiplier: 1}}
+		p.fillRows(imp, roster, []epBinding{valid}, nil, map[string]bool{}, map[string]int{"a": 16})
+		if len(p.Issues) != 0 || len(p.Rows) != 1 || p.Rows[0].Rank != 16 || p.Rows[0].Points != 80 {
+			t.Fatalf("补排名后应发 16-20+ 档：%+v", p)
+		}
+	})
 }
 
 func TestEPDifferencesIncludeReassignedPlayers(t *testing.T) {
@@ -111,7 +148,7 @@ func TestEPAdminRights(t *testing.T) {
 		if _, err := s.AdjustEP(u, EPAdjustment{}); AsAppError(err).Status != 403 {
 			t.Errorf("手动操作越权")
 		}
-		if _, err := s.PreviewEP(u, "", nil); AsAppError(err).Status != 403 {
+		if _, err := s.PreviewEP(u, "", nil, nil, nil); AsAppError(err).Status != 403 {
 			t.Errorf("结算预览越权")
 		}
 		if _, err := s.ConfirmEP(u, "", EPConfirmation{}); AsAppError(err).Status != 403 {

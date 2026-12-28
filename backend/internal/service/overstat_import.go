@@ -712,12 +712,16 @@ func (s *Service) ConfirmOverstatImport(actor *model.User, in OverstatImportInpu
 			if err := finishOverstatStandings(tx, view, record); err != nil {
 				return err
 			}
-			preview, err := previewEP(tx, record.TournamentID, nil, false)
+			preview, err := previewEP(tx, record.TournamentID, nil, false, nil, nil)
 			if err != nil {
 				return err
 			}
 			if preview.sourceFingerprint == "" {
-				return Conflict("重导未通过 EP 核验，保留原赛果：%s", strings.Join(preview.Issues, "；"))
+				texts := make([]string, 0, len(preview.Issues))
+				for _, issue := range preview.Issues {
+					texts = append(texts, issue.Text)
+				}
+				return Conflict("重导未通过 EP 核验，保留原赛果：%s", strings.Join(texts, "；"))
 			}
 			finalized = true
 		}

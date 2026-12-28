@@ -98,7 +98,7 @@ func TestEPSettledSource(t *testing.T) {
 	}
 	check(tx.Rollback().Error)
 
-	p, err := s.PreviewEP(admin, id, nil)
+	p, err := s.PreviewEP(admin, id, nil, nil, nil)
 	check(err)
 	_, err = s.ConfirmEP(admin, id, EPConfirmation{Token: p.Token})
 	check(err)
@@ -117,7 +117,7 @@ func TestEPSettledSource(t *testing.T) {
 	check(tx.Model(&model.Tournament{}).Where("id = ?", id).Update("status", model.TStatusRegistering).Error)
 	expectEPConflict(t, plain.DeleteTournament(admin, id), epSourceLocked)
 	check(tx.Rollback().Error)
-	p, err = s.PreviewEP(admin, id, nil)
+	p, err = s.PreviewEP(admin, id, nil, nil, nil)
 	check(err)
 	if p.Revision != 1 || p.CanConfirm || len(p.Issues) != 0 || p.Played != 8 {
 		t.Fatalf("原始结算依据受损 %+v", p)

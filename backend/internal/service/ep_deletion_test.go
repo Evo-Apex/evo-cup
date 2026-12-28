@@ -53,7 +53,7 @@ func TestShopEPDeletionGuard(t *testing.T) {
 		}
 	}
 	check()
-	p, err := f.PreviewEP(f.admin, id, nil)
+	p, err := f.PreviewEP(f.admin, id, nil, nil, nil)
 	f.must(err)
 	if !p.CanConfirm || len(p.Rows) != 7 {
 		t.Fatalf("拒绝删除后仍应能发放 EP，%v", p.Issues)
@@ -70,7 +70,7 @@ func TestShopEPDeletionGuard(t *testing.T) {
 	f.must(err)
 	check()
 	rate := 1.25
-	p, err = f.PreviewEP(f.admin, id, &rate)
+	p, err = f.PreviewEP(f.admin, id, &rate, nil, nil)
 	f.must(err)
 	if !p.CanConfirm || len(p.Rows) != 7 {
 		t.Fatalf("拒绝删除后仍应能修正 EP，%v", p.Issues)

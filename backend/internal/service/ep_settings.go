@@ -58,19 +58,38 @@ func epProfile(format model.Format, metal bool) string {
 	}
 }
 
-// DefaultEPSetting 是 2026-12-28 那版数据：常规赛基础分 + 四档倍率
-// （常规赛 1 / 常规赛赛点制 1.5 / 金属杯 0.8 / 金属杯赛点制 1.2）。
+// DefaultEPSetting 是 2026-12-29 那版设计稿：四个 profile 各一张名次段基础分表
+// （赛点制 / 常规赛 / 金属杯三行右列口径，金属杯赛点制按金属杯 ×1.2 取整），
+// 倍率默认全 1——家族差异已经在表里，倍率只留作单场覆盖之外的兜底。
 func DefaultEPSetting() model.EPSetting {
+	family := map[string][]int{
+		"regular":           {240, 200, 174, 146, 134, 120, 106, 94, 80},
+		"match_point":       {360, 300, 260, 220, 200, 180, 160, 140, 120},
+		"metal":             {192, 160, 138, 118, 106, 96, 86, 74, 64},
+		"metal_match_point": {230, 192, 166, 142, 127, 115, 103, 89, 77},
+	}
 	return model.EPSetting{
-		ID: 1,
-		Bases: []int{120, 100, 87, 73, 67, 60, 53, 47, 40},
+		ID:          1,
+		Bases:       family["regular"],
+		FamilyBases: family,
 		Multipliers: map[string]float64{
 			"regular":           1,
-			"match_point":       1.5,
-			"metal":             0.8,
-			"metal_match_point": 1.2,
+			"match_point":       1,
+			"metal":             1,
+			"metal_match_point": 1,
 		},
 	}
+}
+
+// epEffectiveBases 命中 profile 的那张表；没存或残缺就回常规赛那张。
+func epEffectiveBases(s model.EPSetting, profile string) []int {
+	if len(s.FamilyBases[profile]) == 9 {
+		return s.FamilyBases[profile]
+	}
+	if len(s.Bases) == 9 {
+		return s.Bases
+	}
+	return DefaultEPSetting().Bases
 }
 
 // loadEPSetting 读单行表；没行或行残缺就回默认值。
@@ -89,12 +108,14 @@ func (s *Service) EPSettings() model.EPSetting {
 
 // EPSettingsInput 是设置页保存的载荷。
 type EPSettingsInput struct {
-	Bases       []int            `json:"bases"`
+	Bases       []int              `json:"bases"`
+	FamilyBases map[string][]int   `json:"familyBases"`
 	Multipliers map[string]float64 `json:"multipliers"`
 }
 
 // SaveEPSettings 校验后 upsert 单行表。倍率规则与结算页的单场覆盖一致：
-// 0.01 到 100、最多两位小数；基础分 1 到 100000 的整数。
+// 0.01 到 100、最多两位小数；基础分 1 到 100000 的整数。FamilyBases 只认四个
+// profile 键，给一张就存一张，缺的 profile 结算时回 Bases。
 func (s *Service) SaveEPSettings(actor *model.User, in EPSettingsInput) (model.EPSetting, error) {
 	if !s.CanManageEP(actor) {
 		return model.EPSetting{}, Forbidden("无权修改 EP 结算设置")
@@ -102,10 +123,41 @@ func (s *Service) SaveEPSettings(actor *model.User, in EPSettingsInput) (model.E
 	if len(in.Bases) != 9 {
 		return model.EPSetting{}, BadRequest("名次段基础分要正好九个")
 	}
-	for _, b := range in.Bases {
-		if b < 1 || b > 100000 {
-			return model.EPSetting{}, BadRequest("名次段基础分需为 1 到 100000 的整数")
+	checkBases := func(v []int, what string) error {
+		if len(v) != 9 {
+			return BadRequest("%s 的名次段基础分要正好九个", what)
 		}
+		for _, b := range v {
+			if b < 1 || b > 100000 {
+				return BadRequest("%s 的名次段基础分需为 1 到 100000 的整数", what)
+			}
+		}
+		return nil
+	}
+	if err := checkBases(in.Bases, "常规赛基础分"); err != nil {
+		return model.EPSetting{}, err
+	}
+	family := make(map[string][]int, len(in.FamilyBases))
+	for key, v := range in.FamilyBases {
+		label := key
+		for _, p := range EPMultiplierProfiles {
+			if p.Key == key {
+				label = p.Label
+			}
+		}
+		if err := checkBases(v, label+"基础分"); err != nil {
+			return model.EPSetting{}, err
+		}
+		known := false
+		for _, p := range EPMultiplierProfiles {
+			if p.Key == key {
+				known = true
+			}
+		}
+		if !known {
+			return model.EPSetting{}, BadRequest("基础分表认不得「%s」这一档", label)
+		}
+		family[key] = v
 	}
 	mults := make(map[string]float64, 4)
 	for _, p := range EPMultiplierProfiles {
@@ -118,8 +170,11 @@ func (s *Service) SaveEPSettings(actor *model.User, in EPSettingsInput) (model.E
 		}
 		mults[p.Key] = v
 	}
+	if len(family["regular"]) == 9 {
+		in.Bases = family["regular"]
+	}
 	now := time.Now().UTC()
-	row := model.EPSetting{ID: 1, Bases: in.Bases, Multipliers: mults, UpdatedAt: now, UpdatedBy: idOf(actor)}
+	row := model.EPSetting{ID: 1, Bases: in.Bases, FamilyBases: family, Multipliers: mults, UpdatedAt: now, UpdatedBy: idOf(actor)}
 	if err := s.DB.Save(&row).Error; err != nil {
 		return model.EPSetting{}, ErrFromDB(err, "保存 EP 结算设置失败")
 	}

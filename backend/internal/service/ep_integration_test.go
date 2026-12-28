@@ -211,12 +211,12 @@ func TestEPPostgres(t *testing.T) {
 		}
 		preview := func(m *float64) *EPPreview {
 			t.Helper()
-			p, err := s.PreviewEP(admin, id, m)
+			p, err := s.PreviewEP(admin, id, m, nil, nil)
 			check(t, err)
 			return p
 		}
 		original := preview(nil)
-		if original.DefaultMultiplier != 1.5 || original.Multiplier != 1.5 || !original.CanConfirm || len(original.Rows) != 7 || original.Token == "" {
+		if original.DefaultMultiplier != 1 || original.Multiplier != 1 || !original.CanConfirm || len(original.Rows) != 7 || original.Token == "" {
 			t.Fatalf("首轮预览有误 %+v", original)
 		}
 		var winners int
@@ -226,10 +226,10 @@ func TestEPPostgres(t *testing.T) {
 			}
 			if r.Rank == 1 {
 				winners++
-				if r.Points != map[int]int64{8: 180, 6: 135, 2: 45}[r.Games] {
+				if r.Points != map[int]int64{8: 360, 6: 270, 2: 90}[r.Games] {
 					t.Fatalf("冠军队出场比例错误 %+v", r)
 				}
-			} else if r.Rank != 2 || r.Points != 165 {
+			} else if r.Rank != 2 || r.Points != 300 {
 				t.Fatalf("亚军错误 %+v", r)
 			}
 		}
@@ -247,6 +247,12 @@ func TestEPPostgres(t *testing.T) {
 		if p := preview(nil); p.CanConfirm || len(p.Issues) == 0 {
 			t.Fatal("未绑定账号不应发放")
 		}
+		// 波 P128：勾了跳过未绑定，剩下六人照发，问题清空。
+		waivedPreview, err := s.PreviewEP(admin, id, nil, []string{"bind:9900010000"}, nil)
+		check(t, err)
+		if !waivedPreview.CanConfirm || len(waivedPreview.Issues) > 0 || len(waivedPreview.Rows) != 6 {
+			t.Fatalf("跳过未绑定后应剩六人且无问题：%+v", waivedPreview.Issues)
+		}
 		check(t, db.Exec("UPDATE overstat_players SET user_id=? WHERE overstat_id='9900010000'", player.ID).Error)
 		// 无逐局 CSV 时，不能沿用 ELO 估算结果。
 		tx := db.Begin()
@@ -254,7 +260,7 @@ func TestEPPostgres(t *testing.T) {
 		check(t, tx.Exec("UPDATE overstat_imports SET data = data - 'games' WHERE tournament_id=?", id).Error)
 		test := *s
 		test.DB = tx
-		blocked, err := test.PreviewEP(admin, id, nil)
+		blocked, err := test.PreviewEP(admin, id, nil, nil, nil)
 		check(t, tx.Rollback().Error)
 		check(t, err)
 		if blocked.CanConfirm || len(blocked.Issues) == 0 {
@@ -264,7 +270,7 @@ func TestEPPostgres(t *testing.T) {
 			_, err := s.ConfirmEP(admin, id, EPConfirmation{Token: valid.Token})
 			return err
 		})
-		if entry := wallet(t, player, 180, 0, 1).Items[0]; !strings.Contains(entry.Reason, "倍率 ×1.5") {
+		if entry := wallet(t, player, 360, 0, 1).Items[0]; !strings.Contains(entry.Reason, "倍率 ×1") {
 			t.Fatal("默认倍率未写入选手流水")
 		}
 		count(t, &model.EPSettlement{}, "tournament_id=?", id, 1)
@@ -276,7 +282,7 @@ func TestEPPostgres(t *testing.T) {
 		if err := db.Exec("DELETE FROM ep_settlements WHERE tournament_id=?", id).Error; err == nil {
 			t.Fatal("历史快照不能删除")
 		}
-		rate := 1.0
+		rate := 0.5
 		diff := preview(&rate)
 		if !diff.CanConfirm || diff.Revision != 1 {
 			t.Fatalf("更正预览失败 %+v", diff)
@@ -291,11 +297,11 @@ func TestEPPostgres(t *testing.T) {
 		if result.Revision != 2 || result.CanConfirm {
 			t.Fatalf("更正状态有误 %+v", result)
 		}
-		if entry := wallet(t, player, 120, 0, 2).Items[0]; !strings.Contains(entry.Reason, req.Reason) {
+		if entry := wallet(t, player, 180, 0, 2).Items[0]; !strings.Contains(entry.Reason, req.Reason) {
 			t.Fatal("更正原因未写入选手流水")
 		}
 		count(t, &model.EPEntry{}, "reference=?", id, 14)
-		if p := preview(nil); p.Revision != 2 || p.Multiplier != 1 || p.DefaultMultiplier != 1.5 || p.CanConfirm || len(p.Issues) > 0 {
+		if p := preview(nil); p.Revision != 2 || p.Multiplier != 0.5 || p.DefaultMultiplier != 1 || p.CanConfirm || len(p.Issues) > 0 {
 			t.Fatalf("未正确读取第 2 次确认的倍率与最新结果 %+v", p)
 		}
 		events, err := s.EPEvents(admin)
@@ -306,11 +312,11 @@ func TestEPPostgres(t *testing.T) {
 		check(t, db.Transaction(func(tx *gorm.DB) error {
 			return s.ChangeEPTx(tx, EPChange{UserID: player.ID, Key: "ep-consume", Kind: "shop_redeem", Reason: "兑换", AvailableDelta: -120})
 		}))
-		lower := 0.5
+		lower := 0.25
 		if p := preview(&lower); p.CanConfirm || len(p.Issues) == 0 {
 			t.Fatal("已消费时应阻止超额扣回")
 		}
-		wallet(t, player, 0, 0, 3)
+		wallet(t, player, 60, 0, 3)
 	})
 	t.Run("Overstat六局CSV导入和重导", func(t *testing.T) {
 		s.Alloc = lobby.NewMemory()
@@ -343,7 +349,7 @@ func TestEPPostgres(t *testing.T) {
 		}
 		_, err = s.ConfirmOverstatImport(admin, in)
 		check(t, err)
-		p, err := s.PreviewEP(admin, event.ID, nil)
+		p, err := s.PreviewEP(admin, event.ID, nil, nil, nil)
 		check(t, err)
 		if !p.CanConfirm || p.Revision != 0 || len(p.Rows) != 62 || p.Played != 6 || p.Multiplier != 1 || p.DefaultMultiplier != 1 {
 			t.Fatalf("六局 CSV 预览异常：共 %d 名选手，问题 %v", len(p.Rows), p.Issues)
@@ -360,7 +366,7 @@ func TestEPPostgres(t *testing.T) {
 		}
 		// 首发时偏离默认倍率也要说明，不能只在第二次发放时检查。
 		override := 1.25
-		special, err := s.PreviewEP(admin, event.ID, &override)
+		special, err := s.PreviewEP(admin, event.ID, &override, nil, nil)
 		check(t, err)
 		if special.DefaultMultiplier != 1 || special.Multiplier != override || !special.CanConfirm || special.Token == p.Token {
 			t.Fatal("未区分默认倍率与实际发放倍率")
@@ -431,7 +437,7 @@ func TestEPPostgres(t *testing.T) {
 		count(t, &model.MatchResult{}, "tournament_id=?", event.ID, 120)
 		_, err = s.ConfirmOverstatImport(admin, in)
 		check(t, err)
-		again, err := s.PreviewEP(admin, event.ID, nil)
+		again, err := s.PreviewEP(admin, event.ID, nil, nil, nil)
 		check(t, err)
 		if again.CanConfirm || again.Revision != 1 || again.DefaultMultiplier != 1 || again.Multiplier != override || len(again.Issues) > 0 {
 			t.Fatal("同一赛果重导导致重复结算")
@@ -458,7 +464,7 @@ func TestEPPostgres(t *testing.T) {
 		count(t, &model.OverstatImport{}, "tournament_id=?", other.ID, 0)
 		// 低倍率可能使参与奖四舍五入为零，解释中仍应保留真实出场记录。
 		rate := 0.01
-		reduced, err := s.PreviewEP(admin, event.ID, &rate)
+		reduced, err := s.PreviewEP(admin, event.ID, &rate, nil, nil)
 		check(t, err)
 		_, err = s.ConfirmEP(admin, event.ID, EPConfirmation{Token: reduced.Token, Multiplier: &rate, Reason: "核对低倍率"})
 		check(t, err)

@@ -228,6 +228,8 @@ type EPAdjustment struct {
 	Delta     int64  `json:"delta"`
 	Reason    string `json:"reason"`
 	RequestID string `json:"requestId"`
+	// TournamentID 可选：从赛事结算页发放时带上，流水原因挂赛事名，能回溯到那场。
+	TournamentID string `json:"tournamentId"`
 }
 
 func (s *Service) AdjustEP(actor *model.User, in EPAdjustment) (*EPWallet, error) {
@@ -238,17 +240,28 @@ func (s *Service) AdjustEP(actor *model.User, in EPAdjustment) (*EPWallet, error
 	if !epUUID(in.RequestID) || in.Reason == "" || utf8.RuneCountInString(in.Reason) > 200 {
 		return nil, BadRequest("请提供有效请求编号和 1～200 字的调整原因")
 	}
+	reason := in.Reason
+	if in.TournamentID != "" {
+		var ev model.Tournament
+		if err := s.DB.Select("id, title").Where("id::text = ? OR slug = ?", in.TournamentID, in.TournamentID).First(&ev).Error; err != nil {
+			return nil, BadRequest("手动发放的赛事不存在，请核对赛事")
+		}
+		reason = "「" + ev.Title + "」手动发放：" + in.Reason
+		if utf8.RuneCountInString(reason) > 200 {
+			return nil, BadRequest("赛事名加调整原因最多 200 字")
+		}
+	}
 	err := s.DB.Transaction(func(tx *gorm.DB) error {
 		changed, err := changeEPTx(tx, EPChange{
 			UserID: in.UserID, Kind: "manual", Key: "manual:" + in.RequestID, Reference: in.RequestID,
-			Reason: in.Reason, ActorID: actor.ID, AvailableDelta: in.Delta,
+			Reason: reason, ActorID: actor.ID, AvailableDelta: in.Delta,
 		})
 		if err != nil || !changed {
 			return err
 		}
 		svc := &Service{DB: tx}
-		svc.RecordAudit(actor, "ep.adjust", "user", in.UserID, fmt.Sprintf("%+d EP，%s（%s）", in.Delta, in.Reason, in.RequestID))
-		return svc.Notify(in.UserID, "ep_adjusted", "EP 调整", fmt.Sprintf("%+d EP，%s", in.Delta, in.Reason), "/store/ep")
+		svc.RecordAudit(actor, "ep.adjust", "user", in.UserID, fmt.Sprintf("%+d EP，%s（%s）", in.Delta, reason, in.RequestID))
+		return svc.Notify(in.UserID, "ep_adjusted", "EP 调整", fmt.Sprintf("%+d EP，%s", in.Delta, reason), "/store/ep")
 	})
 	if err != nil {
 		return nil, err
