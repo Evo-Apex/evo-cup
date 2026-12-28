@@ -56,7 +56,7 @@
 .worlds-edge button:active {
   transform: scale(0.97);
 }
-.worlds-edge svg:not(.drift) {
+.worlds-edge svg:not(.drift):not(.wave-bottom) {
   width: 1.18em;
   height: 1.18em;
   fill: none;
