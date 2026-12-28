@@ -1,5 +1,17 @@
 # ApexNexus 更新记录
 
+## v35.24.0 — 波 P126.2–P126.7：队长收集页 /cup-checkin——杯赛皮主题 + 隐私口径 + 9 位密码（2026-12-28）
+
+MINOR：新增无鉴权公开收集页（AppShell 外独立单页）——队长填一次全队进名单，赛事组后台走既有开通链；配提交查询面板、凭据自查、隐私口径与 9 位随机密码。
+
+- **收集页**：`/cup-checkin` 双 tab（填写提交 / 提交查询），`/cup-checkin/submissions` 深链。50/50 双栏——左列队长账号 / 战队信息 / 队长四图（头像·队徽·排位·历史段位，示例图挂框）；右列队员 fieldset（每人账号 + 三图，最多 6 人）+ 图片声明。示例图、列表缩略图、已传预览统一页内 lightbox（`CupLightbox.tsx`，Esc / 点背景关，不再开新页）。
+- **主题**：`.cup-checkin` 作用域复刻杯赛页 `.worlds-edge` 身份——天空网格底 `#f1faff`、白卡 2px `#bbdefb` 边 + 28px 圆角 + 底部厚影、金渐变按钮（`#ffe872→#ffbf28` + `0 5px #ed8a13`）、pack.webp 恐龙贴纸 hero + 波底 SVG。新文件 `checkin.css`。
+- **表单规范**（modern-web-guidance forms/css-layout）：`<form>` + `type=submit` Enter 可交、`<fieldset>/<legend>` 队员行、`role=alert`、label 包 input、46px 触控、查询卡 `<search>` 元素、`aspect-ratio` 图片槽。
+- **隐私口径**：公开提交列表只露队徽 / 头像 / 昵称——队长行砍 `@账号·联系方式`、队员行砍 contact、`IMG_LABELS` 砍排位 / 历史两槽；导出 CSV 按钮从公开页撤下（`/api/cup/checkin/export.csv` 端点保留给赛事组直连）。凭据查询表（队长自查自己队）不动。
+- **密码**：开通随机密码 8 位 → **9 位、首位非零**，`crypto/rand` 出数（`randomDigits9()`，读不满退回纳秒种子）；手填仍 ≥8 位。
+- **提交条吸底**：sticky bottom 居中——队长填到哪儿都能交，不用滚到页尾。
+- **测试**：CK6 全链——公开提交（2 队员带三图）→ 公开列表在列 → 后台杯赛名单可见（23 条）→ 开通三账号 → 凭据全 9 位（`702024400`）→ lookup 回 3 凭据 → `ck6_m1` 三图落 users 表。
+
 ## v35.23.0 — 波 P127：ELO 换 R4 标准 W1 模型 + 参数子页（2026-12-29）
 
 MINOR：ELO 引擎从全场六项分位版换成 EVO-CUP-R4-STANDARD-W1——六项数据各取「全场分位 × 全局权重 + 本人逐局同队差值分位 × 其余」合成 P，KP 走参与率保护分位；ΔR = 步长 × 个人权重 × (P − 本人期望) + 步长 × (1 − 个人权重) × (S − 本队期望)，零和按步长比例回摊。逐局名次改从逐局 CSV 行内排（得分减击杀降序、活得久为先），总表 placementArray 是累计 standings 不再当逐局名次用。
