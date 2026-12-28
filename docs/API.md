@@ -545,3 +545,41 @@ EP 根据最终赛果和个人出场比例计算，由授权管理员确认发�
   数据零迁移可回查。
 - **post-review 豁免归档（波 P33 补）**：列表过滤 `showFinished = finished ||
   post-review` 视图——未结算复核对象全是 finished，不豁免会被归档藏掉。
+
+## v35.19–v35.20 新增（预审 / 杯赛管线）
+
+### 预审（波 P117 · v35.19.0–v35.19.9）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/admin/preaudit` | staff | 队列（四档过滤 + 分页） |
+| GET | `/api/admin/preaudit/summary` | staff | 队列摘要 |
+| GET | `/api/admin/preaudit/stats` | staff | 分档统计 |
+| GET | `/api/admin/preaudit/:userId` | staff | 单人详情（高亮框 / 判决 / 重算历史） |
+| GET / PUT | `/api/admin/preaudit/settings` | staff | 35 键配置（`model.Setting` KV，`preaudit.*`） |
+| POST | `/api/admin/preaudit/run` | staff | 跑批；`force` + 无过滤 + 无 limit → 异步返 `{job}` |
+| GET | `/api/admin/preaudit/run/:jobId` | staff | job 进度轮询 |
+| POST | `/api/admin/preaudit/:userId/recompute` | staff | 单人重算 |
+| POST | `/api/admin/preaudit/:userId/verdict` | staff | 人工判决（approved / rejected） |
+| GET / POST | `/api/admin/preaudit/keys` | staff | 训练拉取令牌 |
+| POST | `/api/admin/preaudit/keys/:id/revoke` | staff | 吊销令牌 |
+| GET | `/api/v1/preaudit/training/export` | token | 训练导出（keys 表鉴权） |
+
+### 杯赛管线（波 P119–P123 · v35.20.0）
+
+| 方法 | 路径 | 鉴权 | 请求体 / 查询 | 说明 |
+| --- | --- | --- | --- | --- |
+| GET | `/api/cup/me` | 登录 | — | 杯页玩家汇总：我的队 / 采集单 / 名单单 / 系列赛事 |
+| GET | `/api/admin/cup-entries` | staff | `?status&page&size` | 名单单台账 |
+| POST | `/api/admin/cup-entries/import` | staff | multipart `file` | 甲方 CSV 导入 |
+| GET | `/api/admin/cup-entries/template.csv` | staff | — | 模板下载 |
+| POST | `/api/admin/cup-entries/provision` | staff | `{ids, prefix, password?}` | 开通：建账号 + 建队 + 分配 |
+| GET | `/api/admin/cup-entries/export.csv` | staff | `?eventKey` | 凭据清单导出 |
+| PATCH | `/api/admin/cup-entries/:id` | staff | `{status, adminNote, ...}` | 状态 / 备注维护（带通知） |
+| DELETE | `/api/admin/cup-entries/:id` | staff | — | 删除 |
+| GET | `/api/admin/cup-standings` | staff | `?eventKey` | 系列总积分榜（跨场累计） |
+| POST | `/api/admin/cup-entries/advance` | staff | `{ids, stage}` | 晋级阶段，空串清除 |
+| GET | `/api/admin/cup-assignments` | staff | `?eventKey` | 分场面板：池子 × 场次列 |
+| POST | `/api/admin/cup-entries/assign` | staff | `{tournamentId, ids}` | 分场（= confirmed 报名，容量校验） |
+| POST | `/api/admin/cup-entries/unassign` | staff | `{tournamentId, ids}` | 撤场 |
+| POST | `/api/admin/cup-entries/qualifiers` | staff | `?eventKey` | 生成 80 队名单：每场前 4 + 总榜前 16 补位 |

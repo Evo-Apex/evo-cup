@@ -1,5 +1,27 @@
 # ApexNexus 更新记录
 
+## v35.20.0 — 波 P120–P123：杯赛合作管线——总积分榜 + 晋级 + 分场（2026-12-28）
+
+MINOR：合作赛事从「甲方 CSV 进、名单单出」长成完整管线——320 队 → 海选 → 保送/补位 → 分场，25 场 tournament 用 `tournaments.series` 串起来。
+
+- **系列接线（P120a）**：`tournaments.series/stage` 两列全链——CreateTournamentInput / TournamentPatch（指针语义）/ TournamentView 三个构造点 / 后台创建编辑表单。TournamentView 三个构造点不在同一文件（admin.go:1070 / tournament.go:1539 / :1768），加字段漏一处列表就缺 key。
+
+- **名单单通知 + null 三层修（P120b）**：CupEntry 状态变化推 `cup_entry` 通知——退回推全隊、仅备注推队长。爸爸报杯页 RENDER/ERROR：`CupMe` 无队 early-return 在 slice 初始化之前，`registrations` 序列化 `null`，前端 `.length` 崩。只影响无队账号，队长号怎么测都是好的。后端初始化 + 前端 `?? []` 双堵。
+
+- **总积分榜（P121）**：`GET /admin/cup-standings`——系列每场跑一遍 `ComputeStandings` 跨场累计，cup_entries 按 BuiltTeamID 对齐，没上场的队占行。**晋级不建新表**：阶段写在名单单（`advance_stage` + `advanced_at` 六档），手动阶段优先级最高。后台 `/admin/cup-standings` 一页两块：总榜（行内阶段下拉）+ 逐场（前四一键保送）。
+
+- **分场 + 80 队名单（P122）**：**一次分配 = 一条 confirmed 报名**，registrations 是唯一事实源。`/admin/cup-assignments` 池子 × 场次列（20 队容量校验、单行撤、批量分）；`/admin/cup-entries/qualifiers` 一键「每场前 4 标 top4 + 总榜前 16 补位标 wildcard16」。
+
+- **玩家侧**：杯页战队卡「晋级阶段」行——冒烟账号 t121017（曙光队长）截图两张在 `.shots/cup121_*.png`。
+
+- **version-gate 补刀**：tag-fresh 读 `refs/tags/vX` 不解引用——annotated tag 拿到 tag 对象 SHA，v35.18.6 / v35.19.0 起的「tag 指向别处」误报全是这个形状。加 `^{commit}` deref。
+
+- **ROUTE 台账挪格**：B/C/D/E 四张表波号 +2，对齐线 A 被 P115/P116 占用后的格局；杯赛管线实占 P119–P123 不回溯，表注记。
+
+- **坑**：`World's Edge` 撇号没转义炸 SQL 半插；两轮种子保送累积成 7 队 chip；空场次 `Teams` nil → `null` → 前端崩整页（nil slice 三刷，后端初始化 + 前端防御双堵）；冰棱小队队标 BL 撞 `idx_teams_tag_unique`。
+
+- **验证**：go build/vet 净 · tsc 0 · 测试数据全链真跑（12 队 CSV 开通 → 15 队报名 → 3 轮成绩 → qualifiers top4×8+wildcard×8 → 6 队 B 组撤出分进轮2，B 15→9 / 轮2 6/20 / 总榜 chip 三处联动）· 后台/杯页截图审查。
+
 ## v35.19.9 — 波 P121：预审引擎 v2.7——四轮 109 张反标回灌（2026-12-28）
 
 - **① app 赛季徽章墙不算第三方**：`S\d{2}` 命中且 hard==0 → tiebreak 定 badge-wall。xhm8180 的 S28-S31 四季徽章从 third-party 翻成勋章墙证据（auto 100%）；En0ugh 的 app 页没有 S 号，仍走 third-party 压 manual。闸不看 tp 词数——xhm8180 的 app 页一个 tp 词都没读出来。

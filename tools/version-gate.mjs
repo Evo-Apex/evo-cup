@@ -173,7 +173,7 @@ if (!candidate) {
 // 上一个 tag = 严格小于候选版本的最新那个（工作树可能领先最新 tag）
 const prevTag = [...allTags].reverse().find((t) => cmp(t, candidate) < 0) || null;
 const headSha = git(["rev-parse", "HEAD"]);
-const tagSha = git(["rev-parse", `refs/tags/v${candidate.raw}`]);
+const tagSha = git(["rev-parse", `refs/tags/v${candidate.raw}^{commit}`]); // annotated tag 解引用——不 deref 拿到的是 tag 对象 SHA，tag-fresh 每次误报
 // tag 已存在且**不指向 HEAD** 才是「这个版本发过了」——tag push 触发 release 时
 // tag 天然等于 HEAD，那是正常发版不是重复发版，不该提醒。
 const tagStale = !!tagSha && !!headSha && tagSha !== headSha;
