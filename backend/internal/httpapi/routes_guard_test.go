@@ -29,6 +29,10 @@ var publicWriteRoutes = map[string]bool{
 	"POST /api/analytics/track":      true,
 	"POST /api/shop/brands/:id/view": true, // 波 P109：曝光 beacon，服务层防脏 id + 日聚合天然限频
 	"POST /api/shop/ads/:id/view": true,    // 波 P111：广告 beacon，计入关联品牌日聚合
+	// 波 P126：世界尽头杯队长收集页——队长可能没有站内账号,提交与图片上传
+	// 就是设计成匿名的（队标即门禁，重复提交覆盖更新；上传限 2MB 图片）。
+	"POST /api/cup/checkin":         true,
+	"POST /api/cup/checkin/upload": true,
 }
 
 func TestAllAdminRoutesRequireLogin(t *testing.T) {

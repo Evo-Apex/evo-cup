@@ -1,5 +1,12 @@
 # ApexNexus 更新记录
 
+## v35.24.2 — 波 P126.8.1：路由守卫白名单补收集页——CI 红修复（2026-12-28）
+
+PATCH：release #142/#143 两条 CI 红——`TestEveryWriteRouteRequiresLogin` 抓到 `POST /api/cup/checkin` 是写接口却没登录。收集页本来就是队长匿名表单（队标即门禁、上传限 2MB 图片），路由是设计成公开的，缺的是守卫测试白名单里那两行。
+
+- **routes_guard_test.go**：`publicWriteRoutes` 补 `POST /api/cup/checkin` 与 `POST /api/cup/checkin/upload`，注释写明匿名理由；本地 httpapi 全量回绿。
+- v35.24.1 的 null 修复本身没问题——httpapi 包 FAIL 是 2.5s 就挂了的路由守卫，不是积分榜回归。
+
 ## v35.24.1 — 波 P126.8：杯赛积分榜 null 崩页修复——nil slice 序列化口径（2026-12-28）
 
 PATCH：后台杯赛积分榜报「Cannot read properties of null (reading 'length')」。根因是 Go nil slice 序列化成 JSON `null`——总榜里有 6 行队伍打过 0 局，`perTournament` 是 nil，前端 `r.perTournament.length` 直接炸穿 ErrorBoundary。
