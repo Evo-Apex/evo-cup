@@ -11,10 +11,9 @@
 /* 波 P118.6 定稿：合作方的可爱风就是这页的身份，不跟 EVO 皮走——
    100dvh 独立页收进 AppShell 内容区（去 min-height / flex 列 / margin 归零），
    圆角描边成一座蓝白岛。P118.5 试过整页重铸成站点暗色皮，合作方风格回退。 */
-/* 波 P118.6：合作方可爱风，通栏满宽——不再是盒中盒。hero 满宽打底，
-   内容直接铺在蓝白格上，不留盒子边（P118.4 那座圆角蓝白岛拆了）。 */
+/* 波 P118.6：合作方可爱风整页主题——AppShell main 对杯赛路由满宽让位
+   （去 1680 容器与内衬），蓝白通栏从 nav 底铺到页脚顶，左右零留白。 */
 .worlds-edge {
-  margin: -2rem -1rem -2.5rem;
   background:
     linear-gradient(90deg, #97c7eb1f 1px, transparent 1px) center top/32px 32px,
     linear-gradient(#97c7eb1f 1px, transparent 1px) center top/32px 32px,
@@ -23,12 +22,6 @@
   font:
     16px/1.6 "Microsoft YaHei",
     sans-serif;
-}
-@media (min-width: 640px) {
-  .worlds-edge { margin: -2.5rem -1.5rem -3rem; }
-}
-@media (min-width: 1024px) {
-  .worlds-edge { margin: -2.5rem -2.5rem -3rem; }
 }
 .worlds-edge button,
 .worlds-edge a,

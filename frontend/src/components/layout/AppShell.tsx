@@ -405,6 +405,8 @@ export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
   const inStore = !!useMatch("/store/*");
+  // 杯赛页自带合作方的天空主题，main 让位：去容器上限去内衬，蓝白通栏到视口边
+  const inCup = !!useMatch(cupPath);
   const user = useAuthStore((state) => state.user);
   const cupOn = cupVisible(user?.role);
   const logout = useAuthStore((state) => state.logout);
@@ -736,7 +738,13 @@ export function AppShell() {
           </div>
         </header>
 
-        <main className={cn("relative mx-auto min-h-[calc(100vh-18rem)] w-full max-w-[1680px] px-4 sm:px-6 lg:px-10", inStore ? "pb-10" : "py-8 sm:py-10")}>
+        <main
+          className={cn(
+            "relative mx-auto min-h-[calc(100vh-18rem)] w-full",
+            inCup ? "max-w-none px-0" : "max-w-[1680px] px-4 sm:px-6 lg:px-10",
+            inStore ? "pb-10" : inCup ? "" : "py-8 sm:py-10",
+          )}
+        >
           <Outlet />
         </main>
 
