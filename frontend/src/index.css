@@ -639,9 +639,14 @@ header[data-cup] {
   --line: rgb(16 97 213 / 0.2);
   --line-strong: rgb(16 97 213 / 0.42);
 }
-/* 玻璃从 0.7 提到 0.9：70% 压着彩色 hero 发灰 */
+/* bar 不用玻璃：0.9 压在内容上照样发灰。直接用页面本体——同款格纹 +
+   不透明天空色，导航和页面就是一张纸；底边线换杯浅蓝。 */
 header[data-cup] > div:first-child {
-  background-color: rgb(241 250 255 / 0.9);
+  background:
+    linear-gradient(90deg, #97c7eb1f 1px, transparent 1px) center top/32px 32px,
+    linear-gradient(#97c7eb1f 1px, transparent 1px) center top/32px 32px,
+    #f1faff;
+  border-bottom-color: #bbdefb;
 }
 header[data-cup] .bg-white\/\[0\.03\] {
   background-color: rgb(16 97 213 / 0.06);
