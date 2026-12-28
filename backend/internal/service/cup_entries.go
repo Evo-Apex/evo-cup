@@ -570,9 +570,21 @@ func (s *Service) ProvisionCupEntries(actor *model.User, in ProvisionCupEntriesI
 				cop := u
 				captain = &cop
 			}
-			// 波 P126.3：队员行自带头像 → avatar_url（队长的走 captain 三图块）。
-			if i > 0 && person.Avatar != "" {
-				s.DB.Model(&u).Update("avatar_url", person.Avatar)
+			// 波 P126.3：队员行的头像 / 排位 / 历史段位 → 各自账号落位。
+			if i > 0 {
+				ups := map[string]any{}
+				if person.Avatar != "" {
+					ups["avatar_url"] = person.Avatar
+				}
+				if person.RankShot != "" {
+					ups["rank_screenshot_url"] = person.RankShot
+				}
+				if person.HistRank != "" {
+					ups["history_rank_screenshot_url"] = person.HistRank
+				}
+				if len(ups) > 0 {
+					s.DB.Model(&u).Updates(ups)
+				}
 			}
 		}
 		if failedAt >= 0 {
@@ -986,10 +998,12 @@ func checkinImagePath(v string) (string, bool) {
 
 // CupCheckinMember 是一条队员分配行（波 P126.3：账号 + 头像齐上）。
 type CupCheckinMember struct {
-	Username  string `json:"username"`
-	Nick      string `json:"nick"`
-	Contact   string `json:"contact"`
-	AvatarUrl string `json:"avatarUrl"`
+	Username    string `json:"username"`
+	Nick        string `json:"nick"`
+	Contact     string `json:"contact"`
+	AvatarUrl   string `json:"avatarUrl"`
+	RankShotUrl string `json:"rankShotUrl"`
+	HistRankUrl string `json:"histRankUrl"`
 }
 
 var (
@@ -1049,10 +1063,12 @@ func (s *Service) SubmitCupCheckin(in CupCheckinInput) (*model.CupEntry, error) 
 		}
 		seenUsernames[strings.ToLower(m.Username)] = true
 		av, okAv := checkinImagePath(m.AvatarUrl)
-		if !okAv {
-			return nil, BadRequest("第 %d 行队员头像地址不合法", i+1)
+		rk, okRk := checkinImagePath(m.RankShotUrl)
+		hh, okHh := checkinImagePath(m.HistRankUrl)
+		if !okAv || !okRk || !okHh {
+			return nil, BadRequest("第 %d 行队员图片地址不合法", i+1)
 		}
-		players = append(players, model.CupPlayer{Nick: m.Nick, Contact: m.Contact, Username: m.Username, Avatar: av})
+		players = append(players, model.CupPlayer{Nick: m.Nick, Contact: m.Contact, Username: m.Username, Avatar: av, RankShot: rk, HistRank: hh})
 	}
 
 	var existing model.CupEntry
@@ -1144,6 +1160,7 @@ type CupCheckinCredential struct {
 	Role     string `json:"role"`
 	Nick     string `json:"nick"`
 	Avatar   string `json:"avatar,omitempty"`
+	RankShot string `json:"rankShot,omitempty"`
 }
 
 // CupCheckinLookup 是队长按队标/账号查自己的开通结果。

@@ -44,9 +44,8 @@ const TournamentDetail = lazyPage(() => import("@/pages/TournamentDetail"));
 const Tournaments = lazyPage(() => import("@/pages/Tournaments"));
 // 波 P118 转正无条件注册；波 P118.1 起过 CupGate 测试闸（设计设置开 + 角色白名单）。
 const CupGate = lazyPage(() => import("@/features/worlds-edge/CupGate"));
-// 波 P126：队长收集页 + 审核页——公开路径,不进导航。
+// 波 P126：队长收集页——公开路径单页双 tab,不进导航。
 const CupCheckin = lazyPage(() => import("@/features/worlds-edge/CupCheckin"));
-const CupCheckinSubmissions = lazyPage(() => import("@/features/worlds-edge/CupCheckinSubmissions"));
 const Tools = lazyPage(() => import("@/pages/Tools"));
 
 /**
@@ -158,7 +157,7 @@ export default function App() {
         {/* 波 P126.2：收集页独立单页——浮在 AppShell 外,无站点导航页脚,
             二维码扫进来就是它自己。 */}
         <Route path="/cup-checkin" element={<CupCheckin />} />
-        <Route path="/cup-checkin/submissions" element={<CupCheckinSubmissions />} />
+        <Route path="/cup-checkin/submissions" element={<CupCheckin initialTab="lookup" />} />
         <Route path="/login" element={<AuthPage mode="login" />} />
           <Route path="/register" element={<AuthPage mode="register" />} />
           <Route path="/evo/*" element={<ThemeEntry skin="evo" />} />

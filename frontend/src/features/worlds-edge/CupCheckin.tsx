@@ -3,7 +3,9 @@ import { useMutation } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
 import cupLogo from "./assets/logo.webp";
-import packImage from "./assets/pack.webp";
+import exampleRank from "./assets/example-rank.png";
+import exampleHistory from "./assets/example-history.png";
+import { CupCheckinSubmissionsPanel } from "./CupCheckinSubmissions";
 
 /**
  * 世界尽头杯 · 队长收集页（波 P126，P126.3 独立单页重做）
@@ -18,6 +20,8 @@ interface CheckinMember {
   nick: string;
   contact: string;
   avatarUrl: string;
+  rankShotUrl: string;
+  histRankUrl: string;
 }
 
 interface ImageSlotState {
@@ -145,13 +149,43 @@ function ImageSlot({
   );
 }
 
-function StandaloneFrame({ children, sub }: { children: React.ReactNode; sub: string }) {
+function StandaloneFrame({
+  children,
+  sub,
+  tab,
+  onTab,
+}: {
+  children: React.ReactNode;
+  sub: string;
+  tab?: Tab;
+  onTab?: (t: Tab) => void;
+}) {
   return (
     <div className="min-h-screen bg-[#0a1424]">
       <header className="border-b border-white/10 bg-[#0d1830]">
         <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-5 py-3">
           <img src={cupLogo} alt="EVO CUP" className="h-9 w-auto" />
-          <span className="ml-1 border-l border-white/15 pl-3 text-[11px] tracking-wide text-[#7d93b5]">{sub}</span>
+          <span className="ml-1 hidden border-l border-white/15 pl-3 text-[11px] tracking-wide text-[#7d93b5] sm:inline">{sub}</span>
+          {tab && onTab && (
+            <nav className="ml-auto flex items-center gap-1">
+              {(
+                [
+                  { id: "form", label: "填写提交" },
+                  { id: "lookup", label: "提交查询" },
+                ] as { id: Tab; label: string }[]
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  className={`rounded-lg px-4 py-1.5 text-sm font-bold transition ${
+                    tab === t.id ? "bg-[#3b82f6] text-white" : "text-[#7d93b5] hover:bg-white/10 hover:text-white"
+                  }`}
+                  onClick={() => onTab(t.id)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </nav>
+          )}
         </div>
       </header>
       {children}
@@ -161,13 +195,16 @@ function StandaloneFrame({ children, sub }: { children: React.ReactNode; sub: st
 
 /* ---------- 页面 ---------- */
 
-export default function CupCheckin() {
+type Tab = "form" | "lookup";
+
+export default function CupCheckin({ initialTab = "form" }: { initialTab?: Tab }) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [username, setUsername] = useState("");
   const [nick, setNick] = useState("");
   const [contact, setContact] = useState("");
   const [teamName, setTeamName] = useState("");
   const [tag, setTag] = useState("");
-  const [members, setMembers] = useState<CheckinMember[]>([{ username: "", nick: "", contact: "", avatarUrl: "" }]);
+  const [members, setMembers] = useState<CheckinMember[]>([{ username: "", nick: "", contact: "", avatarUrl: "", rankShotUrl: "", histRankUrl: "" }]);
   const [images, setImages] = useState<Record<string, ImageSlotState | null>>({});
   const [uploading, setUploading] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState("");
@@ -186,13 +223,14 @@ export default function CupCheckin() {
     }
   };
 
-  const pickMemberAvatar = async (idx: number, file: File) => {
-    const kind = `member-${idx}-${(uploadSeq.current += 1)}`;
+  const MEMBER_FIELD_KIND: Record<string, string> = { avatarUrl: "avatar", rankShotUrl: "rank-proof", histRankUrl: "history-rank" };
+  const pickMemberImage = async (idx: number, field: "avatarUrl" | "rankShotUrl" | "histRankUrl", file: File) => {
+    const kind = `member-${idx}-${field}-${(uploadSeq.current += 1)}`;
     setUploading(kind);
     setUploadError("");
     try {
-      const v = await uploadCheckinImage("avatar", file);
-      setMembers((prev) => prev.map((m, j) => (j === idx ? { ...m, avatarUrl: v.url } : m)));
+      const v = await uploadCheckinImage(MEMBER_FIELD_KIND[field], file);
+      setMembers((prev) => prev.map((m, j) => (j === idx ? { ...m, [field]: v.url } : m)));
     } catch (e) {
       setUploadError(e instanceof Error ? e.message : "上传失败");
     } finally {
@@ -221,7 +259,7 @@ export default function CupCheckin() {
 
   if (result) {
     return (
-      <StandaloneFrame sub="世界尽头杯 · 战队报名">
+      <StandaloneFrame sub="世界尽头杯 · 战队报名" tab={tab} onTab={setTab}>
         <div className="mx-auto w-full max-w-[640px] px-4 py-16">
           <div className="rounded-2xl border border-[#d8e4f8] bg-white p-8 text-center shadow-[0_8px_30px_rgba(59,130,246,0.08)]">
             <div className="text-4xl">✅</div>
@@ -232,7 +270,7 @@ export default function CupCheckin() {
             <div className="mx-auto mt-6 max-w-[380px] rounded-xl bg-[#f2f7ff] p-4 text-left text-sm text-[#3d5578]">
               <p>· 队长：{result.captainNick}</p>
               <p>· 状态：已收集，等赛事组开通</p>
-              <p>· 查账号：开通后到提交查询页输队标 {result.teamTag} 查账号密码</p>
+              <p>· 查账号：切到「提交查询」页输队标 {result.teamTag} 查账号密码</p>
               <p>· 改名单：回本页用同一个队标重新提交即可覆盖</p>
             </div>
             <button
@@ -250,8 +288,16 @@ export default function CupCheckin() {
     );
   }
 
+  if (tab === "lookup") {
+    return (
+      <StandaloneFrame sub="世界尽头杯 · 战队报名" tab={tab} onTab={setTab}>
+        <CupCheckinSubmissionsPanel />
+      </StandaloneFrame>
+    );
+  }
+
   return (
-    <StandaloneFrame sub="世界尽头杯 · 战队报名">
+    <StandaloneFrame sub="世界尽头杯 · 战队报名" tab={tab} onTab={setTab}>
       <div className="mx-auto w-full max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10">
         {/* Hero */}
         <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
@@ -302,12 +348,12 @@ export default function CupCheckin() {
                 <ImageSlot kind="team-logo" label="战队图标" hint="队徽" square value={images["team-logo"] ?? null} busy={uploading === "team-logo"}
                   onPick={(f) => void pickImage("team-logo", f)} onClear={() => setImages((p) => ({ ...p, "team-logo": null }))} />
                 <div className="col-span-2">
-                  <ImageSlot kind="rank-proof" label="排位数据" hint="当前段位截图" example={packImage}
+                  <ImageSlot kind="rank-proof" label="排位数据" hint="当前段位截图" example={exampleRank}
                     value={images["rank-proof"] ?? null} busy={uploading === "rank-proof"}
                     onPick={(f) => void pickImage("rank-proof", f)} onClear={() => setImages((p) => ({ ...p, "rank-proof": null }))} />
                 </div>
                 <div className="col-span-2">
-                  <ImageSlot kind="history-rank" label="历史段位" hint="段位勋章页截图"
+                  <ImageSlot kind="history-rank" label="历史段位" hint="段位勋章页截图" example={exampleHistory}
                     value={images["history-rank"] ?? null} busy={uploading === "history-rank"}
                     onPick={(f) => void pickImage("history-rank", f)} onClear={() => setImages((p) => ({ ...p, "history-rank": null }))} />
                 </div>
@@ -361,13 +407,21 @@ export default function CupCheckin() {
                             placeholder="QQ / Overstat" />
                         </Field>
                       </div>
-                      <div className="w-[72px] shrink-0">
-                        <span className="mb-1 block text-xs font-bold text-[#3d5578]">头像</span>
-                        <ImageSlot kind={`member-${i}`} label="" size="mini"
-                          value={m.avatarUrl ? { url: m.avatarUrl, thumb: m.avatarUrl } : null}
-                          busy={uploading === `member-${i}-${uploadSeq.current}`}
-                          onPick={(f) => void pickMemberAvatar(i, f)}
-                          onClear={() => setMembers((prev) => prev.map((x, j) => (j === i ? { ...x, avatarUrl: "" } : x)))} />
+                      <div className="flex shrink-0 gap-2">
+                        {([
+                          { field: "avatarUrl", label: "头像", square: true },
+                          { field: "rankShotUrl", label: "排位", square: false },
+                          { field: "histRankUrl", label: "历史段位", square: false },
+                        ] as { field: "avatarUrl" | "rankShotUrl" | "histRankUrl"; label: string; square: boolean }[]).map((slot) => (
+                          <div key={slot.field} className={slot.square ? "w-[72px]" : "w-[110px]"}>
+                            <span className="mb-1 block text-xs font-bold text-[#3d5578]">{slot.label}</span>
+                            <ImageSlot kind={`member-${i}-${slot.field}`} label="" size="mini"
+                              value={m[slot.field] ? { url: m[slot.field], thumb: m[slot.field] } : null}
+                              busy={(uploading ?? "").startsWith(`member-${i}-${slot.field}-`)}
+                              onPick={(f) => void pickMemberImage(i, slot.field, f)}
+                              onClear={() => setMembers((prev) => prev.map((x, j) => (j === i ? { ...x, [slot.field]: "" } : x)))} />
+                          </div>
+                        ))}
                       </div>
                     </div>
                   </div>
@@ -376,7 +430,7 @@ export default function CupCheckin() {
               {members.length < 6 && (
                 <button
                   className="mt-3 w-full rounded-lg border border-dashed border-[#c8d8f0] px-3 py-2 text-xs font-bold text-[#3b82f6] hover:border-[#3b82f6]"
-                  onClick={() => setMembers((prev) => [...prev, { username: "", nick: "", contact: "", avatarUrl: "" }])}
+                  onClick={() => setMembers((prev) => [...prev, { username: "", nick: "", contact: "", avatarUrl: "", rankShotUrl: "", histRankUrl: "" }])}
                 >
                   + 加一名队员（自动多一个头像位）
                 </button>
@@ -400,7 +454,7 @@ export default function CupCheckin() {
           <div className="hidden lg:block" />
         </div>
         <p className="mt-3 text-center text-xs text-[#5a7295]">
-          提交后想查账号密码：开通完成凭队标到 <b className="text-[#7d93b5]">/cup-checkin/submissions</b> 查询。
+          开通完成后到顶部「提交查询」页输队标查账号密码。
         </p>
       </div>
     </StandaloneFrame>

@@ -44,6 +44,9 @@ type CupPlayer struct {
 	// roster 导入与旧单没有这两个字段,jsonb 反序列化为空串,开通退回随机账号。
 	Username string `json:"username,omitempty"`
 	Avatar   string `json:"avatar,omitempty"`
+	// RankShot / HistRank（波 P126.3）：队员本人的排位数据页 + 历史勋章墙截图。
+	RankShot string `json:"rankShot,omitempty"`
+	HistRank string `json:"histRank,omitempty"`
 }
 
 type CupEntry struct {

@@ -35,21 +35,6 @@ const IMG_LABELS: { key: keyof CheckinEntry; label: string }[] = [
   { key: "historyRankShotUrl", label: "历史段位" },
 ];
 
-/** 波 P126.2：独立单页壳——不进 AppShell,自带深色杯赛身份头。 */
-function StandaloneFrame({ children, sub }: { children: React.ReactNode; sub: string }) {
-  return (
-    <div className="min-h-screen bg-[#0a1424]">
-      <header className="border-b border-white/10 bg-[#0d1830]">
-        <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-5 py-3">
-          <img src={cupLogo} alt="EVO CUP" className="h-9 w-auto" />
-          <span className="ml-1 border-l border-white/15 pl-3 text-[11px] tracking-wide text-[#7d93b5]">{sub}</span>
-        </div>
-      </header>
-      {children}
-    </div>
-  );
-}
-
 const statusMeta: Record<string, { label: string; cls: string }> = {
   collected: { label: "待开通", cls: "bg-[#fff7e0] text-[#a07818] border-[#eeda9a]" },
   provisioned: { label: "已开通", cls: "bg-[#e8f8ee] text-[#2a7d45] border-[#b8e2c5]" },
@@ -76,7 +61,7 @@ interface LookupResult {
   credentials: LookupCred[];
 }
 
-export default function CupCheckinSubmissions() {
+export function CupCheckinSubmissionsPanel() {
   const q = useQuery({
     queryKey: ["cup-checkins"],
     queryFn: () => api.get<{ items: CheckinEntry[]; total: number }>("/cup/checkin/submissions"),
@@ -91,8 +76,7 @@ export default function CupCheckinSubmissions() {
   const lk = lookup.data;
 
   return (
-    <StandaloneFrame sub="世界尽头杯 · 提交审核">
-    <div className="mx-auto w-full max-w-[960px] px-4 py-10">
+    <div className="mx-auto w-full max-w-[1200px] px-4 py-10">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black text-[#1a2b4a]">收集页提交</h1>
@@ -228,6 +212,20 @@ export default function CupCheckinSubmissions() {
         })}
       </div>
     </div>
-    </StandaloneFrame>
+  );
+}
+
+/** 深链壳: /cup-checkin/submissions 直达查询 tab(默认导出保留给旧链接)。 */
+export default function CupCheckinSubmissions() {
+  return (
+    <div className="min-h-screen bg-[#0a1424]">
+      <header className="border-b border-white/10 bg-[#0d1830]">
+        <div className="mx-auto flex max-w-[1200px] items-center gap-3 px-5 py-3">
+          <img src={cupLogo} alt="EVO CUP" className="h-9 w-auto" />
+          <span className="ml-1 border-l border-white/15 pl-3 text-[11px] tracking-wide text-[#7d93b5]">世界尽头杯 · 提交审核</span>
+        </div>
+      </header>
+      <CupCheckinSubmissionsPanel />
+    </div>
   );
 }
