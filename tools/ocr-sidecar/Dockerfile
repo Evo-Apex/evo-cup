@@ -14,7 +14,14 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /srv
 
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+# rapidocr-onnxruntime 拉的是完整版 opencv-python（不是 headless），
+# cv2 要 libGL.so.1 + libglib2.0，slim 镜像两个都没带——缺了每个请求
+# 在 import cv2 处 500，Go 侧统一读成「sidecar 无响应」全员 no-ocr
+# （12-28 生产 auto=0 的第二层根因；第一层是 compose 没这个服务）。
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+ && rm -rf /var/lib/apt/lists/* \
+ && pip install -r requirements.txt
 
 COPY app.py .
 
