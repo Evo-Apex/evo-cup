@@ -60,3 +60,6 @@ frontend/shots/out/
 .tmp-api.log
 .m*.txt
 /evo.png
+
+# 波 P129.5：prod 部署凭据（tools/deploy-prod.mjs）
+.deploy-prod.env

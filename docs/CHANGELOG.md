@@ -1,5 +1,15 @@
 # ApexNexus 更新记录
 
+## v35.28.2 — 波 P129.5：prod 部署接口——发完 tag 一条命令推线上（2026-12-29）
+
+MINOR：以后我每完善一波，直接 `node tools/deploy-prod.mjs --yes` 把 prod 推到最新版，不用你上宝塔点。服务端接口本来就全（check / apply / status 契约 §7），缺的只是一个非交互客户端——补上。
+
+- `tools/deploy-prod.mjs`：login → check（current → latest）→ apply（202 job_id，迁移自动确认）→ status 轮询到 healthy/failed；recreate 窗口期 api 下线几十秒，连续失联 90 秒才判死；healthy 后复核 current 与 target 一致 + /api/health 200。`--dry` 只登录+check 演练，`--yes` 防手滑，`--target v35.28.2` 指定版本，`--base` 可打 dev 栈。
+- 凭据三选一：`--user/--pass`、`APEX_DEPLOY_USER/PASS` 环境变量、仓库根 `.deploy-prod.env`（gitignore）。建议单建一个只给 update.manage 的 deploy 账号，owner 密码不进明文文件。
+- 退出码：0 成功或已最新 / 2 failed 或回滚 / 3 轮询超时失联 / 4 配置或登录错。
+- Windows 坑记一下：undici keep-alive socket 还在池里时 `process.exit()` 撞 libuv 断言（-1073740791），dev 栈 dry run 实锤——改 `process.exitCode` + 抛 sentinel 展开，事件循环自然排干。
+- 验证：dev 栈四条路径——凭据对但没 updater socket 走 check 503 → exit 4 带人话消息；缺凭据 → exit 4；密码错 → exit 4 登录失败；全部退出码干净无断言。SPEC 补 150/151 两条波记录。
+
 ## v35.28.1 — 波 P129.4：更新页 null 全链加固——本地完整审计，老后端回什么都崩不了（2026-12-29）
 
 PATCH：更新页「Cannot read properties of null (reading 'length')」+ 无限刷新的完整审计。崩源是 v35.27.1 修过的 changelog null 要点（prod 还挂在旧前端旧后端上），但审计把整页的 null 链全扫了一遍，补掉漏网的：
