@@ -6,6 +6,7 @@ import {
   ChevronRight,
   ClipboardCheck,
   Loader2,
+  RefreshCw,
   RotateCcw,
   Search,
   UserPlus,
@@ -47,6 +48,9 @@ import {
   type ReviewAction,
   type ReviewRegRow,
 } from "./TeamReviewDialog";
+
+/** 波 P129.3：审核面板自动刷新间隔——多审核员并行时靠它收敛对方改动。 */
+const AUTO_REFRESH_MS = 30_000;
 
 function reviewGroup(row: ManageRegRow) {
   if (row.status === "withdrawn" || row.status === "disqualified") return "inactive";
@@ -140,6 +144,9 @@ export function TeamManagePanel({
         `${prefix}/registrations?tournamentId=${encodeURIComponent(tournamentId)}`,
       ),
     enabled: open && Boolean(tournamentId),
+    // 波 P129.3：两个审核员同时干活时这边改了那边还是旧的——面板开着就 30s 轮询，
+    // 窗口失焦自动停（react-query 默认 refetchIntervalInBackground=false），回来立刻追一次。
+    refetchInterval: open && Boolean(tournamentId) ? AUTO_REFRESH_MS : false,
   });
 
   // 队伍映射：添加区与档案弹窗共用，一次拉全 200 支。
@@ -152,6 +159,7 @@ export function TeamManagePanel({
         `${prefix}/registrations/history?tournamentId=${encodeURIComponent(tournamentId)}`,
       ),
     enabled: open && Boolean(tournamentId),
+    refetchInterval: open && Boolean(tournamentId) ? AUTO_REFRESH_MS : false,
   });
 
   const teamsMapQuery = useQuery({
@@ -380,6 +388,32 @@ export function TeamManagePanel({
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
+          <span
+            aria-hidden
+            className={cn("size-1.5 rounded-full", regsQuery.isFetching ? "animate-pulse bg-ember" : "bg-line")}
+          />
+          自动刷新 {AUTO_REFRESH_MS / 1000}s
+          {regsQuery.dataUpdatedAt
+            ? ` · 同步于 ${new Date(regsQuery.dataUpdatedAt).toLocaleTimeString("zh-CN", { hour12: false })}`
+            : ""}
+        </span>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="h-6 gap-1.5 px-2 text-[12px]"
+          disabled={regsQuery.isFetching || historyQuery.isFetching}
+          onClick={() => {
+            void regsQuery.refetch();
+            void historyQuery.refetch();
+          }}
+        >
+          <RefreshCw className={cn("size-3.5", regsQuery.isFetching && "animate-spin")} aria-hidden />
+          立即刷新
+        </Button>
+      </div>
       <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
         <StatCard label="有效报名" value={reviewStats.total} />
         <StatCard label="待审核" value={reviewStats.pending} tone="warning" />
