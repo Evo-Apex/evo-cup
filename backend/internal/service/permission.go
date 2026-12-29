@@ -64,6 +64,8 @@ const (
 	PermTournamentsCreate = "tournaments.create"
 	// PermTournamentsUpdate 允许编辑赛事（状态 / 参赛门槛 / 局数 / 计分参数）。
 	PermTournamentsUpdate = "tournaments.update"
+	// 直接控制游戏房间需要单独授权，不随编辑赛事或历史的赛事管理权限开放。
+	PermLiveAPIManage = "liveapi.manage"
 	// PermTournamentsDelete 允许硬删除赛事。
 	PermTournamentsDelete = "tournaments.delete"
 	// PermTournamentsManage 是旧版粗粒度赛事管理键，保留为别名。
@@ -163,6 +165,7 @@ var permissionCatalog = []PermissionInfo{
 	{Key: PermTeamsManage, Label: "战队管理（旧版）", Group: permissionGroupOps},
 	{Key: PermTournamentsCreate, Label: "创建赛事", Group: permissionGroupOps},
 	{Key: PermTournamentsUpdate, Label: "编辑赛事", Group: permissionGroupOps},
+	{Key: PermLiveAPIManage, Label: "管理 Apex 客户端与游戏房间", Group: permissionGroupOps},
 	{Key: PermTournamentsDelete, Label: "删除赛事", Group: permissionGroupOps},
 	{Key: PermTournamentsManage, Label: "赛事管理（旧版）", Group: permissionGroupOps},
 	{Key: PermCaptainTournamentsCreate, Label: "申办赛事（队长）", Group: permissionGroupOps},
@@ -455,6 +458,20 @@ func resetRolePermissionCache() {
 // 读取：默认矩阵 + 覆盖
 // ---------------------------------------------------------------------------
 
+// 控制真实 Apex 大厅需要主动授权。升级时不能自动给已有的自建管理员角色扩权。
+// 权限页展示、批量保存和运行时校验共用这一份默认值。
+func roleDefaults(definition *model.RoleDefinition) map[string]bool {
+	base := definition.Base
+	if !model.Role(base).Valid() {
+		base = string(model.RolePlayer)
+	}
+	permissions := defaultPermissionsForRole(base)
+	if !definition.Builtin || definition.Key != string(model.RoleAdmin) {
+		permissions[PermLiveAPIManage] = false
+	}
+	return permissions
+}
+
 // PermissionsForRole 返回某角色的最终矩阵（默认 + role_permissions 覆盖）。
 //
 // role 先做小写 / 去空白归一：JWT 与数据库里存的都是小写枚举，
@@ -478,11 +495,7 @@ func (s *Service) PermissionsForRole(role string) map[string]bool {
 		return cached
 	}
 	// base 是自建角色继承的内置角色；内置角色的 base 就是它自己。
-	base := definition.Base
-	if !model.Role(base).Valid() {
-		base = string(model.RolePlayer)
-	}
-	permissions := defaultPermissionsForRole(base)
+	permissions := roleDefaults(definition)
 	if s == nil || s.DB == nil {
 		fillPageAccessDefaults(permissions)
 		return permissions

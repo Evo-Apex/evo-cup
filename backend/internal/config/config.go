@@ -16,6 +16,11 @@ type Config struct {
 	JWTSecret   string
 	CORSOrigins []string
 	SeedDemo    bool
+	// LiveAPI 仅用于 Apex 自定义房间，未配置公网入口时拒绝游戏连接。
+	LiveAPIOrigin string
+	LiveAPIMode   string
+	LiveAPIPSK    string
+	LiveAPIFast   bool
 
 	// TrustedProxies 是允许携带 X-Forwarded-For / X-Real-IP 的上游代理网段（CIDR 或单个 IP）。
 	// 只有直连对端落在这些网段里，才相信转发头里写的客户端 IP —— 否则任何人都能伪造 IP，
@@ -85,13 +90,17 @@ func Load() Config {
 		redisURL = ""
 	}
 	return Config{
-		Port:        env("PORT", "48880"),
-		BindHost:    env("BIND_HOST", ""),
-		DatabaseURL: env("DATABASE_URL", "postgres://apex:apex@localhost:48532/apexnexus?sslmode=disable"),
-		RedisURL:    redisURL,
-		JWTSecret:   env("JWT_SECRET", "apexnexus-dev-secret"),
-		CORSOrigins: splitCSV(env("CORS_ORIGINS", "http://localhost:48773,http://127.0.0.1:48773")),
-		SeedDemo:    envBool("SEED_DEMO", true),
+		Port:          env("PORT", "48880"),
+		BindHost:      env("BIND_HOST", ""),
+		DatabaseURL:   env("DATABASE_URL", "postgres://apex:apex@localhost:48532/apexnexus?sslmode=disable"),
+		RedisURL:      redisURL,
+		JWTSecret:     env("JWT_SECRET", "apexnexus-dev-secret"),
+		CORSOrigins:   splitCSV(env("CORS_ORIGINS", "http://localhost:48773,http://127.0.0.1:48773")),
+		SeedDemo:      envBool("SEED_DEMO", true),
+		LiveAPIOrigin: strings.TrimSpace(os.Getenv("LIVEAPI_ORIGIN")),
+		LiveAPIMode:   strings.TrimSpace(env("LIVEAPI_MODE", "off")),
+		LiveAPIPSK:    os.Getenv("LIVEAPI_PSK"),
+		LiveAPIFast:   envBool("LIVEAPI_FAST", true),
 
 		TrustedProxies:   trustedProxies(),
 		RateLimitEnabled: envBool("RATE_LIMIT_ENABLED", true),

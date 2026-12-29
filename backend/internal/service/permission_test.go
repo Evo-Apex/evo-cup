@@ -19,6 +19,21 @@ import (
 // 默认矩阵、闸门、参数校验都在「碰数据库之前」完成，正好可以这样测。
 func permissionTestService() *Service { return &Service{} }
 
+func TestLiveAPIExplicitGrantEvenForCustomAdmin(t *testing.T) {
+	builtin, _ := builtinRoleDefinition("admin")
+	if !roleDefaults(builtin)[PermLiveAPIManage] {
+		t.Fatal("内置管理员默认可操作")
+	}
+	custom := roleDefaults(&model.RoleDefinition{Key: "referee", Base: "admin"})
+	if custom[PermLiveAPIManage] || !custom[PermPermissionsManage] {
+		t.Fatal("仅 LiveAPI 需另授权")
+	}
+	applyRoleOverrides(custom, []model.RolePermission{{Role: "referee", Permission: PermLiveAPIManage, Allowed: true}})
+	if !custom[PermLiveAPIManage] {
+		t.Fatal("显式授权未生效")
+	}
+}
+
 // mustAppError 断言 err 是带中文 message 的业务错误，并返回它。
 func mustAppError(t *testing.T, err error) *AppError {
 	t.Helper()
@@ -69,7 +84,7 @@ func TestPermissionCatalogShape(t *testing.T) {
 	// 36 个常量必须一个不少地登记在目录里：漏一个 → 前端权限页少一行、闸门永远 403。
 	keys := []string{
 		PermRegistrationsManage, PermUsersPassword,
-		PermTournamentsCreate, PermTournamentsUpdate, PermTournamentsDelete,
+		PermTournamentsCreate, PermTournamentsUpdate, PermLiveAPIManage, PermTournamentsDelete,
 		PermTeamsMembers, PermNewsPublish, PermFeedbackRead,
 		PermAppealsRead, PermAppealsReview, PermRolesManage,
 		PermBackupRead, PermBackupRestore, PermAuditRead, PermAuditExport,

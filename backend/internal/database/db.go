@@ -80,6 +80,8 @@ func Migrate(db *gorm.DB) error {
 		&model.LFTPost{},
 		&model.TeamInvite{},
 		&model.Tournament{},
+		&model.ApexClient{},
+		&model.ApexPlan{},
 		&model.NewsPost{},
 		&model.Announcement{},
 		&model.TournamentTeamInvite{},

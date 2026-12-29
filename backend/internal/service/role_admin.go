@@ -985,11 +985,7 @@ func (s *Service) RoleDetail(actor *model.User, key string) (*RoleDetailView, er
 	if err != nil {
 		return nil, ErrFromDB(err, "统计角色覆盖失败")
 	}
-	base := definition.Base
-	if !model.Role(base).Valid() {
-		base = string(model.RolePlayer)
-	}
-	basePermissions := defaultPermissionsForRole(base)
+	basePermissions := roleDefaults(definition)
 	fillPageAccessDefaults(basePermissions)
 	return &RoleDetailView{
 		Role:            roleViewFromDefinition(definition, count, overrides[definition.Key]),
@@ -1058,11 +1054,7 @@ func (s *Service) BulkSetRolePermissions(actor *model.User, role string, matrix 
 	if s.DB == nil {
 		return nil, databaseUnavailable()
 	}
-	base := definition.Base
-	if !model.Role(base).Valid() {
-		base = string(model.RolePlayer)
-	}
-	defaults := defaultPermissionsForRole(base)
+	defaults := roleDefaults(definition)
 	// 页面键基准恒开放：不补默认的话「关掉页面」撞基准缺省 false 被当相等，
 	// 覆盖永远写不进去（个人层同款坑，修在一处口径）。
 	fillPageAccessDefaults(defaults)
