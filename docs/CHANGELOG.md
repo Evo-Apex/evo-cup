@@ -1,5 +1,13 @@
 # ApexNexus 更新记录
 
+## v35.30.1 — 波 P129.7 修二：EP 下拉入选条件改看结算信号，reward_type=custom 的赛也能进（2026-12-29）
+
+PATCH：v35.30.0 补了括号，可 prod 实查 evo-1-3718 的 reward_type 是 **custom**——`reward=evo_points` 罩住全分支之后它照样进不来。括号修的是优先级，谓词本身选错了：EP 结算面板的入选条件不该看奖励类型设置。
+
+- 新谓词：`(reward=evo_points OR 终局导入 OR 结算快照) AND (finished OR 终局导入 OR 结算快照)`——左边收信号，右边收「结束了或正在收尾」。finished 的纯训练赛（无导入无结算）两边不沾照旧不进。
+- dev 四种组合实锤：finished+custom+终局 → 进（evo-1-3718 的形状）；running+custom+终局 → 进（P129 原案）；running+EP 无导入 → 不进；finished+none 无导入 → 不进。
+- 下拉重复那条结案：prod 库一个 slug 一行，没有幽灵数据；重复是 bump 前截图的旧账，后端单一数据源 + 同 slug 去重都在。
+
 ## v35.30.0 — 波 P129.7：EP 下拉括号修复 + 预审自动化（2026-12-29）
 
 MINOR：EP 结算页的下拉漏赛与重复两条都修了；选手传完截图预审自己跑，不用后台点跑批。

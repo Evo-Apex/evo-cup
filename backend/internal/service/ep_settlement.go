@@ -102,12 +102,19 @@ func (s *Service) EPEvents(actor *model.User) ([]EPEvent, error) {
 		// 波 P129：只看 status=finished 会漏掉导了终局赛果还没关场的赛事——
 		// 生产就漏了一场「EVO 赛点制常规赛 #1」。有终局导入或已有结算快照的都进列表。
 		// 波 P129.7：P129 的括号漏了右半边——AND 比 OR 绑得紧，实际执行的是
-		// `finished OR imports OR (settlements AND reward=EP)`，reward_type 只
-		// 罩住最后一段。补上右括号，三个分支统一受 reward_type 约束。
-		Where(`(t.status = ?
-			OR EXISTS (SELECT 1 FROM overstat_imports i WHERE i.tournament_id = t.id AND i.final)
-			OR EXISTS (SELECT 1 FROM ep_settlements es WHERE es.tournament_id = t.id))
-			AND t.reward_type = ?`, model.TStatusFinished, model.RewardTypeEvoPoints).
+		// `finished OR imports OR (settlements AND reward=EP)`。
+		// 波 P129.7 修二：补上括号后 reward=EP 罩住全部分支，可 evo-1-3718 的
+		// reward_type 是 custom（生产实查）——照样进不来。入选条件改成看
+		// 「EP 结算信号」而不是奖励类型设置：左半边收 evo_points / 终局导入 /
+		// 结算快照三者任一，右半边收 finished / 终局导入 / 结算快照三者任一。
+		// finished 的纯训练赛（无导入无结算）两边都不沾，照旧不进。
+		Where(`(t.reward_type = ?
+				OR EXISTS (SELECT 1 FROM overstat_imports i WHERE i.tournament_id = t.id AND i.final)
+				OR EXISTS (SELECT 1 FROM ep_settlements es WHERE es.tournament_id = t.id))
+			AND (t.status = ?
+				OR EXISTS (SELECT 1 FROM overstat_imports i WHERE i.tournament_id = t.id AND i.final)
+				OR EXISTS (SELECT 1 FROM ep_settlements es WHERE es.tournament_id = t.id))`,
+			model.RewardTypeEvoPoints, model.TStatusFinished).
 		Order("t.starts_at DESC, t.id DESC").Scan(&events).Error
 	// 波 P129.7：同 slug 两行（误重复建档）在下拉里并排出现两条一样的——
 	// 排序是 starts_at DESC，同 slug 保留最新的那条。
