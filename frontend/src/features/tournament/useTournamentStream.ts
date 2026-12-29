@@ -58,6 +58,13 @@ function mergeTournamentPayload(
   void queryClient.invalidateQueries({ queryKey: qk.tournament(id) });
 }
 
+// 公开链接通常使用 slug，选点组件和不同登录身份的缓存使用赛事 UUID。
+export function refreshLanding(queryClient: QueryClient, streamId: string) {
+  const detail = queryClient.getQueryData<TournamentDetailResponse>(qk.tournament(streamId));
+  const key = detail?.tournament?.id || streamId;
+  void queryClient.invalidateQueries({ queryKey: ["landing", key] });
+}
+
 /**
  * 订阅赛事 SSE 通道：/api/tournaments/:id/stream
  * - standings：直接把 StandingsView 写进 qk.standings 缓存，并同步页头状态
@@ -82,7 +89,9 @@ export function useTournamentStream(id: string | undefined): TournamentStreamSta
     };
 
     const handleOpen = () => {
-      if (alive) setConnected(true);
+      if (!alive) return;
+      setConnected(true);
+      refreshLanding(queryClient, streamId);
     };
 
     // EventSource 会自行重连，这里只反映当前连接状态，不主动 close。
@@ -119,11 +128,13 @@ export function useTournamentStream(id: string | undefined): TournamentStreamSta
       const data = parseJson<unknown>(message.data);
       stamp();
       mergeTournamentPayload(queryClient, streamId, data);
+      refreshLanding(queryClient, streamId);
       void queryClient.invalidateQueries({ queryKey: ["tournaments", "captain-qq-groups"] });
     };
 
     const handleRegistration = (event: Event) => {
       stamp();
+      refreshLanding(queryClient, streamId);
       void queryClient.invalidateQueries({ queryKey: ["tournaments", "captain-qq-groups"] });
       void queryClient.invalidateQueries({ queryKey: qk.tournament(streamId) });
     };
@@ -133,13 +144,10 @@ export function useTournamentStream(id: string | undefined): TournamentStreamSta
       void queryClient.invalidateQueries({ queryKey: qk.matches(streamId) });
     };
 
-    const handleLanding = (event: Event) => {
-      const message = event as MessageEvent<string>;
-      const data = parseJson<unknown>(message.data);
+    const handleLanding = () => {
       stamp();
-      // 波 P16：选点 / 回来 / 重抽的广播——落点板立刻换新轮次，
-      // 不再等 2 秒轮询；旧板子上连点会撞「还没轮到你们队」。
-      if (data) queryClient.setQueryData(["landing", streamId], data);
+      // 广播只负责提醒刷新，轮次和代选权限须以当前登录用户的视图为准。
+      refreshLanding(queryClient, streamId);
     };
 
     source.addEventListener("open", handleOpen);

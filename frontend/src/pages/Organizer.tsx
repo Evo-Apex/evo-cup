@@ -28,6 +28,7 @@ import {
   LandingSettingField,
   landingChanges,
   landingError,
+  landingSettingsOpen,
   landingSettingOf,
   type LandingSetting,
 } from "@/features/landing/LandingSettingField";
@@ -101,9 +102,7 @@ function EditTournamentDialog({
   // 波 P68：编辑弹窗里的触达历史第二落点——改期/取消前想先看看都触达过谁，
   // 不用退回卡片再点一遍。折叠态默认收起，不占表单空间。
   const [reachOpen, setReachOpen] = useState(false);
-  const landingOpen =
-    tournament?.status === "draft" ||
-    (tournament?.status === "registering" && Date.parse(tournament.startsAt) - Date.now() > 3 * 3600_000);
+  const landingOpen = landingSettingsOpen(tournament);
 
   const mutation = useMutation({
     mutationFn: (patch: Record<string, unknown>) =>
@@ -129,6 +128,11 @@ function EditTournamentDialog({
     setError(null);
     if (values.title.trim().length < 4) {
       setError("赛事标题至少 4 个字符");
+      return;
+    }
+    const landingProblem = landingError(values.landing);
+    if (landingProblem) {
+      setError(landingProblem);
       return;
     }
     if (Object.keys(patch).length === 0) {
@@ -242,6 +246,8 @@ function EditTournamentDialog({
           <LandingSettingField
             id="org-landing"
             value={values.landing}
+            startsAt={values.startsAt}
+            registrationDeadline={tournament.registrationDeadline}
             teams={tournament?.maxTeams}
             locked={!landingOpen}
             error={landingError(values.landing)}
@@ -546,8 +552,8 @@ export default function Organizer() {
 
       <section className="flex flex-wrap items-center gap-3 border border-line/60 bg-panel/40 px-4 py-3 font-mono text-[11px] uppercase leading-relaxed tracking-[0.14em] text-muted">
         <CalendarClock className="h-3.5 w-3.5 shrink-0 text-ion" aria-hidden />
-        改开赛时间会同步改报名截止时间（开赛前 3 小时截止报名，房间码开赛前 5 分钟解锁）；
-        落点方式在报名截止后不能再改。
+        报名默认在开赛前 3 小时截止，单独设置的截止时间不随开赛时间变化。
+        报名截止后无法修改落点方式。房间码在开赛前 5 分钟解锁。
       </section>
 
       {editing ? (

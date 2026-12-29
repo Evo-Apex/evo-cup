@@ -9,16 +9,18 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
-import { api } from "@/lib/api";
+import { api, ApiError, STALE_SESSION_CODE } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
 import { mapImage } from "@/lib/maps";
 import type { LandingTeamView, LandingView } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/store/auth";
 
-import { countdownText, landingModeLabel } from "./meta";
+import { DraftProgress } from "./DraftProgress";
+import { countdownText, landingModeLabel, pickRequest, type LandingChoice } from "./meta";
 import { spotRegions } from "./regions";
 
-const landingKey = (id: string) => ["landing", id] as const;
+const landingKey = (id: string, viewerId: string) => ["landing", id, viewerId] as const;
 
 /** 多久重新取一次：正在选时 2 秒，等开始时 10 秒，其余不用一直取。 */
 function refreshEvery(view?: LandingView): number | false {
@@ -28,17 +30,23 @@ function refreshEvery(view?: LandingView): number | false {
   return view.phase === "open" ? 60_000 : false;
 }
 
-/**
- * 赛事页的「落点」（2026-12-16 维护者定的，代替原来单独的跳点板页面）。
- * 随机跳点公布结果；选点就在这里轮流选，规则照 ALGS：超时跳过，回来能补选，最后没来的随机分。
- */
+/** 换号、切换赛事时同时丢弃上个身份的临时选择和确认框。 */
 export function LandingBoard({ tournamentId }: { tournamentId: string }) {
+  const viewerId = useAuthStore((s) => s.user?.id ?? "");
+  return <LandingContent key={`${tournamentId}:${viewerId}`} tournamentId={tournamentId} viewerId={viewerId} />;
+}
+
+function LandingContent({ tournamentId, viewerId }: { tournamentId: string; viewerId: string }) {
   const queryClient = useQueryClient();
   const { hash } = useLocation();
   const box = useRef<HTMLElement>(null);
+  const key = landingKey(tournamentId, viewerId);
   const query = useQuery({
-    queryKey: landingKey(tournamentId),
+    queryKey: key,
     queryFn: () => api.get<LandingView>(`/tournaments/${tournamentId}/landing`),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnReconnect: true,
     refetchInterval: (state) => refreshEvery(state.state.data),
     refetchIntervalInBackground: true,
   });
@@ -53,9 +61,9 @@ export function LandingBoard({ tournamentId }: { tournamentId: string }) {
   }, [view?.phase]);
 
   const [mapId, setMapId] = useState("");
-  const [spot, setSpot] = useState("");
+  const [choice, setChoice] = useState<LandingChoice>();
   const [resetting, setResetting] = useState(false);
-  const current = view?.teams.find((team) => team.teamId === view.current);
+  const current = view?.teams?.find((team) => team.teamId === view.current);
   const picking = view?.phase === "picking";
 
   // 默认看第一张图；轮到能选的人时，跳到那支队还没选的图
@@ -63,11 +71,9 @@ export function LandingBoard({ tournamentId }: { tournamentId: string }) {
   const openMap = picking && view?.canPick && current ? view.maps.find((map) => !current.picks[map.id])?.id : undefined;
   const turn = `${view?.current ?? ""}:${view?.turnEnds ?? ""}`;
   useEffect(() => {
-    setSpot("");
+    setChoice(undefined);
     if (openMap) setMapId(openMap);
-    // 只在换了一支队时跳，不打断正在看别的图的人
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [turn]);
+  }, [turn, openMap]);
 
   // 通知里的链接是 #landing，内容取回来以后才有高度，所以等有数据再滚过去
   const ready = Boolean(view);
@@ -75,14 +81,20 @@ export function LandingBoard({ tournamentId }: { tournamentId: string }) {
     if (ready && hash === "#landing") box.current?.scrollIntoView({ block: "start" });
   }, [ready, hash]);
 
-  const save = (data: LandingView) => queryClient.setQueryData(landingKey(tournamentId), data);
+  const save = (data: LandingView) => queryClient.setQueryData(key, data);
   const onError = (error: Error) => {
+    // 切号前的请求失败后，不能把新账号的响应重新取进旧账号的缓存。
+    if ((useAuthStore.getState().user?.id ?? "") !== viewerId || (error instanceof ApiError && error.code === STALE_SESSION_CODE)) return;
     toast.error(error.message);
     void query.refetch();
   };
   const pick = useMutation({
-    mutationFn: () => api.post<LandingView>(`/tournaments/${tournamentId}/landing/pick`, { map: active?.id, spot }),
-    onSuccess: save,
+    mutationFn: (payload: NonNullable<ReturnType<typeof pickRequest>>) =>
+      api.post<LandingView>(`/tournaments/${tournamentId}/landing/pick`, payload),
+    onSuccess: (data) => {
+      setChoice(undefined);
+      save(data);
+    },
     onError,
   });
   const comeBack = useMutation({
@@ -95,7 +107,7 @@ export function LandingBoard({ tournamentId }: { tournamentId: string }) {
     onSuccess: (data) => {
       save(data);
       setResetting(false);
-      toast.success("已经重新抽签");
+      toast.success(data.order === "elo" ? "已按平均 ELO 重排顺位" : "已经重新抽签");
     },
     onError,
   });
@@ -108,9 +120,16 @@ export function LandingBoard({ tournamentId }: { tournamentId: string }) {
   const mine = view.teams.find((team) => team.teamId === view.myTeamId);
   const bySpot = new Map(view.teams.filter((team) => team.picks[active.id]).map((team) => [team.picks[active.id], team]));
   const alreadyPicked = Boolean(current?.picks[active.id]);
-  const canChoose = picking && view.canPick && !alreadyPicked;
+  const canChoose = picking && view.canPick && !!current && !!view.turnEnds && !alreadyPicked;
+  const request = pickRequest(view, active.id, choice);
+  const spot = request?.spot ?? "";
+  const setSpot = (id: string) => setChoice({ team: view.current, ends: view.turnEnds, map: active.id, spot: id });
+  const confirmPick = () => {
+    if (request && !pick.isPending) pick.mutate(request);
+  };
   const spotName = active.spots.find((item) => item.id === spot)?.name;
   const isMine = view.current !== "" && view.current === view.myTeamId;
+  const resetLabel = view.order === "elo" ? "重排 ELO 顺位" : "重新抽签";
 
   return (
     <section ref={box} id="landing" className="scroll-mt-24">
@@ -119,13 +138,20 @@ export function LandingBoard({ tournamentId }: { tournamentId: string }) {
           <h2 className="font-display text-2xl font-bold tracking-[0.04em] text-ink">{landingModeLabel(view.mode)}</h2>
           <p className="mt-1 text-[13px] text-muted">{phaseText(view, now)}</p>
         </div>
-        {view.canManage && view.mode !== "random" && view.teams.length > 0 ? (
+        {view.canReset && view.teams.length > 0 ? (
           <Button size="sm" variant="ghost" onClick={() => setResetting(true)}>
             <RotateCcw className="h-3.5 w-3.5" />
-            重新抽签
+            {resetLabel}
           </Button>
         ) : null}
       </div>
+
+      {view.rosterHidden && (
+        <p className="mb-3 text-sm text-muted">
+          {view.teams.length ? "名单尚未公布，当前仅显示本队选点。" : "名单公布后可查看各队选点。"}
+        </p>
+      )}
+      {view.mode === "draft" && <DraftProgress view={view} />}
 
       {view.mode === "random" ? (
         <div className="mb-3 border border-line bg-panel px-4 py-3 text-[13px] leading-relaxed text-muted">
@@ -135,7 +161,7 @@ export function LandingBoard({ tournamentId }: { tournamentId: string }) {
 
       {view.canReturn ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border border-warning/50 bg-warning/10 px-4 py-3">
-          <span className="text-[14px] text-ink">你们队轮到没选，已经顺延。点“我回来了”，等现在这支队选完就能补选；轮空满三次轮到就系统代选。</span>
+          <span className="text-[14px] text-ink">本队有轮空记录。点击「我回来了」加入补选队列，等当前队伍选完后按顺序补选。</span>
           <Button onClick={() => comeBack.mutate()} disabled={comeBack.isPending}>
             我回来了
           </Button>
@@ -168,7 +194,7 @@ export function LandingBoard({ tournamentId }: { tournamentId: string }) {
                   : `点地图上的区域，再按确认——这一票记在「${current.name}」名下`)
                 : view.canPick
                   ? "这张图已经选过了，请换一张图"
-                  : nextText(view)}
+                  : isMine ? "请队长在倒计时结束前确认落点" : nextText(view)}
             </div>
           </div>
           <div
@@ -181,7 +207,7 @@ export function LandingBoard({ tournamentId }: { tournamentId: string }) {
             {countdownText(left)}
           </div>
           {canChoose ? (
-            <Button disabled={!spot || pick.isPending} onClick={() => pick.mutate()}>
+            <Button disabled={!request || pick.isPending} onClick={confirmPick}>
               {pick.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               {spotName ? `${isMine ? "确认选" : `替 ${current.name} 选`}「${spotName}」` : "先点一个落点"}
             </Button>
@@ -199,7 +225,7 @@ export function LandingBoard({ tournamentId }: { tournamentId: string }) {
               aria-selected={map.id === active.id}
               onClick={() => {
                 setMapId(map.id);
-                setSpot("");
+                setChoice(undefined);
               }}
               className={cn(
                 "flex min-h-11 items-center gap-2 border px-3 text-left text-[13px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ember/40",
@@ -228,7 +254,7 @@ export function LandingBoard({ tournamentId }: { tournamentId: string }) {
             spot={spot}
             onSpot={setSpot}
             pending={pick.isPending}
-            onConfirm={() => pick.mutate()}
+            onConfirm={confirmPick}
           />
         </div>
 
@@ -271,9 +297,11 @@ export function LandingBoard({ tournamentId }: { tournamentId: string }) {
           ) : null}
           {view.teams.length > 0 ? (
             <Card className="p-0">
-              <h3 className="border-b border-line/60 px-3 py-2 text-[13px] font-semibold text-ink">
-                {active.name} · 各队落点
+              <h3 className="flex items-center justify-between border-b border-line/60 px-3 py-2 text-[13px] font-semibold text-ink">
+                {active.name} · {view.rosterHidden ? "本队落点" : "各队落点"}
+                {view.mode === "draft" && !view.rosterHidden && <span className="font-mono text-muted">{bySpot.size} / {view.teams.length}</span>}
               </h3>
+              {view.mode === "draft" && !view.rosterHidden && <p className="bg-panel-2/50 px-3 py-1.5 text-xs text-muted">按首轮顺位排列</p>}
               <TeamList view={view} mapId={active.id} className={canChoose ? "max-h-72" : "max-h-[40rem]"} />
             </Card>
           ) : null}
@@ -281,17 +309,17 @@ export function LandingBoard({ tournamentId }: { tournamentId: string }) {
       </div>
 
       <Dialog
-        open={resetting}
+        open={resetting && !!view.canReset}
         onOpenChange={setResetting}
-        title="重新抽签"
-        description="现在的落点会全部清空，选点的话从头开始选。"
+        title={resetLabel}
+        description="将清空所有地图的落点，按新的顺位从头开始选点。"
         footer={
           <>
             <Button type="button" variant="ghost" onClick={() => setResetting(false)}>
               取消
             </Button>
             <Button type="button" variant="danger" disabled={reset.isPending} onClick={() => reset.mutate()}>
-              清空并重新抽签
+              清空并{resetLabel}
             </Button>
           </>
         }
@@ -416,40 +444,42 @@ function MapStage({
   );
 }
 
-/** 各队在这张图上的落点，按选点顺序；轮到的、离开的、网站分的都标出来。 */
+/** 地图名单始终按首轮顺位展示，实时待选队列单独显示。 */
 function TeamList({ view, mapId, className }: { view: LandingView; mapId: string; className?: string }) {
-  const spots = new Map(view.maps.find((map) => map.id === mapId)?.spots.map((item) => [item.id, item.name]));
+  const spots = new Map(view.maps.find((map) => map.id === mapId)?.spots?.map((item) => [item.id, item.name]));
   return (
     <ol className={cn("divide-y divide-line/50 overflow-y-auto", className)}>
       {view.teams.map((team: LandingTeamView, index) => {
         const name = spots.get(team.picks[mapId] ?? "");
+        const mine = team.teamId === view.myTeamId;
         return (
           <li
             key={team.teamId}
             className={cn(
               "flex items-center gap-2 px-3 py-2 text-[13px]",
               team.teamId === view.current && "bg-white/[0.06]",
-              team.teamId === view.myTeamId && "bg-ember/10",
+              mine && "bg-ember/10",
             )}
           >
-            <span className="w-5 shrink-0 tabular-nums text-muted">{index + 1}</span>
+            {!view.rosterHidden && <span className="w-5 shrink-0 font-mono tabular-nums text-muted">{index + 1}</span>}
             <TeamLogo src={team.logoUrl} name={team.name} size="xs" />
-            <span className="min-w-0 flex-1 truncate text-ink" title={team.name}>
-              {team.name}
+            <span className="min-w-0 flex-1 text-ink">
+              <span className="block truncate" title={team.name}>{team.name}</span>
+              {mine && <span className="mr-1.5 text-[12px] font-semibold text-ember">本队</span>}
               {team.miss ? (
                 <span
-                  className="ml-1.5 text-[12px] font-normal text-warning"
-                  title={`轮到没选 ${team.miss} 次，满 3 次轮到就系统代选`}
+                  className="text-[12px] text-warning"
+                  title={`轮空 ${team.miss} 次，累计 3 次后下次轮到时由系统代选`}
                 >
-                  轮空 {team.miss}/3
+                  轮空 {team.miss} 次
                 </span>
               ) : null}
             </span>
             {name ? (
-              <span className="shrink-0 font-semibold text-ink">
+              <span className="shrink-0 text-right font-semibold text-ink">
                 {name}
-                {view.mode === "draft" && team.random.includes(mapId) ? (
-                  <span className="ml-1 text-[12px] font-normal text-muted">随机分的</span>
+                {view.mode === "draft" && team.random?.includes(mapId) ? (
+                  <span className="block text-[12px] font-normal text-muted">系统分配</span>
                 ) : null}
               </span>
             ) : team.teamId === view.current ? (
@@ -457,7 +487,7 @@ function TeamList({ view, mapId, className }: { view: LandingView; mapId: string
             ) : team.away ? (
               <Badge tone="warning">离开</Badge>
             ) : (
-              <span className="shrink-0 text-muted">—</span>
+              <span className="shrink-0 text-muted">{view.mode === "draft" ? "未选" : "—"}</span>
             )}
           </li>
         );
@@ -475,24 +505,24 @@ function phaseText(view: LandingView, now: number): string {
   }
   if (view.phase === "open") {
     return draft
-      ? `${formatDateTime(view.drawAt)} 报名截止后抽顺序，${formatDateTime(view.startAt)} 开始选`
+      ? `${formatDateTime(view.drawAt)} 报名截止后确定首轮顺位，${formatDateTime(view.startAt)} 开始选点`
       : `${formatDateTime(view.drawAt)} 报名截止后抽签，结果公布在这里`;
   }
   if (view.phase === "scheduled") {
-    return `顺序已经抽好，${formatDateTime(view.startAt)} 开始选，还有 ${countdownText(Date.parse(view.startAt) - now)}`;
+    return `顺位已确定，${formatDateTime(view.startAt)} 开始选点，还剩 ${countdownText(Date.parse(view.startAt) - now)}`;
   }
   if (view.phase === "picking") {
+    if (view.rosterHidden) return view.canPick ? "轮到本队，请在倒计时结束前确认。" : "选点进行中";
     const total = view.teams.length * view.maps.length;
     const done = view.teams.reduce((sum, team) => sum + Object.keys(team.picks).length, 0);
-    return `每队 ${view.seconds} 秒，已经选了 ${done} / ${total}`;
+    return `全场已选 ${done} / ${total} 个落点`;
   }
   return draft ? "已经选完" : "已经抽好，比赛时按这个跳";
 }
 
-/** 我的队还要等几支，没参赛的人看下一支是谁。 */
+/** 蛇形折返时同一队可能连选两次。 */
 function nextText(view: LandingView): string {
-  const wait = view.upcoming.indexOf(view.myTeamId);
-  if (view.myTeamId && wait >= 0) return wait === 0 ? "下一个就是你们队" : `你们队前面还有 ${wait} 支`;
   const next = view.teams.find((team) => team.teamId === view.upcoming[0]);
-  return next ? `下一个：${next.name}` : "这是最后一支";
+  if (!next) return "暂无后续队伍";
+  return next.teamId === view.myTeamId ? "下一次轮到本队" : `接下来由 ${next.name} 选点`;
 }

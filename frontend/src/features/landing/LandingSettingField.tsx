@@ -1,9 +1,10 @@
 import { Select } from "@/components/ui/form";
+import { formatDateTime } from "@/lib/format";
 import { LANDING_MAPS } from "@/lib/maps";
-import type { LandingMode, LandingOrder } from "@/lib/types";
+import type { LandingMode, LandingOrder, TournamentView } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { LANDING_MODES } from "./meta";
+import { FINISH_LEAD, LANDING_MODES, LANDING_ORDERS, orderInfo, TIMEOUT_RULE } from "./meta";
 
 /** 建赛、编辑时的落点设置；字段名和接口一样。 */
 export interface LandingSetting {
@@ -24,16 +25,21 @@ export const DEFAULT_LANDING: LandingSetting = {
 
 export function landingSettingOf(source?: Partial<LandingSetting> | null): LandingSetting {
   return {
-    landingMode: source?.landingMode ?? "ship",
+    landingMode: source?.landingMode || "ship",
     landingMaps: source?.landingMaps ?? [],
-    landingOrder: source?.landingOrder ?? "snake",
-    landingLead: source?.landingLead ?? 60,
-    landingSeconds: source?.landingSeconds ?? 60,
+    landingOrder: source?.landingOrder || "snake",
+    landingLead: source?.landingLead || 60,
+    landingSeconds: source?.landingSeconds || 60,
   };
 }
 
-/** 没选图时的提示；没问题返回 null。 */
+const supportsBalanced = (maps: string[]) => maps.length === 3 && new Set(maps).size === 3;
+const BALANCED_ERROR = "三图均衡需要正好 3 张不同的地图。请调整地图或改选其他顺位。";
+
 export function landingError(value: LandingSetting): string | null {
+  if (value.landingMode === "draft" && value.landingOrder === "balanced" && !supportsBalanced(value.landingMaps)) {
+    return BALANCED_ERROR;
+  }
   return value.landingMode !== "ship" && value.landingMaps.length === 0 ? "请选择这场比赛打哪几张地图" : null;
 }
 
@@ -45,14 +51,30 @@ export function landingChanges(before: LandingSetting, after: LandingSetting): P
 }
 
 const LEADS = [30, 60, 90, 120];
-const SECONDS = [30, 60, 90];
-/** 开赛前多少分钟还没选完就随机分，和后端 landingFinishLead 一致。 */
-const FINISH_LEAD = 10;
+const SECONDS = [30, 40, 60, 90];
+const MINUTE = 60_000;
+
+function registrationClose(startsAt: string, deadline?: string | null) {
+  return deadline ? Date.parse(deadline) : Date.parse(startsAt) - 180 * MINUTE;
+}
+
+type LandingSchedule = Pick<TournamentView, "status" | "startsAt"> &
+  Partial<Pick<TournamentView, "registrationClosesAt" | "registrationDeadline">>;
+
+/** 编辑权限按已保存的赛事判断，改期草稿只影响下方时间预览。 */
+export function landingSettingsOpen(tournament?: LandingSchedule | null, now = Date.now()) {
+  if (tournament?.status === "draft") return true;
+  if (tournament?.status !== "registering") return false;
+  const deadline = tournament.registrationDeadline || tournament.registrationClosesAt;
+  return now < registrationClose(tournament.startsAt, deadline);
+}
 
 /** 落点方式：跳伞 / 随机跳点 / 选点（2026-12-16 维护者定的），报名截止后锁定。 */
 export function LandingSettingField({
   id,
   value,
+  startsAt = "",
+  registrationDeadline,
   teams = 20,
   locked = false,
   error,
@@ -60,18 +82,28 @@ export function LandingSettingField({
 }: {
   id: string;
   value: LandingSetting;
+  startsAt?: string;
+  registrationDeadline?: string | null;
   /** 按多少支队算最长要选多久。 */
   teams?: number;
   locked?: boolean;
   error?: string | null;
   onChange: (next: LandingSetting) => void;
 }) {
-  const { landingMode: mode, landingMaps: maps } = value;
+  const { landingMode: mode, landingMaps: maps, landingOrder: order } = value;
+  // 临时切换落点方式、替换地图时保留原顺位。只有选点模式需要校验三图均衡。
   const set = (patch: Partial<LandingSetting>) => onChange({ ...value, ...patch });
+  const canBalance = supportsBalanced(maps);
+  const invalidOrder = order === "balanced" && !canBalance;
   const toggleMap = (map: string) =>
     set({ landingMaps: maps.includes(map) ? maps.filter((item) => item !== map) : [...maps, map] });
-  const longest = Math.ceil((teams * maps.length * value.landingSeconds) / 60);
-  const tooLong = longest > value.landingLead - FINISH_LEAD;
+  const longest = (teams * maps.length * value.landingSeconds) / 60;
+  const start = Date.parse(startsAt);
+  const close = registrationClose(startsAt, registrationDeadline);
+  const planned = start - value.landingLead * MINUTE;
+  const firstTurn = Math.max(planned, close);
+  const available = (Number.isFinite(firstTurn) ? (start - firstTurn) / MINUTE : value.landingLead) - FINISH_LEAD;
+  const tooLong = longest > available;
 
   return (
     <fieldset disabled={locked} className="min-w-0 border border-line/70 bg-panel-2/40 px-4 py-3 disabled:opacity-70">
@@ -125,7 +157,7 @@ export function LandingSettingField({
               );
             })}
           </div>
-          {error ? <p className="mt-1.5 text-[12px] text-ember">{error}</p> : null}
+          {error && error !== BALANCED_ERROR ? <p className="mt-1.5 text-[12px] text-ember">{error}</p> : null}
         </div>
       ) : null}
 
@@ -134,10 +166,11 @@ export function LandingSettingField({
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
             <div>
               <label htmlFor={`${id}-lead`} className="text-[12px] text-muted">
-                开始选点
+                计划开选
               </label>
               <Select
                 id={`${id}-lead`}
+                aria-describedby={`${id}-lead-hint`}
                 className="mt-1 h-9"
                 value={String(value.landingLead)}
                 onChange={(event) => set({ landingLead: Number(event.target.value) })}
@@ -168,23 +201,52 @@ export function LandingSettingField({
             </div>
             <div>
               <label htmlFor={`${id}-order`} className="text-[12px] text-muted">
-                顺序
+                选点顺位
               </label>
               <Select
                 id={`${id}-order`}
                 className="mt-1 h-9"
-                value={value.landingOrder}
+                value={order}
+                aria-invalid={invalidOrder}
+                aria-describedby={`${id}-order-hint`}
                 onChange={(event) => set({ landingOrder: event.target.value as LandingOrder })}
               >
-                <option value="snake">抽签，下一轮倒过来</option>
-                <option value="elo">平均 ELO 高的先选</option>
+                {LANDING_ORDERS.map((item) => (
+                  <option key={item.value} value={item.value} disabled={item.value === "balanced" && !canBalance}>
+                    {item.label}
+                  </option>
+                ))}
               </Select>
             </div>
           </div>
-          {maps.length > 0 ? (
+          <p
+            id={`${id}-lead-hint`}
+            className={cn("mt-2 text-[13px] leading-relaxed", available <= 0 ? "text-warning" : "text-muted")}
+          >
+            若报名截止晚于计划开选时间，选点将推迟到报名截止时开始。开赛前 {FINISH_LEAD} 分钟截止选点，未选落点由系统随机分配。
+            {available <= 0
+              ? "报名截止时已没有手选时间，请提前截止报名。"
+              : Number.isFinite(firstTurn) &&
+                `预计 ${formatDateTime(new Date(firstTurn).toISOString())} 开选，可用 ${Math.floor(available)} 分钟。`}
+          </p>
+          <div id={`${id}-order-hint`} className="mt-2 text-[13px] leading-relaxed text-muted">
+            {invalidOrder ? (
+              <div role="alert" className="flex flex-wrap items-center gap-x-3 text-warning">
+                {BALANCED_ERROR}
+                {!locked && (
+                  <button type="button" className="min-h-9 text-ink underline underline-offset-4" onClick={() => set({ landingOrder: "snake" })}>
+                    改用蛇形选点
+                  </button>
+                )}
+              </div>
+            ) : orderInfo(order).hint}
+            <p>{TIMEOUT_RULE}</p>
+          </div>
+          {maps.length > 0 && Number.isInteger(teams) && teams > 0 ? (
             <p className={cn("mt-2 text-[12px]", tooLong ? "text-warning" : "text-muted")}>
-              {teams} 支队选 {maps.length} 张图，最长 {longest} 分钟。
-              {tooLong ? `开赛前 ${FINISH_LEAD} 分钟没选完的会随机分，建议早点开始或缩短时限。` : null}
+              按 {teams} 支队、{maps.length} 轮计算，常规选点最多约 {Math.ceil(longest)} 分钟。
+              {tooLong && available > 0 &&
+                (close >= planned ? "建议提前截止报名并提前开选，或缩短每队时限。" : "建议提前开始或缩短每队时限。")}
             </p>
           ) : null}
         </>

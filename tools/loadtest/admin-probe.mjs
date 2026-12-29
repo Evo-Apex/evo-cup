@@ -111,9 +111,9 @@ const JSON_OUT = String(pick('json', ['PROBE_JSON'], `${ROOT}/.tmp/loadtest/resu
 // 429 = 限流器在工作，不是页面崩（单浏览器走 24 条路由也会碰 SSE 轮询限流）。
 const TOLERATE = new Set(String(pick('tolerate', ['PROBE_TOLERATE_STATUS'], '429')).split(',').map((s) => s.trim()).filter(Boolean));
 
-/** 缺省 24 条 admin 路由（P100 探针原班路由表，顺序即爬序）。 */
+/** 管理后台默认检查的路由，按数组顺序访问。 */
 const DEFAULT_ROUTES = [
-  '/admin', '/admin/tournaments', '/admin/teams', '/admin/registrations', '/admin/users',
+  '/admin', '/admin/tournaments', '/admin/liveapi', '/admin/teams', '/admin/registrations', '/admin/users',
   '/admin/admins', '/admin/feedback', '/admin/announcements', '/admin/news', '/admin/analytics',
   '/admin/elo', '/admin/penalties', '/admin/appeals', '/admin/applications', '/admin/audit',
   '/admin/backup', '/admin/casual-votes', '/admin/design', '/admin/settings', '/admin/ep',

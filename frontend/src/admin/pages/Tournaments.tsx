@@ -55,6 +55,7 @@ import {
   LandingSettingField,
   landingChanges,
   landingError,
+  landingSettingsOpen,
   landingSettingOf,
   type LandingSetting,
 } from "@/features/landing/LandingSettingField";
@@ -196,9 +197,9 @@ function toLocalInput(date: Date): string {
   ].join("");
 }
 
-/** 报名在开赛前 3 小时截止（2026-12-15 起），所以开赛时间至少在 3 小时 10 分钟之后，和后端 minStartLead 一致。 */
+/** 最短开赛提前量和后端 minStartLead 一致。 */
 const MIN_START_LEAD_MS = (3 * 60 + 10) * 60 * 1000;
-const MIN_START_LEAD_TEXT = "开赛时间至少需在 3 小时 10 分钟之后（报名在开赛前 3 小时截止）";
+const MIN_START_LEAD_TEXT = "开赛时间至少需在 3 小时 10 分钟之后";
 
 const startsAtField = z
   .string()
@@ -1065,11 +1066,13 @@ function NewTournamentDialog({
           {watch("registrationMode") === "deadline" ? (
             <input
               type="datetime-local"
+              aria-label="报名截止时间"
               className="w-full border border-line/70 bg-panel-2 px-3 py-2 text-[13px] text-ink"
               {...register("registrationDeadline")}
             />
-          ) : (
-            <p className="text-[12px] text-muted">截止时间没填 = 开赛前 3 小时截止。</p>
+          ) : null}
+          {!watch("registrationDeadline") && (
+            <p className="text-[12px] text-muted">未单独设置时，报名默认在开赛前 3 小时截止。</p>
           )}
         </div>
 
@@ -1319,6 +1322,9 @@ function NewTournamentDialog({
           <LandingSettingField
             id="nt-landing"
             value={watch("landing")}
+            teams={watch("maxTeams")}
+            startsAt={watch("startsAt")}
+            registrationDeadline={watch("registrationDeadline")}
             error={isSubmitted ? (errors.landing?.message as string | undefined) : undefined}
             onChange={(next) => setValue("landing", next, { shouldDirty: true, shouldValidate: isSubmitted })}
           />
@@ -1416,10 +1422,7 @@ function EditTournamentDialog({
     rewardsForm.reset(tournament?.rewardType, tournament?.rewards);
   }, [open, tournament?.id, reset]);
 
-  // 和后端 landingPatch 一样：筹备中、报名截止（开赛前 3 小时）之前能改
-  const landingOpen =
-    tournament?.status === "draft" ||
-    (tournament?.status === "registering" && Date.parse(tournament.startsAt) - Date.now() > 3 * 3600_000);
+  const landingOpen = landingSettingsOpen(tournament);
 
   const mutation = useMutation({
     mutationFn: (vars: { id: string; payload: Record<string, unknown> }) =>
@@ -1758,11 +1761,13 @@ function EditTournamentDialog({
           {watch("registrationMode") === "deadline" ? (
             <input
               type="datetime-local"
+              aria-label="报名截止时间"
               className="w-full border border-line/70 bg-panel-2 px-3 py-2 text-[13px] text-ink"
               {...register("registrationDeadline")}
             />
-          ) : (
-            <p className="text-[12px] text-muted">截止时间没填 = 开赛前 3 小时截止。</p>
+          ) : null}
+          {!watch("registrationDeadline") && (
+            <p className="text-[12px] text-muted">未单独设置时，报名默认在开赛前 3 小时截止。</p>
           )}
         </div>
 
@@ -2049,7 +2054,9 @@ function EditTournamentDialog({
           <LandingSettingField
             id="et-landing"
             value={watch("landing")}
-            teams={tournament?.maxTeams}
+            startsAt={watch("startsAt")}
+            registrationDeadline={watch("registrationDeadline")}
+            teams={watch("maxTeams")}
             locked={!landingOpen}
             error={errors.landing?.message as string | undefined}
             onChange={(next) => setValue("landing", next, { shouldDirty: true, shouldValidate: true })}
@@ -2626,7 +2633,7 @@ function BulkDeleteTournamentsDialog({
   );
 }
 
-export default function Tournaments({ canPostReview }: { canPostReview: boolean }) {
+export default function Tournaments({ canPostReview, canLiveAPI }: { canPostReview: boolean; canLiveAPI?: boolean }) {
   const canManageTeams = useContext(TeamManagementAccess);
   const queryClient = useQueryClient();
 
@@ -3043,6 +3050,11 @@ export default function Tournaments({ canPostReview }: { canPostReview: boolean 
                       >
                         <ExternalLink className="h-3.5 w-3.5" />
                       </a>
+                      {canLiveAPI && (
+                        <Link to={`/admin/liveapi?event=${encodeURIComponent(tournament.id)}`}
+                          className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "h-8 px-2")}
+                          aria-label={`管理《${tournament.title}》的 Apex 房间`}>房间</Link>
+                      )}
                       {/* 波 P116：二维码——带 slug 深链 /admin/qr?t=…，生成页预填这场赛事 */}
                       <Link
                         to={`/admin/qr?t=${encodeURIComponent(tournament.slug || tournament.id)}`}

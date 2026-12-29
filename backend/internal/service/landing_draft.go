@@ -19,17 +19,40 @@ import (
 // landingMissLimit 是轮空几次以后系统代选（2026-12-19 维护者定的：三轮）。
 const landingMissLimit = 3
 
-// newLandingState 按抽好的顺序排出所有轮次；snake 是蛇形，下一轮倒过来。
-func newLandingState(order []string, rounds int, snake bool) *model.LandingState {
+// 只在首次抽签或明确重抽时生成轮次。读取已开始的比赛绝不借此重排队列。
+func newLandingState(order []string, rounds int, mode string) *model.LandingState {
 	st := &model.LandingState{Order: slices.Clone(order), PerRound: len(order)}
 	for round := 0; round < rounds; round++ {
 		turn := slices.Clone(order)
-		if snake && round%2 == 1 {
+		switch {
+		case mode == model.LandingOrderSnake && round%2 == 1:
 			slices.Reverse(turn)
+		case mode == model.LandingOrderBalanced && rounds == 3 && round > 0:
+			turn = balancedLandingRound(order, round)
 		}
+		st.Rounds = append(st.Rounds, turn)
 		st.Queue = append(st.Queue, turn...)
 	}
 	return st
+}
+
+// 第二轮把后半段调到前面。第三轮从两段末尾交替取队，
+// 使奇数队三轮顺位和完全相同，偶数队各有一半相差 1。
+// 例如 6 队为 123456、456123、635241。
+func balancedLandingRound(order []string, round int) []string {
+	mid := (len(order) + 1) / 2
+	if round == 1 {
+		return append(slices.Clone(order[mid:]), order[:mid]...)
+	}
+	turn := make([]string, 0, len(order))
+	for i := len(order) - 1; i >= 0; i-- {
+		index := i / 2
+		if i%2 == 1 {
+			index += mid
+		}
+		turn = append(turn, order[index])
+	}
+	return turn
 }
 
 // nextLandingTurn 找下一支该选的队，at 是它开始计时的时间；没有可选的了返回 false。
@@ -123,14 +146,34 @@ func advanceLanding(st *model.LandingState, now time.Time, turn time.Duration) b
 	}
 }
 
+func hasLandingMiss(st *model.LandingState, team string) bool {
+	return st.Miss[team] > st.Recovered[team]
+}
+
+// 补选资格在实际选中后才消耗，补选再次超时仍可回来，不增加累计轮空次数。
+func recoverLandingMiss(st *model.LandingState, team string) bool {
+	if !hasLandingMiss(st, team) {
+		return false
+	}
+	if st.Recovered == nil {
+		st.Recovered = make(map[string]int)
+	}
+	st.Recovered[team]++
+	if st.ExpiredTeam == team {
+		st.ExpiredTeam, st.ExpiredAt = "", time.Time{}
+	}
+	return true
+}
+
 // finishLandingTurn 在当前的队选完以后轮到下一队。返回 false 表示在场的队都选完了。
 func finishLandingTurn(st *model.LandingState, now time.Time) bool {
+	recovered := recoverLandingMiss(st, st.Current)
 	if st.Makeup {
-		if i := slices.Index(st.Owed, st.Current); i >= 0 {
+		if i := slices.Index(st.Owed, st.Current); !recovered && i >= 0 {
+			// 离开期间跳过的轮次已经从队列取出，不重复扣掉未来的正常轮次。
 			st.Owed = slices.Delete(st.Owed, i, i+1)
-		}
-		// 补选把它顺延的那一轮一起消掉，不然一轮里选两次
-		if i := slices.Index(st.Queue, st.Current); i >= 0 {
+		} else if i := slices.Index(st.Queue, st.Current); i >= 0 {
+			// 提前补选把它顺延的那一轮一起消掉，不然一轮里选两次。
 			st.Queue = slices.Delete(st.Queue, i, i+1)
 		}
 		if slices.Contains(st.Owed, st.Current) {
@@ -142,28 +185,27 @@ func finishLandingTurn(st *model.LandingState, now time.Time) bool {
 	return nextLandingTurn(st, now)
 }
 
+func canReturnLandingTeam(st *model.LandingState, team string) bool {
+	return team != st.Current && !slices.Contains(st.Ready, team) &&
+		(slices.Contains(st.Away, team) || hasLandingMiss(st, team) || slices.Contains(st.Owed, team))
+}
+
 // returnLandingTeam 让超时/顺延的队回来；欠着轮次的排进补选，按原来的顺序。
 // 老数据标成离开的（Away）和新的轮空顺延（Miss）都认。
 func returnLandingTeam(st *model.LandingState, team string) bool {
+	if !canReturnLandingTeam(st, team) {
+		return false
+	}
 	if i := slices.Index(st.Away, team); i >= 0 {
 		st.Away = slices.Delete(st.Away, i, i+1)
-		if !slices.Contains(st.Ready, team) && (slices.Contains(st.Owed, team) || st.Miss[team] > 0) {
-			st.Ready = append(st.Ready, team)
-			slices.SortStableFunc(st.Ready, func(a, b string) int {
-				return slices.Index(st.Order, a) - slices.Index(st.Order, b)
-			})
-		}
-		return true
 	}
-	// 顺延/轮空过但没标离开的：回来提前补选，不用等顺延到的那个位置
-	if st.Miss[team] > 0 && st.Current != team && !slices.Contains(st.Ready, team) {
+	if hasLandingMiss(st, team) || slices.Contains(st.Owed, team) {
 		st.Ready = append(st.Ready, team)
 		slices.SortStableFunc(st.Ready, func(a, b string) int {
 			return slices.Index(st.Order, a) - slices.Index(st.Order, b)
 		})
-		return true
 	}
-	return false
+	return true
 }
 
 // syncLandingTeams 按最新的确认名单调整：退赛的去掉，后来补进来的排到最后，每张图都补一轮。
@@ -179,8 +221,13 @@ func syncLandingTeams(st *model.LandingState, confirmed []string, rounds int, no
 	for team := range st.Miss {
 		if gone(team) {
 			delete(st.Miss, team)
+			delete(st.Recovered, team)
 			changed = true
 		}
+	}
+	if st.ExpiredTeam != "" && gone(st.ExpiredTeam) {
+		st.ExpiredTeam, st.ExpiredAt = "", time.Time{}
+		changed = true
 	}
 	for _, team := range confirmed {
 		if slices.Contains(st.Order, team) {
@@ -193,6 +240,10 @@ func syncLandingTeams(st *model.LandingState, confirmed []string, rounds int, no
 		}
 	}
 	st.PerRound = len(st.Order)
+	if changed {
+		// 旧排位表可能包含已退赛的队。选点中不根据新人数重新抽签。
+		st.Rounds = nil
+	}
 	if st.Current != "" && gone(st.Current) {
 		changed = true
 		nextLandingTurn(st, now)

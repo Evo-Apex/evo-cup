@@ -207,6 +207,9 @@ func accessLog(resolver *ipResolver) gin.HandlerFunc {
 		if c.Request != nil && c.Request.URL != nil {
 			path = c.Request.URL.Path
 			query = redactQuery(c.Request.URL.RawQuery)
+			if strings.HasPrefix(path, "/liveapi/") {
+				path, query = "/liveapi/***", ""
+			}
 			method = c.Request.Method
 		}
 		c.Next()

@@ -9,10 +9,12 @@ const (
 	LandingDraft  = "draft"  // 选点：开赛前各队在赛事页轮流选
 )
 
-// 选点的顺序，照 ALGS 规则（第 6 年规则附录 F4）。
+// 每队每张地图选一次。选点轮次和比赛局次分开计算。
 const (
-	LandingOrderSnake = "snake" // 抽签，下一轮倒过来
-	LandingOrderElo   = "elo"   // 上场名单平均 ELO 高的先选，每一轮顺序一样
+	LandingOrderStraight = "straight" // 抽签一次，每轮同序
+	LandingOrderSnake    = "snake"    // 抽签，下一轮倒过来
+	LandingOrderBalanced = "balanced" // 仅三图，三轮顺位之和最多相差 1
+	LandingOrderElo      = "elo"      // 上场名单平均 ELO 高的先选，每一轮顺序一样
 )
 
 // LandingSpot 是地图上的一个落点；X / Y 是在整张地图图片上的百分比位置。
@@ -46,7 +48,9 @@ type LandingPick struct {
 type LandingState struct {
 	// Order 是抽好的顺序（第一轮）；Queue 是还没轮到的，一支队每轮出现一次。
 	Order []string `json:"order"`
-	Queue []string `json:"queue"`
+	// Rounds 是抽签时的排位表。选点开始后按实际队列处理超时、补选和候补变化。
+	Rounds [][]string `json:"rounds,omitempty"`
+	Queue  []string   `json:"queue"`
 	// Away 是超时没选、标成离开的队；Owed 是它们欠下的轮次；Ready 是回来以后等着补选的。
 	Away  []string `json:"away"`
 	Owed  []string `json:"owed"`
@@ -57,6 +61,8 @@ type LandingState struct {
 	TurnAt  time.Time `json:"turnAt"`
 	// Miss 是每支队轮到没选的次数（轮空）；轮到 landingMissLimit 次，系统替它选。
 	Miss map[string]int `json:"miss,omitempty"`
+	// Recovered 是其中已经通过顺延、补选或提交宽限用过的次数。累计轮空不因此清零。
+	Recovered map[string]int `json:"recovered,omitempty"`
 	// Done 是已经轮过的普通轮次（补选不算），用来算超时顺延到本轮的哪个位置。
 	Done int `json:"done,omitempty"`
 	// PerRound 是每轮的队数；顺延用，0 按 len(Order) 算（老数据没这个字段）。

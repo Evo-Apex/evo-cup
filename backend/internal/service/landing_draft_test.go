@@ -11,7 +11,11 @@ import (
 var landingT0 = time.Date(2026, 12, 20, 18, 0, 0, 0, time.UTC)
 
 func startLanding(order []string, rounds int, snake bool) *model.LandingState {
-	st := newLandingState(order, rounds, snake)
+	mode := model.LandingOrderStraight
+	if snake {
+		mode = model.LandingOrderSnake
+	}
+	st := newLandingState(order, rounds, mode)
 	nextLandingTurn(st, landingT0)
 	return st
 }

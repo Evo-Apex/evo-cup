@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/YtMour/ApexNexus/backend/internal/service"
 	"github.com/gin-gonic/gin"
@@ -18,13 +19,15 @@ func (h *landingHandler) show(c *gin.Context) {
 
 func (h *landingHandler) pick(c *gin.Context) {
 	var in struct {
-		Map  string `json:"map"`
-		Spot string `json:"spot"`
+		Map          string     `json:"map"`
+		Spot         string     `json:"spot"`
+		ExpectedTeam string     `json:"expectedTeam"`
+		TurnEnds     *time.Time `json:"turnEnds"`
 	}
 	if !bindJSON(c, &in) {
 		return
 	}
-	h.respond(c)(h.svc.PickLanding(currentUser(c), c.Param("id"), in.Map, in.Spot))
+	h.respond(c)(h.svc.PickLandingTurn(currentUser(c), c.Param("id"), in.Map, in.Spot, in.ExpectedTeam, in.TurnEnds))
 }
 
 func (h *landingHandler) comeBack(c *gin.Context) {

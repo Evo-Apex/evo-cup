@@ -34,6 +34,9 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 
 	resolver := newIPResolver(cfg.TrustedProxies)
 	limiter := newRateLimiter(resolver, cfg.RateLimitEnabled)
+	// LiveAPI 专属路径带一次签发的凭据。单独注册，避免常规日志和恢复中间件记录握手地址。
+	live := newLiveHandler(svc, cfg, limiter)
+	router.GET("/liveapi/*credential", live.upgrade)
 
 	router.Use(
 		requestID(),
@@ -317,6 +320,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 
 	// 管理员：所有 /api/admin/* 一律 authRequired + adminOnly，两者缺一不可
 	admin := api.Group("/admin", authRequired(svc), adminOnly(svc))
+	live.register(admin)
 	admin.POST("/tournaments", tournaments.create)
 	admin.PATCH("/tournaments/:id", tournaments.update)
 	admin.DELETE("/tournaments/:id", tournaments.remove)

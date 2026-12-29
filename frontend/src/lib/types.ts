@@ -730,7 +730,7 @@ export interface AnalyticsSummary {
  * ---------------------------------------------------------------------- */
 
 export type LandingMode = "ship" | "random" | "draft";
-export type LandingOrder = "snake" | "elo";
+export type LandingOrder = "straight" | "snake" | "balanced" | "elo";
 
 export interface LandingTeamView {
   teamId: string;
@@ -759,6 +759,8 @@ export interface LandingView {
   startAt: string;
   now: string;
   teams: LandingTeamView[];
+  /** 开选前的各轮顺位。超时、补选后的实际顺序以 upcoming 为准。 */
+  rounds?: string[][];
   current: string;
   makeup: boolean;
   turnEnds: string | null;
@@ -767,6 +769,8 @@ export interface LandingView {
   canPick: boolean;
   canReturn: boolean;
   canManage: boolean;
+  canReset?: boolean;
+  rosterHidden?: boolean;
 }
 
 /* -------------------------------------------------------------------------
