@@ -26,17 +26,21 @@ import (
 const ctxDeployToken = "apexnexus.deploy-token"
 
 // deployGate 是 update 组的网关：令牌或会话，二选一进门。
-// 注意只切 "Bearer "——apnx_ 前缀留给 VerifyDeployToken 自己查：这里要是
-// 连前缀一起 CutPrefix 剥掉，Verify 再查 HasPrefix 就永远 false（矩阵实锤）。
+// 分流看两刀：先切 "Bearer "，再看剩串是不是 apnx_ 开头——是才进令牌分支
+// （Verify 里还有一道前缀+长度粗筛）；不是就老老实实走会话链路。
+// 第一版只切了 "Bearer " 就丢给 Verify，会话 JWT 也被当令牌查库，
+// 查不到直接 401 invalid_token——journey 第 13 步 GET schedule 三连挂实锤。
 func (h *updateHandler) deployGate(c *gin.Context) {
 	if raw, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer "); ok {
 		raw = strings.TrimSpace(raw)
-		if h.svc.VerifyDeployToken(raw) {
-			c.Set(ctxDeployToken, true)
-			return // 旗已落，gin 顺着链走到 handler。
+		if strings.HasPrefix(raw, service.DeployTokenPrefix) {
+			if h.svc.VerifyDeployToken(raw) {
+				c.Set(ctxDeployToken, true)
+				return // 旗已落，gin 顺着链走到 handler。
+			}
+			respondUpdateError(c, http.StatusUnauthorized, "invalid_token", "部署令牌无效或已吊销")
+			return
 		}
-		respondUpdateError(c, http.StatusUnauthorized, "invalid_token", "部署令牌无效或已吊销")
-		return
 	}
 	user, err := h.svc.Authenticate(bearer(c))
 	if err != nil {

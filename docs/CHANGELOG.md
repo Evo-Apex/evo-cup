@@ -1,5 +1,12 @@
 # ApexNexus 更新记录
 
+## v35.29.1 — 波 P129.6 修版：deployGate 前缀分流——会话 JWT 不再被当令牌查库（2026-12-29）
+
+PATCH：v35.29.0 的 release 红在 journey 第 13 步「更新页排程保存」三连挂（GET schedule 401）。deployGate 第一版只切了 `Bearer ` 就把余串丢给 VerifyDeployToken——会话 JWT 没有 apnx_ 前缀，查库查不到直接 401 invalid_token，会话链路根本走不到。改成两刀分流：切完 `Bearer ` 先看是不是 `apnx_` 开头，是才进令牌分支，不是老实走 Authenticate + authorizeAdmin。
+
+- 本地复现与修复验证：owner JWT 打 schedule 401 → 修后 200；有效令牌 503（闸放行到 handler）；坏令牌 401；吊销后 401。
+- journey 13/13 本地全过（66.6s）后再推 tag。
+
 ## v35.29.0 — 波 P129.6：部署令牌——更新接口只开一个口子，机器凭据替代账号密码（2026-12-29）
 
 MINOR：部署脚本不再要 owner 账号密码。后台「设置 → 部署令牌」创建 `apnx_` 机器令牌，只开 update 一个 scope；泄露一枚只赔上更新接口，吊销一行搞定。
