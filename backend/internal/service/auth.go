@@ -499,6 +499,14 @@ func (s *Service) UpdateProfile(userID string, in ProfileInput) (*model.User, er
 	if err := s.DB.First(&user, "id = ?", userID).Error; err != nil {
 		return nil, err
 	}
+	// 波 P129.7：两张截图字段任一变了就后台跑一轮预审——玩家传完图，
+	// 选手审核页的「未预审」徽章自己消，不用管理员再去后台点跑批。
+	if _, hit := updates["rank_screenshot_url"]; hit {
+		s.schedulePreaudit(user.ID)
+	}
+	if _, hit := updates["history_rank_screenshot_url"]; hit {
+		s.schedulePreaudit(user.ID)
+	}
 	return &user, nil
 }
 

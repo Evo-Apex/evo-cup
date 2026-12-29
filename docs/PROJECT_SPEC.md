@@ -3,7 +3,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 项目名称 | ApexNexus（EVO CUP · Apex 枢纽） |
-| 文档版本 | v35.29.1 / 随代码同步（波 P129.6 修版：deployGate 前缀分流——会话 JWT 不再被当令牌查库） |
+| 文档版本 | v35.30.0 / 随代码同步（波 P129.7：EP 下拉括号修复 + 预审自动化——上传钩子 + 90 秒扫尾） |
 | 状态 | 生产运行（evo.apexcup.xyz，v35.17.19）；277 路由 · 71 张 AutoMigrate 表 · 33 权限键 · 47 个 SQL 迁移 · 25 个后台页 |
 | 技术栈 | React 19 + TypeScript + Vite 6 + Tailwind CSS 4 / Go 1.26 + Gin + GORM / PostgreSQL 16 + Redis 7 |
 | 部署形态 | Docker Compose（web + api + postgres + redis）+ Updater 自更新守护进程，冷门高位端口 |
@@ -225,6 +225,7 @@ ApexNexus 是面向 Apex 玩家的**社区赛报名、小队集结与自动化�
 150. 后台四修一波打包（波 P129 · v35.26.0–v35.28.0）：① chunk 自愈从「全 tab 一个 sessionStorage 标记」改按 chunk 文件名计额——同文件 2 次 / 90 秒窗重置，发版窗口旧壳 404 不再烧掉整个 tab 的自愈额度（「无限刷新都加载失败」的根因）；main.tsx 另加 `vite:preloadError` 闸。② EP 设置倍率化：设置页只填常规赛 9 格（1× 基准）+ 三档倍率，金属/金属赛点/赛点三张表 `round(基准×倍率)` 自动算、保存摊平写回 familyBases，引擎一行没动；旧库有 familyBases 时拿 regular 行反推倍率填框。③ EPEvents 列表放宽：finished **或**有终局 overstat 导入**或**有结算记录三选一（+reward_type=evo_points），导了终局没关场的赛事不再失踪。④ 报名审核近 3 场：`GET /admin/registrations/history`（organizer 同路由带归属闸）按队/按人归组取最近 3 场，列表列 + 审核弹窗 chip，0 场橙色。⑤ 审核面板 30s 轮询 + 同步指示条 + 立即刷新（多审核员并行互相踩）。**两发 release 红 herrings**：v35.26.0 journey 红在更新页——P128.1 那节 changelog 纯段落无 bullet，parseChangelog 的 Items nil 序列化 null，前端 `entry.items.length` 崩整页（v35.27.1 修）；v35.27.1 红在 api-e2e「每张图不少于 20 个落点」——名单未公布时 public() 视图把 spots 清成 []，断言匿名去数恒 0，改 adminToken 视图（v35.27.2 修）。
 151. 更新页 null 全链加固 + prod 部署接口（波 P129.4/129.5 · v35.28.1+）：审计更新页全部 null 链——ChangelogEntries 入口 `Array.isArray` 归一（entries/items 类型照实标 `| null`，老后端回什么都崩不了）、更新记录空态 `entries?.length ?? 0`、`vite:preloadError` 闸 60 秒窗内封顶两次（只靠窗口每分钟还会刷）。**tools/deploy-prod.mjs**：发完 tag 一条命令推 prod——login → check → apply(202 job_id) → status 轮询到 healthy/failed，recreate 窗口连续失联 90 秒才判死；`--dry` 演练、`--yes` 防手滑、`--target` 指定版本；凭据 .deploy-prod.env（gitignore）/ env / CLI 三选一；退出码 0 最新 / 2 failed 或回滚 / 3 超时失联 / 4 配置登录。**Windows 坑**：undici keep-alive socket 在池里时 `process.exit()` 撞 libuv 断言 -1073740791——全脚本只设 exitCode + 抛 sentinel 展开，事件循环自然排干。
 152. 部署令牌——更新接口机器凭据（波 P129.6 · v35.29.0 · MINOR）：P129.5 的部署脚本要 owner 账号密码，泄露面太大；改成一枚只开 update 的机器令牌。**deploy_tokens 表**（AutoMigrate）：token_hash 只存 sha256（明文仅创建回包一次）、scope=update、revoked_at 吊销留痕不删行。**deployGate**：update 六条路由拆出 admin 组单独挂——`Bearer apnx_…` 前缀分流走令牌校验（命中打 ctxDeployToken 旗，requireUpdatePerm 见旗放行），否则回落 Authenticate + authorizeAdmin 会话链路；前缀分流的意义是 JWT 不会被拿去查库。**管理三件套**在 admin 组（会话态）：列表 / 创建 / 吊销；Settings 页「部署令牌」面板（明文一次性展示 + 复制 / 掩码列表 / 吊销）。deploy-prod.mjs 加 APEX_DEPLOY_TOKEN 通道跳过登录。**坑**：gate 里 `CutPrefix("Bearer apnx_")` 连前缀一起剥，Verify 再查 HasPrefix 永远 false——有效令牌也 401，矩阵实锤后只切 `Bearer `。验证六连：有效 503（闸放行）/ 坏 401 / 吊销 401 / 脚本通道 / 面板探针 / 测试令牌清库。
+153. EP 下拉括号修复 + 预审自动化（波 P129.7 · v35.30.0 · MINOR）：① EPEvents 的 WHERE 漏右括号——`A OR B OR C AND D` 里 AND 绑得紧，reward_type 只罩 settlements 段；补括号后三分支统一受 reward 约束，同 slug 去重留下拉。② 预审自动化两条路：**上传钩子**——UpdateProfile 里 rank_screenshot_url / history_rank_screenshot_url 任一变更调 schedulePreaudit，包级 mutex+map 去重（不进 Service 结构体：测试按值拷 Service，塞 Mutex 进一片 copylocks；runner 单例同理由）；**扫尾循环**——StartSweep 每 90 秒同步 PreauditRun{Limit:100}，pick 无 UserIDs 无 Force = 有截图且无结果的人，循环内同步跑不叠 goroutine。验证：dev 种四场（结算进/running 无结算不进/finished 非 EP 不进）+ 钩子日志 + 扫尾 3/3。
 
 
 

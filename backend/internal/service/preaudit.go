@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"sort"
 	"strings"
 	"sync"
@@ -212,6 +213,76 @@ func (p *Preaudit) PreauditRecompute(userID string) (*model.PreauditResult, erro
 		return nil, ErrFromDB(err, "保存预审结果失败")
 	}
 	return res, nil
+}
+
+// ================================================================ 波 P129.7 自动预审
+
+const (
+	// preauditSweepInterval 是扫尾间隔：选手审核页的「未预审」徽章过去要
+	// 管理员手动点跑批才消——钩子漏掉的（sidecar 重启窗口、老数据）由扫尾兜。
+	preauditSweepInterval = 90 * time.Second
+	// preauditSweepLimit 是单轮扫尾上限：正常积压只有几个，100 是防
+	// 首次上线一次性涌进大量老数据时把 sidecar 打满。
+	preauditSweepLimit = 100
+)
+
+// schedulePreaudit 把一个人的预审扔进后台跑。同一人已有在跑的轮次时直接吞掉：
+// 资料页一次 PATCH 可能同时带排位图和历史图，两个键各调一次也只该跑一轮 OCR。
+// 失败只记日志——结果留在「未预审」，下一轮扫尾会再捡起来。
+// 锁和集合是包级的，不进 Service 结构体：测试里有按值拷 Service 的写法，
+// 塞一把 sync.Mutex 进去就是一片 copylocks（跟 runner 单例同一个理由）。
+var (
+	preauditSchedMu      sync.Mutex
+	preauditSchedRunning = map[string]struct{}{}
+)
+
+func (s *Service) schedulePreaudit(userID string) {
+	preauditSchedMu.Lock()
+	if _, ok := preauditSchedRunning[userID]; ok {
+		preauditSchedMu.Unlock()
+		return
+	}
+	preauditSchedRunning[userID] = struct{}{}
+	preauditSchedMu.Unlock()
+	go func() {
+		defer func() {
+			preauditSchedMu.Lock()
+			delete(preauditSchedRunning, userID)
+			preauditSchedMu.Unlock()
+		}()
+		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("[preaudit] 自动预审 panic user=%s: %v", userID, r)
+			}
+		}()
+		if _, err := s.Preaudit().PreauditRecompute(userID); err != nil {
+			log.Printf("[preaudit] 自动预审失败 user=%s: %v", userID, err)
+			return
+		}
+		log.Printf("[preaudit] 自动预审完成 user=%s", userID)
+	}()
+}
+
+// StartSweep 起扫尾循环：每 90 秒把「有截图但还没有预审结果」的人跑一轮。
+// 循环里是同步 PreauditRun——一轮没跑完下一个 tick 自然落空，不会叠出
+// 两个 goroutine 同时打 sidecar。main 起一次就够。
+func (p *Preaudit) StartSweep() {
+	go func() {
+		t := time.NewTicker(preauditSweepInterval)
+		defer t.Stop()
+		for range t.C {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+			rep, err := p.PreauditRun(ctx, PreauditRunInput{Limit: preauditSweepLimit})
+			cancel()
+			if err != nil {
+				log.Printf("[preaudit] 扫尾失败：%v", err)
+				continue
+			}
+			if rep.Scanned > 0 {
+				log.Printf("[preaudit] 扫尾 %d/%d 成功", rep.Done, rep.Scanned)
+			}
+		}
+	}()
 }
 
 // ================================================================ 判决

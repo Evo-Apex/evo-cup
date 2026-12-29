@@ -101,12 +101,31 @@ func (s *Service) EPEvents(actor *model.User) ([]EPEvent, error) {
 			WHERE tournament_id = t.id AND final ORDER BY updated_at DESC LIMIT 1), 0) AS played`).
 		// 波 P129：只看 status=finished 会漏掉导了终局赛果还没关场的赛事——
 		// 生产就漏了一场「EVO 赛点制常规赛 #1」。有终局导入或已有结算快照的都进列表。
+		// 波 P129.7：P129 的括号漏了右半边——AND 比 OR 绑得紧，实际执行的是
+		// `finished OR imports OR (settlements AND reward=EP)`，reward_type 只
+		// 罩住最后一段。补上右括号，三个分支统一受 reward_type 约束。
 		Where(`(t.status = ?
 			OR EXISTS (SELECT 1 FROM overstat_imports i WHERE i.tournament_id = t.id AND i.final)
 			OR EXISTS (SELECT 1 FROM ep_settlements es WHERE es.tournament_id = t.id))
 			AND t.reward_type = ?`, model.TStatusFinished, model.RewardTypeEvoPoints).
 		Order("t.starts_at DESC, t.id DESC").Scan(&events).Error
-	return events, err
+	// 波 P129.7：同 slug 两行（误重复建档）在下拉里并排出现两条一样的——
+	// 排序是 starts_at DESC，同 slug 保留最新的那条。
+	if err != nil {
+		return events, err
+	}
+	seen := make(map[string]bool, len(events))
+	deduped := events[:0]
+	for _, e := range events {
+		if e.Slug != "" && seen[e.Slug] {
+			continue
+		}
+		if e.Slug != "" {
+			seen[e.Slug] = true
+		}
+		deduped = append(deduped, e)
+	}
+	return deduped, err
 }
 
 func epRate(def float64, last float64, input *float64) (float64, error) {

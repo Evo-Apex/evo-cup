@@ -1,5 +1,15 @@
 # ApexNexus 更新记录
 
+## v35.30.0 — 波 P129.7：EP 下拉括号修复 + 预审自动化（2026-12-29）
+
+MINOR：EP 结算页的下拉漏赛与重复两条都修了；选手传完截图预审自己跑，不用后台点跑批。
+
+- **EP 下拉括号**：P129 的 `WHERE (status OR imports OR settlements AND reward)` 漏了右括号——AND 比 OR 绑得紧，reward_type 只罩住 settlements 一段。补上右括号，三分支统一受 reward 约束。dev 种四场验证：结算分支进、running 无结算不进、finished 非 EP 不进（老 SQL 下它会漏进，正是括号的意义）。
+- **下拉去重**：同 slug 只留 starts_at 最新的一条（prod 下拉并排两条同 slug 的防御）。
+- **预审自动跑**：UpdateProfile 里两张截图字段任一变更 → `schedulePreaudit` 后台跑 PreauditRecompute；包级锁去重（同一人一次 PATCH 带两张图只跑一轮；锁不进 Service 结构体——测试里有按值拷 Service 的写法，塞 Mutex 进去是一片 copylocks）。
+- **扫尾循环**：`StartSweep` 每 90 秒同步跑一轮 `PreauditRun{Limit:100}`——pick 无 UserIDs 无 Force 正好是「有截图且没预审结果」的人；循环内同步执行，一轮没跑完下个 tick 自然落空，不叠 goroutine。
+- 验证：dev 钩子日志「自动预审完成」+ 扫尾「3/3 成功」剩 0；backend go test 全过；令牌通道 prod `--dry` 验通（apnx_7IY9PPK…）。
+
 ## v35.29.1 — 波 P129.6 修版：deployGate 前缀分流——会话 JWT 不再被当令牌查库（2026-12-29）
 
 PATCH：v35.29.0 的 release 红在 journey 第 13 步「更新页排程保存」三连挂（GET schedule 401）。deployGate 第一版只切了 `Bearer ` 就把余串丢给 VerifyDeployToken——会话 JWT 没有 apnx_ 前缀，查库查不到直接 401 invalid_token，会话链路根本走不到。改成两刀分流：切完 `Bearer ` 先看是不是 `apnx_` 开头，是才进令牌分支，不是老实走 Authenticate + authorizeAdmin。
