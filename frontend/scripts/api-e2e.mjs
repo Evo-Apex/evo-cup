@@ -270,7 +270,10 @@ async function main() {
   const landing = await call("GET", `/tournaments/${tourId}/landing`);
   check("落点公开可看", landing.status, 200);
   check("报名中还没抽签", landing.data?.data?.phase, "open");
-  check("每张图不少于 20 个落点", (landing.data?.data?.maps ?? []).every((map) => map.spots.length >= 20), true);
+  // 落点数量走管理员视图：名单未公布时匿名 public() 视图把 spots 清成 []（landing.go RosterHidden），
+  // 匿名拿到的 spots 恒为 0——P126.9 首跑实锤，断言改成带 adminToken 再数。
+  const landingAdmin = await call("GET", `/tournaments/${tourId}/landing`, undefined, adminToken);
+  check("每张图不少于 20 个落点", (landingAdmin.data?.data?.maps ?? []).every((map) => map.spots.length >= 20), true);
   check("没开始不能选", (await call("POST", `/tournaments/${tourId}/landing/pick`, { map: "olympus", spot: "rift" }, adminToken)).status, 409);
 
   const arena = await call(

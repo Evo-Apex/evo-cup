@@ -1,5 +1,12 @@
 # ApexNexus 更新记录
 
+## v35.27.2 — 波 P129.2：api-e2e 落点断言数的是匿名空视图——Journey E2E 第二枪（2026-12-29）
+
+PATCH：v35.27.1 修好更新页崩页后 13 步全过，红在附带跑的 api-e2e 307 断言：「每张图不少于 20 个落点」false。链子：名单没公布时（RosterPublishedAt 为空且非管理员）landing 的 public() 视图把每张图的 spots 清成空数组（landing.go 限制展示），api-e2e 那发断言是匿名 GET 数的——恒为 0。P126.9 开发时在 dev 栈手测没踩，是因为看的tournament 公布过名单。
+
+- 断言改成带 adminToken 再 GET 一次 landing，数管理员视图的 spots（CanManage 不触发 RosterHidden，四张图 20~23 个落点全在）；匿名那发保留，继续断 200 与 phase=open。
+- 本地 dev 栈验证：落点两条 PASS；其余失败是 dev 库旧夹具噪声，CI 新栈口径 313 条全绿为准。
+
 ## v35.27.1 — 波 P129.1：更新页被 changelog 的 null 要点崩掉——Journey E2E 抓的（2026-12-29）
 
 PATCH：v35.26.0 的 release 跑红在 Journey E2E 第 13 步「更新页排程保存」，三连重试全挂：更新页找不到保存排程按钮。本地复现是整页错误边界——`Cannot read properties of null (reading 'length')`。链子：P128.1 那节 changelog 是纯段落没写 bullet → `parseChangelog` 的 `Items` 是 nil → 序列化成 `items: null` → 更新记录列表 `ChangelogEntries` 里 `entry.items.length` 崩掉整页。v35.25.1 自己发版时没踩，是因为 journey 跑在 manifest 推新 release.json 之前，列表里还没有它自己那节；v35.26.0 的 journey 列表里带着 v35.25.1，就中了。
