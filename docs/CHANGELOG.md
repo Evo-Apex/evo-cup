@@ -1,5 +1,12 @@
 # ApexNexus 更新记录
 
+## v35.27.0 — 波 P126.9：合并 PR #9 Apex LiveAPI 直连 + 连接设置页 DB 热配置（2026-12-29）
+
+- **合并 Evo-Apex/EVO-CUP#9**（AugustHuangMX，109 文件 +16164，与 P128/P128.1 零冲突）：apexwire 游戏 WSS 协议客户端、apexcontrol Hub/方案/下发、apexrules 禁用推算、admin/liveapi 前端 17 文件、迁移 0048（幂等）、`LIVEAPI_MODE` 默认 off——合并即休眠，握手 404。
+- **连接设置页**：后台「Apex 房间」顶部折叠卡——模式 / 游戏侧 WSS 入口 / PSK / 快速管线。存 `apex_settings` 单例行（id=1）**热生效**：启动时 DB 覆盖 env 基线，改配置不重建容器；`Hub.mode` 改 atomic 热切；origin 校验与 `liveOrigin` 同口径（wss://域名[:443] 或本机 ws://127.0.0.1:端口）；PSK 只对 liveapi.manage 权限回明文。
+- **EP 三项 PG 集成测试修通**：release.yml 只传了 `SHOP_TEST_DATABASE_URL`，`EP_TEST_DATABASE_URL` 一直没传——CI 里三项永远 skip 的真相。补 env 后暴露并修掉两颗雷：①`TestEPRoutesRequireLogin` 在 newRoutedEngine 无 DB 时 panic（newLiveHandler 读 DB 单例行加 nil 守卫）；②P129 `TestRegistrationHistory` 直接开 DSN 没走 epTestDB，未迁移库上 relation "tournaments" does not exist——改走隔离 schema + Migrate。
+- **验证**：后端全套件带 EP env 16 包零 FAIL；前端 22 文件 183 用例全过；设置接口冒烟 6/6（GET env 基线 / PUT 热切 / index 即时同步 / 非 off 无 origin 400 / 烂 origin 400 / 还原 off）；干净空库三项 EP 测试 3/3 PASS（作者报的「金额差异」是复现环境残留，非代码病）。
+
 ## v35.26.0 — 波 P129：chunk 自愈按文件计额、EP 设置倍率化、结算事件放宽、报名审核近 3 场（2026-12-29）
 
 MINOR：生产四件事——发版后旧 tab 点路由报「Failed to fetch dynamically imported module: …/Applications-Bsr5XMRm.js」，有的界面同 tab 无限刷新都加载失败；EP 结算设置四张表逐个改太碎，想以常规赛为 1× 直接设倍率；「EVO 赛点制常规赛 #1」有终局赛果却不进 EP 结算列表；报名审核想一眼看出谁没打过比赛。

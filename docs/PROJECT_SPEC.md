@@ -3,7 +3,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 项目名称 | ApexNexus（EVO CUP · Apex 枢纽） |
-| 文档版本 | v35.26.0 / 随代码同步（波 P129：chunk 自愈按文件计额 + EP 设置常规赛 1× 倍率化 + 结算事件列表放宽 + 报名审核近 3 场） |
+| 文档版本 | v35.27.0 / 随代码同步（波 P126.9：合并 PR #9 Apex LiveAPI 直连 + 连接设置页 DB 热配置 + EP PG 测试修通） |
 | 状态 | 生产运行（evo.apexcup.xyz，v35.17.19）；277 路由 · 71 张 AutoMigrate 表 · 33 权限键 · 47 个 SQL 迁移 · 25 个后台页 |
 | 技术栈 | React 19 + TypeScript + Vite 6 + Tailwind CSS 4 / Go 1.26 + Gin + GORM / PostgreSQL 16 + Redis 7 |
 | 部署形态 | Docker Compose（web + api + postgres + redis）+ Updater 自更新守护进程，冷门高位端口 |

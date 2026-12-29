@@ -610,3 +610,28 @@
     justify-content: space-between;
   }
 }
+
+/* ── 连接设置卡（波 P126.9）── */
+.la-settings { margin: 0 0 10px; border: 1px solid var(--line, #2a3550); border-radius: 10px; overflow: hidden; }
+.la-settings-bar {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 9px 12px; background: transparent; border: 0; cursor: pointer;
+  color: inherit; font: inherit; font-size: 13px; text-align: left;
+}
+.la-settings-bar:hover { background: rgb(255 255 255 / 0.03); }
+.la-settings-bar .la-subtle { margin-left: auto; margin-right: 4px; }
+.la-settings-arrow { transition: transform 0.15s; }
+.la-settings-arrow[data-open="true"] { transform: rotate(180deg); }
+.la-settings-body { border-top: 1px solid var(--line, #2a3550); padding: 12px; }
+.la-settings-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.la-settings-grid label { display: grid; gap: 4px; font-size: 12px; color: rgb(255 255 255 / 0.65); }
+.la-settings-check { display: flex !important; align-items: center; gap: 8px; align-self: end; padding-bottom: 6px; }
+.la-input {
+  height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line, #2a3550);
+  background: rgb(0 0 0 / 0.25); color: inherit; font: inherit; font-size: 13px;
+}
+.la-input:focus { outline: 1px solid rgb(96 165 250 / 0.6); }
+.la-settings-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.la-settings-foot .la-subtle { margin-right: auto; }
+.la-settings-actions { display: flex; align-items: center; gap: 10px; }
+.la-settings-note { margin: 8px 0 0; font-size: 12px; color: rgb(251 191 36 / 0.9); }

@@ -191,6 +191,8 @@ jobs:
         working-directory: backend
         env:
           SHOP_TEST_DATABASE_URL: postgres://apex:apex@localhost:5432/apexnexus_test?sslmode=disable
+          # 波 P126.9：EP 三项 PG 集成测试此前一直没 env 一直是 skip——补上让 CI 真跑
+          EP_TEST_DATABASE_URL: postgres://apex:apex@localhost:5432/apexnexus_test?sslmode=disable
         run: go test ./... -count=1
 
   # ------------------------------------------------------------------

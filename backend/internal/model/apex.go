@@ -23,3 +23,18 @@ type ApexPlan struct {
 	UpdatedAt    time.Time
 	Tournament   Tournament `gorm:"foreignKey:TournamentID;constraint:OnDelete:CASCADE" json:"-"`
 }
+
+// ApexSetting 是 LiveAPI 运行配置的单例行（id=1，波 P126.9）：后台「连接设置」
+// 保存后覆盖启动 env 基线，热生效不重建容器。PSK 是服务端出站凭据，index 只回
+// 布尔位，设置界面按 liveapi.manage 权限回明文。
+type ApexSetting struct {
+	ID        int       `gorm:"primaryKey;autoIncrement:false" json:"id"`
+	Mode      string    `gorm:"size:16;not null;default:'off'" json:"mode"`
+	Origin    string    `gorm:"size:200;not null;default:''" json:"origin"`
+	PSK       string    `gorm:"size:128;not null;default:''" json:"-"`
+	Fast      bool      `json:"fast"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	UpdatedBy string    `gorm:"size:36;default:''" json:"updatedBy"`
+}
+
+func (ApexSetting) TableName() string { return "apex_settings" }

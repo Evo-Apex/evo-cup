@@ -26,13 +26,55 @@ import (
 	"github.com/YtMour/ApexNexus/backend/internal/service"
 )
 
+// liveConfig 是 LiveAPI 的运行配置。启动时取 env 基线，随后被 DB 单例行覆盖；
+// 后台「连接设置」页保存后热生效（波 P126.9），不必重建容器。
+type liveConfig struct {
+	mode   string
+	origin string
+	psk    string
+	fast   bool
+}
+
+func (c liveConfig) wireOpts() apexwire.Options {
+	opts := apexwire.Options{PSK: c.psk}
+	if c.fast {
+		opts.Pipeline = true
+		opts.Interval = 25 * time.Millisecond
+		opts.TeamInterval = 145 * time.Millisecond
+	}
+	if strings.HasPrefix(c.origin, "wss://") {
+		opts.Timeout = 6 * time.Second
+	}
+	return opts
+}
+
+// normalizeLiveConfig 与启动口径一致：origin 非法或模式不认识都退回 off。
+func normalizeLiveConfig(c liveConfig) liveConfig {
+	c.origin = liveOrigin(c.origin)
+	if c.origin == "" || c.mode != "read" && c.mode != "test" && c.mode != "live" && c.mode != apexcontrol.Lineup {
+		c.mode, c.origin = "off", ""
+	}
+	return c
+}
+
 type liveHandler struct {
-	svc          *service.Service
-	limiter      *rateLimiter
-	origin, mode string
-	opts         apexwire.Options
-	hub          *apexcontrol.Hub
-	tokens       sync.Mutex
+	svc     *service.Service
+	limiter *rateLimiter
+
+	cfgMu   sync.RWMutex
+	cfg     liveConfig
+	envCfg  liveConfig // 启动 env 基线，只供设置界面展示来源
+	dbSaved bool
+	dbAt    time.Time
+
+	hub    *apexcontrol.Hub
+	tokens sync.Mutex
+}
+
+func (h *liveHandler) current() liveConfig {
+	h.cfgMu.RLock()
+	defer h.cfgMu.RUnlock()
+	return h.cfg
 }
 
 func newLiveHandler(s *service.Service, cfg config.Config, limiter *rateLimiter) *liveHandler {
@@ -41,16 +83,19 @@ func newLiveHandler(s *service.Service, cfg config.Config, limiter *rateLimiter)
 		mode = "off"
 		origin = ""
 	}
-	opts := apexwire.Options{PSK: cfg.LiveAPIPSK}
-	if cfg.LiveAPIFast {
-		opts.Pipeline = true
-		opts.Interval = 25 * time.Millisecond
-		opts.TeamInterval = 145 * time.Millisecond
+	base := liveConfig{mode: mode, origin: origin, psk: cfg.LiveAPIPSK, fast: cfg.LiveAPIFast}
+	h := &liveHandler{svc: s, limiter: limiter, envCfg: base, cfg: base}
+	// DB 单例行覆盖 env：设置页改过之后重启也还是 DB 的值。
+	// 路由守卫类测试用 service.New(nil, ...) 起引擎（不连库），先判 nil。
+	var row model.ApexSetting
+	if s.DB != nil {
+		if err := s.DB.Where("id = ?", 1).First(&row).Error; err == nil {
+			h.dbSaved, h.dbAt = true, row.UpdatedAt
+			h.cfg = normalizeLiveConfig(liveConfig{mode: row.Mode, origin: row.Origin, psk: row.PSK, fast: row.Fast})
+		}
 	}
-	if strings.HasPrefix(origin, "wss://") {
-		opts.Timeout = 6 * time.Second
-	}
-	return &liveHandler{svc: s, limiter: limiter, origin: origin, mode: mode, opts: opts, hub: apexcontrol.NewHub(mode)}
+	h.hub = apexcontrol.NewHub(h.cfg.mode)
+	return h
 }
 
 // 绝不从 Host 或 X-Forwarded-Host 生成带凭据的入口。明文地址只供本机回环联调。
@@ -80,7 +125,8 @@ func (h *liveHandler) upgrade(c *gin.Context) {
 		}
 	}()
 	c.Header("Cache-Control", "no-store")
-	if h.mode == "off" || c.Request.Method != "GET" || !websocket.IsWebSocketUpgrade(c.Request) || c.GetHeader("Origin") != "" || c.Request.URL.RawQuery != "" || c.Request.URL.RawPath != "" {
+	cfg := h.current()
+	if cfg.mode == "off" || c.Request.Method != "GET" || !websocket.IsWebSocketUpgrade(c.Request) || c.GetHeader("Origin") != "" || c.Request.URL.RawQuery != "" || c.Request.URL.RawPath != "" {
 		c.AbortWithStatus(http.StatusNotFound)
 		return
 	}
@@ -116,7 +162,7 @@ func (h *liveHandler) upgrade(c *gin.Context) {
 	if err != nil {
 		return
 	}
-	game := apexwire.New(ws, h.opts)
+	game := apexwire.New(ws, cfg.wireOpts())
 	if !h.hub.Attach(client.ID, game, client.ExpiresAt) {
 		game.Close()
 		return
@@ -173,6 +219,8 @@ func (h *liveHandler) register(admin *gin.RouterGroup) {
 	g.POST("/clients/:id/room", h.room)
 	g.GET("/events/:id", h.event)
 	g.PUT("/events/:id", h.save)
+	g.GET("/settings", h.settingsGet)
+	g.PUT("/settings", h.settingsPut)
 }
 
 func (h *liveHandler) index(c *gin.Context) {
@@ -186,7 +234,8 @@ func (h *liveHandler) index(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	respondOK(c, 200, gin.H{"mode": h.mode, "origin": h.origin, "maps": apexrules.Maps(), "legends": apexrules.Legends(), "events": events, "psk": h.opts.PSK != ""})
+	cfg := h.current()
+	respondOK(c, 200, gin.H{"mode": cfg.mode, "origin": cfg.origin, "maps": apexrules.Maps(), "legends": apexrules.Legends(), "events": events, "psk": cfg.psk != ""})
 }
 
 type liveClientView struct {
@@ -225,7 +274,8 @@ func (h *liveHandler) owned(c *gin.Context) (*model.ApexClient, error) {
 }
 
 func (h *liveHandler) issue(c *gin.Context) {
-	if h.mode == "off" {
+	cfg := h.current()
+	if cfg.mode == "off" {
 		respondError(c, service.Conflict("请先在服务器配置 LiveAPI。"))
 		return
 	}
@@ -239,7 +289,7 @@ func (h *liveHandler) issue(c *gin.Context) {
 	}
 	secret := base64.RawURLEncoding.EncodeToString(token)
 	days := 90
-	if h.mode == "test" {
+	if cfg.mode == "test" {
 		days = 1
 	}
 	expires := time.Now().UTC().Add(time.Duration(days) * 24 * time.Hour)
@@ -284,7 +334,7 @@ func (h *liveHandler) issue(c *gin.Context) {
 		return
 	}
 	h.svc.RecordAudit(actor, "liveapi."+action, "apex_client", client.ID, "签发专属连接，旧连接立即失效")
-	respondOK(c, 200, gin.H{"id": client.ID, "url": h.origin + "/liveapi/v1/" + secret, "expiresAt": expires})
+	respondOK(c, 200, gin.H{"id": client.ID, "url": cfg.origin + "/liveapi/v1/" + secret, "expiresAt": expires})
 }
 
 func (h *liveHandler) revoke(c *gin.Context) {
@@ -313,4 +363,80 @@ func liveTournament(db *gorm.DB, id string) (*model.Tournament, error) {
 		return nil, err
 	}
 	return &t, nil
+}
+
+// ── 连接设置（波 P126.9）──
+// env 是启动基线；这里存 DB 单例行并热覆盖。origin 校验与 liveOrigin 同口径，
+// 模式枚举与启动一致——两条路进来的值必须走同一把尺子。
+
+type liveSettingsInput struct {
+	Mode   string  `json:"mode"`
+	Origin string  `json:"origin"`
+	PSK    *string `json:"psk"` // nil=不改，""=清空
+	Fast   bool    `json:"fast"`
+}
+
+func (h *liveHandler) settingsView(saved bool, at time.Time) gin.H {
+	cfg := h.current()
+	source := "env"
+	if saved {
+		source = "db"
+	}
+	return gin.H{
+		"mode": cfg.mode, "origin": cfg.origin, "psk": cfg.psk, "fast": cfg.fast,
+		"source":    source,
+		"env":       gin.H{"mode": h.envCfg.mode, "origin": h.envCfg.origin, "fast": h.envCfg.fast},
+		"updatedAt": at,
+	}
+}
+
+func (h *liveHandler) settingsGet(c *gin.Context) {
+	h.cfgMu.RLock()
+	saved, at := h.dbSaved, h.dbAt
+	h.cfgMu.RUnlock()
+	respondOK(c, 200, h.settingsView(saved, at))
+}
+
+func (h *liveHandler) settingsPut(c *gin.Context) {
+	var in liveSettingsInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		respondError(c, service.BadRequest("参数格式有误。"))
+		return
+	}
+	mode := strings.TrimSpace(in.Mode)
+	if mode != "off" && mode != "read" && mode != "test" && mode != "live" && mode != apexcontrol.Lineup {
+		respondError(c, service.BadRequest("模式只能是 off / read / lineup / test / live。"))
+		return
+	}
+	origin := strings.TrimSpace(in.Origin)
+	if origin != "" && liveOrigin(origin) == "" {
+		respondError(c, service.BadRequest("入口只认 wss://域名[:443]，或本机联调的 ws://127.0.0.1:端口。"))
+		return
+	}
+	if mode != "off" && origin == "" {
+		respondError(c, service.BadRequest("非 off 模式需要填写游戏侧 WSS 入口。"))
+		return
+	}
+	psk := h.current().psk
+	if in.PSK != nil {
+		psk = strings.TrimSpace(*in.PSK)
+		if len(psk) > 128 {
+			respondError(c, service.BadRequest("PSK 最长 128 字符。"))
+			return
+		}
+	}
+	row := model.ApexSetting{
+		ID: 1, Mode: mode, Origin: origin, PSK: psk, Fast: in.Fast,
+		UpdatedBy: currentUser(c).ID, UpdatedAt: time.Now(),
+	}
+	if err := h.svc.DB.Save(&row).Error; err != nil {
+		respondError(c, err)
+		return
+	}
+	cfg := normalizeLiveConfig(liveConfig{mode: mode, origin: origin, psk: psk, fast: in.Fast})
+	h.cfgMu.Lock()
+	h.cfg, h.dbSaved, h.dbAt = cfg, true, row.UpdatedAt
+	h.cfgMu.Unlock()
+	h.hub.SetMode(cfg.mode)
+	respondOK(c, 200, h.settingsView(true, row.UpdatedAt))
 }

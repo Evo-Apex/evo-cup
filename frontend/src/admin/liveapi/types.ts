@@ -49,6 +49,15 @@ export type LiveIndex = {
   legends: ApexLegend[];
   events: { id: string; title: string; status: string }[];
 };
+export type LiveSettings = {
+  mode: "off" | "read" | "test" | "lineup" | "live";
+  origin: string;
+  psk: string;
+  fast: boolean;
+  source: "db" | "env";
+  env: { mode: string; origin: string; fast: boolean };
+  updatedAt: string;
+};
 export type Room = {
   players: number;
   observers: number;

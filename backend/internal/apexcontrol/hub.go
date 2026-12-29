@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/YtMour/ApexNexus/backend/internal/apexwire"
@@ -72,15 +73,22 @@ type conn struct {
 
 // Hub 只在当前 API 进程内保存房间快照。不缓存游戏事件、参赛码或客户端凭据到 Redis。
 type Hub struct {
-	mode    string
+	mode    atomic.Value // string——波 P126.9 设置界面热切，读多写少
 	mu      sync.Mutex
 	clients map[string]*conn
 	recent  map[string]apexwire.Status
 }
 
 func NewHub(mode string) *Hub {
-	return &Hub{mode: mode, clients: map[string]*conn{}, recent: map[string]apexwire.Status{}}
+	h := &Hub{clients: map[string]*conn{}, recent: map[string]apexwire.Status{}}
+	h.mode.Store(mode)
+	return h
 }
+
+// Mode / SetMode 让连接设置页不改容器就能切模式；旧连接在下一局生效。
+func (h *Hub) Mode() string { s, _ := h.mode.Load().(string); return s }
+
+func (h *Hub) SetMode(m string) { h.mode.Store(m) }
 
 var (
 	ErrStale   = errors.New("连接、房间或操作状态已变，请刷新后重新核对。")

@@ -21,7 +21,7 @@ func (h *liveHandler) room(c *gin.Context) {
 		respondError(c, err)
 		return
 	}
-	if !time.Now().Before(client.ExpiresAt) || h.mode == "off" {
+	if !time.Now().Before(client.ExpiresAt) || h.current().mode == "off" {
 		respondError(c, service.Conflict("连接地址已过期或入口已关闭。"))
 		return
 	}

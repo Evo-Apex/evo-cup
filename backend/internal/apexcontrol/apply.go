@@ -47,11 +47,11 @@ func (h *Hub) Start(id, ticket, event, action string, cfg Config, complete func(
 	if st.InGame || st.Epoch != c.epoch {
 		return nil, apexwire.ErrInGame
 	}
-	if err := checkRoom(*c.room, h.mode); err != nil {
+	if err := checkRoom(*c.room, h.Mode()); err != nil {
 		return nil, err
 	}
 	// 过渡期只允许在当前图同步队名和落点。还原点只能来自同一进程内的成功核对。
-	if h.mode == Lineup && action != "restore" && (action != "apply" || cfg.Scope != Lineup) {
+	if h.Mode() == Lineup && action != "restore" && (action != "apply" || cfg.Scope != Lineup) {
 		return nil, errors.New("服务器只开放当前地图的队名与落点同步，不能切图、改禁用或发公告。")
 	}
 	switch action {
@@ -199,7 +199,7 @@ func (o *operation) read() (apexwire.Room, error) {
 	if r.Token != o.initial.Token {
 		return r, ErrStale
 	}
-	if err = checkRoom(r, o.hub.mode); err != nil {
+	if err = checkRoom(r, o.hub.Mode()); err != nil {
 		return r, err
 	}
 	if !o.initial.SameMembers(r) {
@@ -306,7 +306,7 @@ func (o *operation) run() error {
 		}
 		expected = next
 		// 切图、禁用等不与队伍批次混发。兼容模式仍按原有频率读回。
-		if fast || a.mapChange || o.hub.mode == "test" || (i+1)%4 == 0 || i+1 == len(actions) {
+		if fast || a.mapChange || o.hub.Mode() == "test" || (i+1)%4 == 0 || i+1 == len(actions) {
 			if err = o.verify(expected); err != nil {
 				return err
 			}

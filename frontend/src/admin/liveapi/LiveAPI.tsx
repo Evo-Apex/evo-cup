@@ -7,6 +7,7 @@ import { PageHeader } from "@/admin/components/AdminKit";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { ClientPanel } from "./ClientPanel";
+import { ConnectionSettings } from "./ConnectionSettings";
 import { RoomStatus } from "./RoomStatus";
 import { RosterEditor } from "./RosterEditor";
 import { BanPanel } from "./BanPanel";
@@ -310,6 +311,7 @@ export default function LiveAPI() {
           </div>
         }
       />
+      <ConnectionSettings modeLabel={modes[index.mode] ?? index.mode} />
       <div className="la-event">
         <label>
           当前赛事

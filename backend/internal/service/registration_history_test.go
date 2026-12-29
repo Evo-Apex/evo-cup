@@ -1,14 +1,11 @@
 package service
 
 import (
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
-	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
 
 	"github.com/YtMour/ApexNexus/backend/internal/model"
 )
@@ -16,14 +13,9 @@ import (
 // 波 P129：报名审核「近 3 场」。战队按报名记录、选手按阵容快照两个口径，
 // 其余赛事按开赛时间倒序截 3 条；没打过的人 / 队不出现在 map 里。
 func TestRegistrationHistory(t *testing.T) {
-	dsn := os.Getenv("EP_TEST_DATABASE_URL")
-	if dsn == "" {
-		t.Skip("未指定 EP_TEST_DATABASE_URL")
-	}
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
+	// 波 P126.9：借 EP_TEST_DATABASE_URL 当门没问题，但库必须走 epTestDB——
+	// 之前直接开 DSN，指到未迁移的库就 relation "tournaments" does not exist。
+	db := epTestDB(t)
 	s := &Service{DB: db}
 
 	now := time.Now()
