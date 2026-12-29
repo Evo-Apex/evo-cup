@@ -12,6 +12,20 @@ import { applySiteSettings } from "@/store/preferences";
 import "./index.css";
 
 /**
+ * 波 P129：modulepreload 也掉沟里的兜底。vite 的 __vitePreload 在预载
+ * （<link rel=modulepreload> 与路由级 import）失败时抛 vite:preloadError，
+ * 走 lazy-page 那套额度记不到这里——单开一个 60 秒窗的 reload 闸，
+ * 发版窗口里旧壳预载新 chunk 404 时自愈一次，真坏了不会循环刷。
+ */
+window.addEventListener("vite:preloadError", () => {
+  const key = "apexnexus-preload-reloaded";
+  const last = Number(window.sessionStorage.getItem(key) ?? 0);
+  if (Date.now() - last < 60_000) return;
+  window.sessionStorage.setItem(key, String(Date.now()));
+  window.location.reload();
+});
+
+/**
  * 启动顺序：先拉站点设置 → 定皮肤 → 再渲染。
  *
  * 皮肤决定首屏的 <html data-skin>。如果先渲染再异步补站点设置，EVO 分站的用户会先看到

@@ -655,11 +655,15 @@ interface EPSettingView {
   updatedBy: string;
 }
 
-/** 结算设置（波 P126，P128 改四张表）：每个 profile 一张九段基础分表 + 兜底倍率。
+/** 结算设置（波 P126 四张表，P129 改「常规赛 1× + 倍率」）：只编辑常规赛九段
+ *  基础分与三个倍率，其余三张表按 常规赛 × 倍率（四舍五入）自动算出，保存时
+ *  仍摊平写进 familyBases——结算引擎读的还是四张表，一行没动。
  *
- *  设计稿三行（赛点制 / 常规赛 / 金属杯）就是四张表的右列口径；金属杯赛点制
- *  按金属杯 ×1.2 取整。旧行没有 familyBases 时，页面按 bases × 倍率 摊出四张表，
- *  保存后倍率回 1，家族差异留在表里。单场临时覆盖仍走结算页的倍率输入。 */
+ *  旧行兼容：有 familyBases 时拿常规赛行当底、首档反推倍率（192/240=0.8 这种
+ *  整除反推无漂移）；没有时拿 bases 当底、存量倍率照用。单场临时覆盖仍走结算页
+ *  的倍率输入。金属杯的识别看赛事的「金属杯免审」开关。 */
+const RATIO_PROFILES = ["match_point", "metal", "metal_match_point"] as const;
+
 function SettlementSettings() {
   const query = useQueryClient();
   const manager = useAuthStore((s) => s.user?.id);
@@ -668,39 +672,47 @@ function SettlementSettings() {
     queryFn: () => api.get<{ setting: EPSettingView }>(`/admin/ep/settings`),
   });
   const s = loaded.data?.setting;
-  const [family, setFamily] = useState<Record<string, string[]>>({});
+  const [base, setBase] = useState<string[]>([]);
   const [mults, setMults] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (!s) return;
-    const seeded: Record<string, string[]> = {};
-    for (const key of Object.keys(PROFILE_LABELS)) {
+  const seed = useMemo(() => {
+    if (!s) return null;
+    const baseRow = s.familyBases?.regular?.length === 9 ? s.familyBases.regular : s.bases;
+    const next: Record<string, string> = { regular: "1" };
+    for (const key of RATIO_PROFILES) {
       const stored = s.familyBases?.[key];
-      if (stored?.length === 9) seeded[key] = stored.map(String);
-      else if (key === "regular") seeded[key] = s.bases.map(String);
-      else seeded[key] = s.bases.map((b) => String(Math.round(b * (s.multipliers[key] ?? 1))));
+      const raw = stored?.length === 9 && baseRow[0] ? stored[0] / baseRow[0] : s.multipliers[key] ?? 1;
+      next[key] = String(Math.round(raw * 100) / 100);
     }
-    setFamily(seeded);
-    setMults(
-      Object.fromEntries(
-        Object.entries(s.multipliers).map(([k, v]) => [k, s.familyBases ? String(v) : "1"]),
-      ),
-    );
+    return { base: baseRow.map(String), mults: next };
   }, [s]);
+  useEffect(() => {
+    if (!seed) return;
+    setBase(seed.base);
+    setMults(seed.mults);
+  }, [seed]);
+  /** 三张倍率表 = 常规赛逐档 × 倍率，四舍五入；保存时就是写库的 familyBases。 */
+  const computed = useMemo(() => {
+    const nums = base.map((v) => Math.round(Number(v) || 0));
+    const out: Record<string, number[]> = { regular: nums };
+    for (const key of RATIO_PROFILES) {
+      const m = Number(mults[key] ?? 1) || 1;
+      out[key] = nums.map((v) => Math.round(v * m));
+    }
+    return out;
+  }, [base, mults]);
   const dirty =
-    !!s &&
-    (Object.entries(family).some(([k, row]) =>
-      row.some((b, i) => {
-        const stored = s.familyBases?.[k]?.[i];
-        const base = stored ?? (k === "regular" ? s.bases[i] : Math.round(s.bases[i] * (s.multipliers[k] ?? 1)));
-        return b !== String(base);
-      }),
-    ) || Object.entries(mults).some(([k, v]) => v !== String(s.familyBases ? s.multipliers[k] : 1)));
+    !!seed &&
+    (base.some((v, i) => v !== seed.base[i]) ||
+      RATIO_PROFILES.some((k) => (mults[k] ?? "1") !== seed.mults[k]));
   const save = useShopMutation({
     mutationFn: () =>
       api.put<{ setting: EPSettingView }>(`/admin/ep/settings`, {
-        bases: (family["regular"] ?? []).map(Number),
-        familyBases: Object.fromEntries(Object.entries(family).map(([k, row]) => [k, row.map(Number)])),
-        multipliers: Object.fromEntries(Object.entries(mults).map(([k, v]) => [k, Number(v)])),
+        bases: base.map(Number),
+        familyBases: computed,
+        multipliers: {
+          regular: 1,
+          ...Object.fromEntries(RATIO_PROFILES.map((k) => [k, Number(mults[k] ?? 1)])),
+        },
       }),
     onSuccess: () => {
       toast.success("EP 结算参数已保存，下一场预览生效");
@@ -710,45 +722,57 @@ function SettlementSettings() {
   });
   if (loaded.isPending) return <div className="p-5 text-sm text-muted">正在读取参数…</div>;
   if (loaded.error) return <div className="p-5 text-sm text-warning">{loaded.error.message}</div>;
-  if (!s) return null;
+  if (!s || !seed) return null;
   const bandLabels = ["第 1", "第 2", "第 3", "第 4", "第 5", "第 6–7", "第 8–10", "第 11–15", "第 16–20+"];
   return (
     <div className="space-y-6 p-5">
       <div>
-        <h3 className="font-semibold">名次段基础分（按 profile 四张表）</h3>
+        <h3 className="font-semibold">名次段基础分（常规赛 1×，其余按倍率自动算）</h3>
         <p className="mt-1 text-sm text-muted">
-          命中哪个 profile 查哪张表；行末的 × 是兜底倍率，单场临时覆盖仍走结算页的倍率输入。
-          金属杯的识别看赛事的「金属杯免审」开关。
+          只编辑常规赛一行；其余三张表 = 常规赛 × 倍率（四舍五入），灰格是算出来的结果。
+          单场临时覆盖仍走结算页的倍率输入。金属杯的识别看赛事的「金属杯免审」开关。
         </p>
         <div className="mt-3 space-y-3">
-          {Object.entries(PROFILE_LABELS).map(([key, label]) => (
+          <div className="grid gap-2 border border-line bg-panel-2 p-3 lg:grid-cols-[8rem_1fr_6rem]">
+            <div className="self-center text-sm font-semibold">
+              {PROFILE_LABELS.regular}
+              <span className="ml-1.5 font-mono text-[11px] text-muted">1×</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-9">
+              {bandLabels.map((band, i) => (
+                <label key={band} className="grid gap-1 text-xs">
+                  <span className="text-muted">{band}</span>
+                  <input
+                    aria-label={PROFILE_LABELS.regular + " " + band}
+                    className={input}
+                    type="number"
+                    min={1}
+                    max={100000}
+                    value={base[i] ?? ""}
+                    onChange={(e) => setBase((b) => b.map((v, j) => (j === i ? e.target.value : v)))}
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="self-center text-right font-mono text-[11px] text-muted">基准 1×</div>
+          </div>
+          {RATIO_PROFILES.map((key) => (
             <div key={key} className="grid gap-2 border border-line bg-panel-2 p-3 lg:grid-cols-[8rem_1fr_6rem]">
-              <div className="self-center text-sm font-semibold">{label}</div>
+              <div className="self-center text-sm font-semibold">{PROFILE_LABELS[key]}</div>
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-9">
                 {bandLabels.map((band, i) => (
-                  <label key={band} className="grid gap-1 text-xs">
+                  <div key={band} className="grid gap-1 text-xs">
                     <span className="text-muted">{band}</span>
-                    <input
-                      aria-label={label + " " + band}
-                      className={input}
-                      type="number"
-                      min={1}
-                      max={100000}
-                      value={family[key]?.[i] ?? ""}
-                      onChange={(e) =>
-                        setFamily((f) => ({
-                          ...f,
-                          [key]: (f[key] ?? []).map((v, j) => (j === i ? e.target.value : v)),
-                        }))
-                      }
-                    />
-                  </label>
+                    <span className="flex h-9 items-center border border-line/60 bg-void/30 px-2 font-mono text-[12px] tabular-nums text-muted">
+                      {computed[key]?.[i] ?? 0}
+                    </span>
+                  </div>
                 ))}
               </div>
               <label className="grid gap-1 text-xs">
-                <span className="text-muted">兜底倍率</span>
+                <span className="text-muted">倍率</span>
                 <input
-                  aria-label={label + " 兜底倍率"}
+                  aria-label={PROFILE_LABELS[key] + " 倍率"}
                   className={input}
                   type="number"
                   min={0.01}

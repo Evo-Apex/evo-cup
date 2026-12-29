@@ -247,6 +247,17 @@ func (h *adminHandler) teams(c *gin.Context) {
 
 // registrations 返回报名列表；省略 tournamentId 时取最近 10 场赛事。
 // 波 P23：带 tournamentId 时额外带名单公布元信息（公布开关旁的读数）。
+// registrationHistory（波 P129）：报名审核页「近 3 场」地图——战队与选手各自的
+// 最近三场赛事，审核新人新队时一眼看出谁没打过。
+func (h *adminHandler) registrationHistory(c *gin.Context) {
+	history, err := h.svc.RegistrationHistory(c.Query("tournamentId"))
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, history)
+}
+
 func (h *adminHandler) registrations(c *gin.Context) {
 	tournamentID := c.Query("tournamentId")
 	items, err := h.svc.AdminRegistrations(tournamentID)

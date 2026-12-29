@@ -1,5 +1,14 @@
 # ApexNexus 更新记录
 
+## v35.26.0 — 波 P129：chunk 自愈按文件计额、EP 设置倍率化、结算事件放宽、报名审核近 3 场（2026-12-29）
+
+MINOR：生产四件事——发版后旧 tab 点路由报「Failed to fetch dynamically imported module: …/Applications-Bsr5XMRm.js」，有的界面同 tab 无限刷新都加载失败；EP 结算设置四张表逐个改太碎，想以常规赛为 1× 直接设倍率；「EVO 赛点制常规赛 #1」有终局赛果却不进 EP 结算列表；报名审核想一眼看出谁没打过比赛。
+
+- **chunk 自愈按文件计额**：`lazy-page.tsx` 旧口径是全局一个 sessionStorage 标记，整个 tab 只许自愈一次——发版窗口第一次 reload 撞上旧壳，标记落下后同 tab 之后每次进页都直接抛给错误边界，「无限刷新都失败」就是这么来的。改成按 chunk 文件名计数：同一个 chunk 一个 tab 最多自愈两次、90 秒窗过期重新给额、不同 chunk 互不占额；`main.tsx` 加 `vite:preloadError` 60 秒闸兜 modulepreload；导航 hover 预取改走 `prefetchPage`，预取失败的 rejection 吞掉不进控制台。
+- **EP 结算设置倍率化**：设置页只编辑常规赛九段基础分 + 三个倍率（赛点制 / 金属杯 / 金属杯赛点制），其余三张表 = 常规赛 × 倍率（四舍五入）灰格实时预览；保存时仍摊平写 `familyBases`，结算引擎读四张表一行没动。旧行有 `familyBases` 时拿常规赛行当底、首档反推倍率，没有时拿 `bases` 当底。
+- **结算事件列表放宽**：`EPEvents` 原来只看 `status = finished`，导了终局赛果还没关场的赛事进不来——生产漏的就是这场。改成 finished 或有终局 overstat 导入或已有结算快照三者其一即入列，`reward_type = evo_points` 不变。dev 库种一场 ongoing + 终局导入验证入列。
+- **报名审核近 3 场**：新端点 `GET /admin/registrations/history`（organizer 同口径，归属闸同 registrations）——战队按报名记录、选手按阵容快照，在其余赛事最近三场按开赛时间倒序；审核列表加「近 3 场」列（0 场标橙），审核弹窗战队头部与每位选手行各挂一排小签。`RegistrationHistory` 一趟扫完历史报名在内存分组，带 `TestRegistrationHistory` 集成测试。
+
 ## v35.25.1 — 波 P128.1：dev 库端到端冒烟入库——验证收尾（2026-12-29）
 
 PATCH：P128 验证收尾，产品代码零改动，新增 `ep_devsmoke_test.go`（`EP_DEV_DATABASE_URL` 门控）。拿 dev 库真种子赛事跑通全链路：7 人预览 → 解绑一人 → `bind:9900010000` 拦下整场 → 勾跳过剩 6 人可确认 → 无原因 400 → 带原因确认落快照 → 6 条流水、被跳过者 0 条、在场玩家到账 → 手动发放流水前缀「周六赛点制训练赛 · EP 演示」手动发放：。清理顺带踩出三个坑，都写进 purge：流水三张表是语句级 append-only 触发器，删前摘触发器；赛事先删会让 `ep_sources` 留孤儿，指纹撞「已在别场发放」，孤儿按 tournament 不存在清；种子用户是 `ep_demo_%`，purge 一并删。`-count=2` 连跑两遍幂等。

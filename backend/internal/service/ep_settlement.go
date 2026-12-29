@@ -99,7 +99,12 @@ func (s *Service) EPEvents(actor *model.User) ([]EPEvent, error) {
 		COALESCE((SELECT MAX(revision) FROM ep_settlements WHERE tournament_id = t.id), 0) AS revision,
 		COALESCE((SELECT (data ->> 'played')::int FROM overstat_imports
 			WHERE tournament_id = t.id AND final ORDER BY updated_at DESC LIMIT 1), 0) AS played`).
-		Where("t.status = ? AND t.reward_type = ?", model.TStatusFinished, model.RewardTypeEvoPoints).
+		// 波 P129：只看 status=finished 会漏掉导了终局赛果还没关场的赛事——
+		// 生产就漏了一场「EVO 赛点制常规赛 #1」。有终局导入或已有结算快照的都进列表。
+		Where(`(t.status = ?
+			OR EXISTS (SELECT 1 FROM overstat_imports i WHERE i.tournament_id = t.id AND i.final)
+			OR EXISTS (SELECT 1 FROM ep_settlements es WHERE es.tournament_id = t.id))
+			AND t.reward_type = ?`, model.TStatusFinished, model.RewardTypeEvoPoints).
 		Order("t.starts_at DESC, t.id DESC").Scan(&events).Error
 	return events, err
 }

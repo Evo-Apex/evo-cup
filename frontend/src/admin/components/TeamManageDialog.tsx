@@ -22,7 +22,7 @@ import { api, qk } from "@/lib/api";
 import { formatDateTime, thumbUrl } from "@/lib/format";
 import { entryModeOf } from "@/lib/entry_slots";
 import { cn } from "@/lib/utils";
-import type { TeamView } from "@/lib/types";
+import type { RegistrationHistory, TeamView } from "@/lib/types";
 
 import {
   EmptyBlock,
@@ -37,8 +37,15 @@ import { StatCard } from "./AdminStats";
 import { TeamDossierDialog } from "./TeamDossierDialog";
 import { ImageLightbox } from "./ImageLightbox";
 import {
-  medalReview, registrationSeatLabel, ReviewActions, ReviewBadge, reviewResult, TeamReviewDialog,
-  type ReviewAction, type ReviewRegRow,
+  medalReview,
+  registrationSeatLabel,
+  RecentChips,
+  ReviewActions,
+  ReviewBadge,
+  reviewResult,
+  TeamReviewDialog,
+  type ReviewAction,
+  type ReviewRegRow,
 } from "./TeamReviewDialog";
 
 function reviewGroup(row: ManageRegRow) {
@@ -137,6 +144,16 @@ export function TeamManagePanel({
 
   // 队伍映射：添加区与档案弹窗共用，一次拉全 200 支。
   // organizer 作用域走公开战队列表（同一个 TeamView 形状），不碰 /admin/teams。
+  // 波 P129：审核页「近 3 场」地图一次拉全——战队 + 选手两维，面板打开就拉。
+  const historyQuery = useQuery({
+    queryKey: qk.admin(`${scope}-registration-history`, tournamentId),
+    queryFn: () =>
+      api.get<RegistrationHistory>(
+        `${prefix}/registrations/history?tournamentId=${encodeURIComponent(tournamentId)}`,
+      ),
+    enabled: open && Boolean(tournamentId),
+  });
+
   const teamsMapQuery = useQuery({
     queryKey: qk.admin(`${scope}-teams`, "manage-dossier"),
     queryFn: () =>
@@ -587,25 +604,26 @@ export function TeamManagePanel({
                   className="h-3.5 w-3.5 cursor-pointer accent-ember"
                 />
               </TH>
-              <TH className="w-[22%]">战队</TH>
-              <TH className="w-[11%]">状态</TH>
-              <TH className="w-[13%]">审核</TH>
-              <TH className="w-[12%]">截图</TH>
-              <TH className="w-[7%]">阵容</TH>
-              <TH className="w-[10%]">联系 QQ</TH>
-              <TH className="w-[13%]">报名时间</TH>
+              <TH className="w-[20%]">战队</TH>
+              <TH className="w-[8%]">状态</TH>
+              <TH className="w-[10%]">审核</TH>
+              <TH className="w-[10%]">截图</TH>
+              <TH className="w-[14%]">近 3 场</TH>
+              <TH className="w-[5%]">阵容</TH>
+              <TH className="w-[8%]">联系 QQ</TH>
+              <TH className="w-[10%]">报名时间</TH>
               <TH className="w-40 text-right">操作</TH>
             </THead>
             <tbody>
               {regsQuery.isLoading ? (
                 <TR>
-                  <TD colSpan={9}>
+                  <TD colSpan={10}>
                     <p className="py-3 text-[12px] text-muted">加载报名…</p>
                   </TD>
                 </TR>
               ) : filteredRows.length === 0 ? (
                 <TR>
-                  <TD colSpan={9}>
+                  <TD colSpan={10}>
                     <EmptyBlock
                       title={rows.length ? "没有匹配的战队" : "还没有战队报名"}
                       hint={rows.length ? "请调整筛选条件" : scope === "admin" ? "可展开「手动添加战队」搜索并添加" : "上面搜一支战队，点「添加」放进本场赛事"}
@@ -712,6 +730,10 @@ export function TeamManagePanel({
                         </span>
                       ) : null}
                     </TD>
+                    <TD>
+                      {/* 波 P129：战队近 3 场——0 场标橙，扫一列就知道谁新。 */}
+                      <RecentChips matches={historyQuery.data?.teams[row.team?.id ?? ""]} />
+                    </TD>
                     <TD className="font-mono text-[12px] text-muted">{row.contactQq || "——"}</TD>
                     <TD className="whitespace-nowrap font-mono text-[12px] tabular-nums text-muted">
                       {formatDateTime(row.createdAt)}
@@ -785,6 +807,7 @@ export function TeamManagePanel({
         team={reviewTeam}
         tournamentTitle={tournament?.title ?? ""}
         tournamentId={tournament?.id ?? null}
+        history={historyQuery.data}
         open={Boolean(reviewRow)}
         onOpenChange={(next) => {
           if (!next) setReviewRowId(null);

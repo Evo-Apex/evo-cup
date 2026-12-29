@@ -68,6 +68,15 @@ export const NAV_PREFETCH: Record<string, () => Promise<unknown>> = {
   "/news": () => import("@/pages/News"),
 };
 
+/**
+ * 波 P129：导航预取的安全入口。hover 预取发出去的 import() 没人接 rejection，
+ * 发版窗口里旧页面悬停导航就甩一屏 unhandled rejection；预取失败本来也无需自愈
+ * （点击进页时 lazyPage 会再接一次），吞掉即可。
+ */
+export function prefetchPage(path: string) {
+  void NAV_PREFETCH[path]?.().catch(() => undefined);
+}
+
 function RequireAuth({ children, adminOnly = false }: { children: ReactNode; adminOnly?: boolean }) {
   const location = useLocation();
   const token = useAuthStore((state) => state.token);

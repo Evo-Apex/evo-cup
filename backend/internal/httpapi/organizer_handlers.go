@@ -87,6 +87,16 @@ func (h *organizerHandler) registrations(c *gin.Context) {
 	respondOK(c, http.StatusOK, gin.H{"items": items})
 }
 
+// registrationHistory（波 P129）：工作台审核页同款「近 3 场」，归属闸同 registrations。
+func (h *organizerHandler) registrationHistory(c *gin.Context) {
+	history, err := h.svc.OrganizerRegistrationHistory(currentUser(c), c.Query("tournamentId"))
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, history)
+}
+
 // reach（波 P63）：组织者端触达历史——收藏三档通知的统计 + 最近明细。
 // 归属闸在 service 层（AuthorizeTournamentManage），与 update/registrations 同口径。
 func (h *organizerHandler) reach(c *gin.Context) {

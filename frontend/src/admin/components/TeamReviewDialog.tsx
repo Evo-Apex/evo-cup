@@ -10,7 +10,13 @@ import { Dialog } from "@/components/ui/dialog";
 import { Label, Textarea } from "@/components/ui/form";
 import { api } from "@/lib/api";
 import { formatDateTime, regStatusLabel, reviewStatusLabel } from "@/lib/format";
-import type { RegistrationRosterEntry, RosterVerifyBrief, VerifyStatus } from "@/lib/types";
+import type {
+  RegistrationHistory,
+  RegistrationRosterEntry,
+  RecentMatch,
+  RosterVerifyBrief,
+  VerifyStatus,
+} from "@/lib/types";
 
 import { ScreenshotThumb, ScreenshotZoom } from "./PlayerVerificationPanel";
 import type { ShotPreview } from "./PlayerVerificationPanel";
@@ -28,6 +34,33 @@ const REVIEW_TONES: Record<string, "success" | "ion" | "warning"> = {
 export function ReviewBadge({ status }: { status?: string }) {
   if (!status) return <Badge tone="muted">—</Badge>;
   return <Badge tone={REVIEW_TONES[status] ?? "muted"}>{reviewStatusLabel(status)}</Badge>;
+}
+
+/**
+ * 波 P129：「近 3 场」小签。审核新人新队时一眼看出谁没打过——0 场标橙，
+ * 打过的按开赛时间倒序最多三枚，悬停看全名与时间。
+ */
+export function RecentChips({ matches }: { matches?: RecentMatch[] }) {
+  if (!matches || matches.length === 0) {
+    return (
+      <span className="font-mono text-[10px] tabular-nums text-flare" title="其余赛事里没有参赛记录">
+        0 场
+      </span>
+    );
+  }
+  return (
+    <div className="flex flex-wrap gap-1">
+      {matches.slice(0, 3).map((match) => (
+        <span
+          key={match.slug + "|" + match.startsAt}
+          title={`${match.title} · ${formatDateTime(match.startsAt)}`}
+          className="max-w-40 truncate border border-line/60 bg-void/40 px-1 py-0.5 font-mono text-[10px] text-muted"
+        >
+          {match.startsAt.slice(0, 10)} {match.title}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 export function registrationSeatLabel(row: ReviewRegRow) {
@@ -209,6 +242,7 @@ export function TeamReviewDialog({
   tournamentTitle,
   tournamentId,
   scope,
+  history,
   open,
   onOpenChange,
   onDone,
@@ -220,6 +254,8 @@ export function TeamReviewDialog({
   /** 波 P16：赛事 id，战绩面板按它 + 战队 id 拉逐局与个人数据。 */
   tournamentId?: string | null;
   scope: "admin" | "organizer";
+  /** 波 P129：审核页「近 3 场」地图；面板一次拉全传下来，缺省不显示。 */
+  history?: RegistrationHistory | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDone: () => void;
@@ -295,6 +331,11 @@ export function TeamReviewDialog({
                 <span>· 报名于 {formatDateTime(row.createdAt)}</span>
                 {row.reviewedAt ? <span>· 上次审核 {formatDateTime(row.reviewedAt)}</span> : null}
               </div>
+              {/* 波 P129：战队维度近 3 场——新人队一眼认出。 */}
+              <div className="mt-1.5 flex items-center gap-1.5">
+                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted/70">近 3 场</span>
+                <RecentChips matches={history?.teams[row.team?.id ?? ""]} />
+              </div>
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 {medal?.mixed && <span className="text-xs text-muted">待审选手材料</span>}
                 {unverified && <Badge tone="warning">资料待核实</Badge>}
@@ -350,6 +391,8 @@ export function TeamReviewDialog({
                       <span className="block truncate font-mono text-[10px] uppercase tracking-[0.12em] text-muted">
                         {member.username || member.userId.slice(0, 8) || "——"}
                       </span>
+                      {/* 波 P129：选手维度近 3 场——混进来的生脸一眼看到。 */}
+                      <RecentChips matches={history?.users[member.userId ?? ""]} />
                     </span>
                     <span className="w-24 truncate font-mono text-[11px] text-muted" title={member.eaId}>
                       {member.eaId || "——"}

@@ -303,6 +303,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	// 波 P7：队长 / 组织者的队伍与报名通道，归属闸在 service 层按 CreatedBy +
 	// captain.tournaments.manage 判，路由只要求登录（与 list / update 同口径）。
 	org.GET("/registrations", organizers.registrations)
+	org.GET("/registrations/history", organizers.registrationHistory) // 波 P129：同 admin 口径
 	// 波 P63：组织者端触达历史——收藏三档通知统计 + 最近 50 条明细。
 	org.GET("/tournaments/:id/reach", organizers.reach)
 	org.POST("/tournaments/:id/registrations", organizers.registerTeam)
@@ -478,6 +479,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.PUT("/update/schedule", update.putSchedule) // 波 P50：保存排程
 	admin.POST("/users", adminBulk.createUser)
 	admin.GET("/registrations", adminMgr.registrations)
+	admin.GET("/registrations/history", adminMgr.registrationHistory) // 波 P129：审核页「近 3 场」
 	admin.POST("/tournaments/:id/registrations", adminMgr.adminRegisterTeam)
 	// 波 P23：圈完名单按「公布名单」，名单 + 候补对外可见；撤回回到只露摘要。
 	admin.POST("/tournaments/:id/roster-publish", adminMgr.rosterPublish)

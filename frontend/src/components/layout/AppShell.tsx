@@ -1,4 +1,4 @@
-import { NAV_PREFETCH } from "@/App";
+import { prefetchPage } from "@/App";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, NavLink, Outlet, useLocation, useMatch, useNavigate } from "react-router-dom";
@@ -369,7 +369,8 @@ function NavItem({
   end?: boolean;
 }) {
   // 波 P35：hover/触屏按下即预取目标页 chunk（表在 App.tsx，见 NAV_PREFETCH）。
-  const prefetch = () => NAV_PREFETCH[to]?.();
+  // 波 P129：改走 prefetchPage，预取失败的 rejection 吞掉不进控制台。
+  const prefetch = () => prefetchPage(to);
   return (
     <NavLink
       to={to}

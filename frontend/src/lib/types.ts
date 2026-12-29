@@ -1318,3 +1318,17 @@ export interface UpdateJobState {
   /** 回滚标记：true 时 healthy 表示「已经退回 previous.version」。 */
   rolled_back: boolean;
 }
+
+/** 波 P129：报名审核「近 3 场」摘要——战队 / 选手在其余赛事的最近参赛记录。 */
+export interface RecentMatch {
+  title: string;
+  slug: string;
+  startsAt: string;
+  status: string;
+}
+
+/** 审核页一次拉全：战队 id → 近 N 场，用户 id → 近 N 场；空 map = 全没打过。 */
+export interface RegistrationHistory {
+  teams: Record<string, RecentMatch[]>;
+  users: Record<string, RecentMatch[]>;
+}
