@@ -16,12 +16,15 @@
  *   node tools/deploy-prod.mjs --yes --base http://127.0.0.1:48880   # dev 栈演练
  *
  * 凭据（三选一，CLI 最高）：
- *   --base/--user/--pass 参数
- *   APEX_DEPLOY_BASE / APEX_DEPLOY_USER / APEX_DEPLOY_PASS 环境变量
+ *   --base/--user/--pass 或 --token 参数
+ *   APEX_DEPLOY_BASE / APEX_DEPLOY_TOKEN（或 USER/PASS）环境变量
  *   仓库根 .deploy-prod.env（已 gitignore）：
  *     APEX_DEPLOY_BASE=https://www.apexcup.xyz
- *     APEX_DEPLOY_USER=owner@apexnexus.local
+ *     APEX_DEPLOY_TOKEN=apnx_...        ← 波 P129.6 推荐：只开 update 的机器令牌
+ *     APEX_DEPLOY_USER=owner@apexnexus.local   ← 没有令牌时的回落（账号密码登录）
  *     APEX_DEPLOY_PASS=...
+ *
+ * 令牌在后台「设置 → 部署令牌」创建（只存 sha256，明文只出现一次）。
  *
  * 退出码：0 成功或已最新；2 failed 或回滚；3 轮询超时 / 连续失联；4 配置或登录错。
  * recreate 窗口期 api 会下线几十秒：status 连续失联 90 秒才判死，不然误报。
@@ -65,6 +68,7 @@ try {
   // 没有 env 文件也合法：全靠环境变量与 CLI。
 }
 const BASE = (val("--base") || process.env.APEX_DEPLOY_BASE || fileCfg.APEX_DEPLOY_BASE || "https://www.apexcup.xyz").replace(/\/+$/, "");
+const TOKEN = val("--token") || process.env.APEX_DEPLOY_TOKEN || fileCfg.APEX_DEPLOY_TOKEN || "";
 const USER = val("--user") || process.env.APEX_DEPLOY_USER || fileCfg.APEX_DEPLOY_USER || "";
 const PASS = val("--pass") || process.env.APEX_DEPLOY_PASS || fileCfg.APEX_DEPLOY_PASS || "";
 const TARGET = (val("--target") || "").replace(/^v/, "");
@@ -86,25 +90,35 @@ async function call(method, path, body, token) {
 }
 
 async function main() {
-  if (!USER || !PASS) {
-    console.error("缺凭据：--user/--pass、APEX_DEPLOY_USER/APEX_DEPLOY_PASS 或 .deploy-prod.env 三选一。");
+  if (!TOKEN && (!USER || !PASS)) {
+    console.error("缺凭据：--token / APEX_DEPLOY_TOKEN（推荐），或 --user/--pass、.deploy-prod.env 回落。");
     throw new DeployExit(4);
   }
 
-  // ---------- 1. 登录 ----------
+  // ---------- 1. 登录（令牌通道直接跳过） ----------
   console.log(`base   ${BASE}`);
-  const login = await call("POST", "/api/auth/login", { login: USER, password: PASS });
-  if (login.status !== 200 || !login.data?.token) {
-    console.error(`✗ [4] 登录失败 http ${login.status}：${login.json?.error?.message ?? "无回包"}`);
-    throw new DeployExit(4);
+  let token = TOKEN;
+  if (token) {
+    console.log(`登录   部署令牌 ${token.slice(0, 12)}… ✓`);
+  } else {
+    const login = await call("POST", "/api/auth/login", { login: USER, password: PASS });
+    if (login.status !== 200 || !login.data?.token) {
+      console.error(`✗ [4] 登录失败 http ${login.status}：${login.json?.error?.message ?? "无回包"}`);
+      throw new DeployExit(4);
+    }
+    token = login.data.token;
+    console.log(`登录   ${USER} ✓`);
   }
-  const token = login.data.token;
-  console.log(`登录   ${USER} ✓`);
 
   // ---------- 2. check ----------
   const check = await call("GET", "/api/admin/update/check", undefined, token);
   if (check.status !== 200) {
-    console.error(`✗ [4] check 失败 http ${check.status}：${check.json?.error?.message ?? check.json?.message ?? "无回包"}`);
+    const msg = check.json?.error?.message ?? check.json?.message ?? "无回包";
+    if (check.status === 401 && TOKEN) {
+      console.error(`✗ [4] 令牌被挡 http 401：${msg}——去后台「设置 → 部署令牌」看是不是吊销了。`);
+    } else {
+      console.error(`✗ [4] check 失败 http ${check.status}：${msg}`);
+    }
     throw new DeployExit(4);
   }
   const info = check.data;

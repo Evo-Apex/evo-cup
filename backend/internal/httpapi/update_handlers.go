@@ -96,6 +96,11 @@ type updateHandler struct {
 // 的判定同源——前端 nav 就是按那份回包显隐的，两处不同源会出现「入口亮着、
 // 点进去 403」。超管自己在 user_permissions.go 里直接短路放行。
 func (h *updateHandler) requireUpdatePerm(c *gin.Context) error {
+	// 波 P129.6：部署令牌在 deployGate 里已经过闸——它的 scope 就只有
+	// update 这一个口子，这里见旗放行，不再查个人权限矩阵。
+	if c.GetBool(ctxDeployToken) {
+		return nil
+	}
 	return h.svc.RequirePermissionForUser(currentUser(c), service.PermUpdateManage)
 }
 

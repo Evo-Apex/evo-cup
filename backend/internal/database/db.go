@@ -140,6 +140,8 @@ func Migrate(db *gorm.DB) error {
 		// 个人权限覆盖（按管理员个人的开 / 关格）：紧跟 RolePermission ——
 		// 两张表是同一套「只存覆盖格」的形状，放一起读起来才是「角色一层、个人一层」。
 		&model.UserPermission{},
+		// 部署令牌（波 P129.6）：更新接口的机器凭据，只存 sha256。
+		&model.DeployToken{},
 	); err != nil {
 		return err
 	}

@@ -1,5 +1,17 @@
 # ApexNexus 更新记录
 
+## v35.29.0 — 波 P129.6：部署令牌——更新接口只开一个口子，机器凭据替代账号密码（2026-12-29）
+
+MINOR：部署脚本不再要 owner 账号密码。后台「设置 → 部署令牌」创建 `apnx_` 机器令牌，只开 update 一个 scope；泄露一枚只赔上更新接口，吊销一行搞定。
+
+- 新表 `deploy_tokens`（AutoMigrate）：id / name / **token_hash（sha256，明文只存哈希）** / scope=update / last_used_at / revoked_at / created_by。创建明文只在回包出现一次。
+- 管理三件套（admin 组，会话登录态）：`GET/POST /api/admin/deploy-tokens`、`DELETE /api/admin/deploy-tokens/:id`（吊销不删行，审计留痕）。
+- update 六条路由拆出 admin 组单独挂 `deployGate`：`Bearer apnx_…` 走令牌校验（命中打 ctxDeployToken 旗，requireUpdatePerm 见旗放行——令牌 scope 就是 update），否则回落会话链路（Authenticate + authorizeAdmin 同口径）。前缀分流，JWT 不会被拿去查库。
+- Settings 页「部署令牌」面板：创建（明文一次性展示 + 复制）、列表（掩码 / scope / 最近使用 / 状态）、吊销。
+- `tools/deploy-prod.mjs` 加令牌通道：`APEX_DEPLOY_TOKEN`（或 --token）直接 Bearer，跳过登录；401 时提示去后台看是否吊销。
+- **坑**：deployGate 里 `CutPrefix("Bearer apnx_")` 把前缀剥掉，Verify 再查 HasPrefix 永远 false——有效令牌也 401。只切 `Bearer `，前缀检查交回 Verify。矩阵实锤：有效令牌 503（闸放行到 handler）、坏令牌 401、吊销后 401。
+- 验证：dev 栈令牌矩阵六连全对 + Settings 面板探针（标题/按钮/空态全渲染零 pageerror）+ tsc + go vet 干净。
+
 ## v35.28.2 — 波 P129.5：prod 部署接口——发完 tag 一条命令推线上（2026-12-29）
 
 MINOR：以后我每完善一波，直接 `node tools/deploy-prod.mjs --yes` 把 prod 推到最新版，不用你上宝塔点。服务端接口本来就全（check / apply / status 契约 §7），缺的只是一个非交互客户端——补上。

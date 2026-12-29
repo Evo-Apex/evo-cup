@@ -3,17 +3,20 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
   Check,
+  Copy,
   DatabaseBackup,
   ExternalLink,
   Gauge,
   HeartPulse,
   Home,
   Info,
+  KeyRound,
   Loader2,
   Lock,
   RefreshCw,
   Save,
   ShieldHalf,
+  Trash2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -701,7 +704,178 @@ export default function Settings() {
             <Meta>前台入口 / · 后台入口 /admin · 所有管理接口需 Bearer Token</Meta>
           </div>
         </Panel>
+
+        <DeployTokensPanel />
       </div>
     </div>
+  );
+}
+
+/**
+ * 部署令牌（波 P129.6）：更新接口的机器凭据，scope 只有 update。
+ * 创建弹窗里明文只出现一次（库里只有 sha256）——复制走再关，丢了吊销重建。
+ */
+type DeployTokenRow = {
+  id: string;
+  name: string;
+  scope: string;
+  masked: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+};
+
+function fmtTime(iso: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleString("zh-CN", { hour12: false });
+}
+
+function DeployTokensPanel() {
+  const queryClient = useQueryClient();
+  const [name, setName] = useState("");
+  const [fresh, setFresh] = useState<string | null>(null);
+
+  const tokensQuery = useQuery({
+    queryKey: qk.admin("deploy-tokens"),
+    queryFn: () => api.get<{ tokens: DeployTokenRow[] }>("/admin/deploy-tokens"),
+  });
+
+  const createMut = useMutation({
+    mutationFn: () =>
+      api.post<{ token: string }>("/admin/deploy-tokens", { name: name.trim() || "未命名" }),
+    onSuccess: (data) => {
+      setFresh(data.token);
+      setName("");
+      void queryClient.invalidateQueries({ queryKey: qk.admin("deploy-tokens") });
+    },
+  });
+
+  const revokeMut = useMutation({
+    mutationFn: (id: string) => api.del(`/admin/deploy-tokens/${id}`),
+    onSuccess: () => {
+      toast.success("已吊销");
+      void queryClient.invalidateQueries({ queryKey: qk.admin("deploy-tokens") });
+    },
+  });
+
+  const tokens = tokensQuery.data?.tokens ?? [];
+
+  return (
+    <Panel className="lg:col-span-12">
+      <PanelHead
+        title="部署令牌"
+        hint="update scope · Bearer apnx_…"
+        icon={KeyRound}
+      />
+      <div className="space-y-3 px-4 py-3">
+        {fresh ? (
+          <div className="rounded border border-ember/40 bg-ember/5 px-3 py-2.5">
+            <div className="mb-1.5 flex items-center gap-2 text-[12px] text-ink">
+              <Badge tone="ember">新令牌</Badge>
+              明文只出现这一次——复制走再关，丢了就吊销重建。
+            </div>
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 break-all font-mono text-[12px] text-ink">{fresh}</code>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  void navigator.clipboard.writeText(fresh);
+                  toast.success("已复制");
+                }}
+              >
+                <Copy className="h-3.5 w-3.5" />
+                复制
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setFresh(null)}>
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="w-56">
+            <Label htmlFor="deploy-token-name">名称</Label>
+            <Input
+              id="deploy-token-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="如：沐的部署机"
+            />
+          </div>
+          <Button
+            size="sm"
+            disabled={createMut.isPending}
+            onClick={() => createMut.mutate()}
+          >
+            {createMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
+            创建令牌
+          </Button>
+          {createMut.isError ? (
+            <span className="text-[12px] text-warning">
+              {(createMut.error as Error)?.message ?? "创建失败"}
+            </span>
+          ) : null}
+        </div>
+
+        {tokensQuery.isLoading ? (
+          <SkeletonRows rows={2} />
+        ) : tokens.length === 0 ? (
+          <Meta>还没有令牌。创建一枚填进 .deploy-prod.env 的 APEX_DEPLOY_TOKEN，部署脚本就拿它打更新接口。</Meta>
+        ) : (
+          <TableWrap>
+            <table className="w-full text-[12px]">
+              <THead>
+                <TR>
+                  <TH>名称</TH>
+                  <TH>令牌</TH>
+                  <TH>scope</TH>
+                  <TH>最近使用</TH>
+                  <TH>状态</TH>
+                  <TH className="text-right">操作</TH>
+                </TR>
+              </THead>
+              <tbody>
+                {tokens.map((t) => (
+                  <TR key={t.id}>
+                    <TD>{t.name}</TD>
+                    <TD className="font-mono">{t.masked}</TD>
+                    <TD>
+                      <Badge>{t.scope}</Badge>
+                    </TD>
+                    <TD className="tabular-nums text-muted">{fmtTime(t.lastUsedAt)}</TD>
+                    <TD>
+                      {t.revokedAt ? (
+                        <Badge tone="muted">已吊销 · {fmtTime(t.revokedAt)}</Badge>
+                      ) : (
+                        <Badge tone="success">
+                          <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                          有效
+                        </Badge>
+                      )}
+                    </TD>
+                    <TD className="text-right">
+                      {t.revokedAt ? null : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={revokeMut.isPending}
+                          onClick={() => revokeMut.mutate(t.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          吊销
+                        </Button>
+                      )}
+                    </TD>
+                  </TR>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+      </div>
+    </Panel>
   );
 }

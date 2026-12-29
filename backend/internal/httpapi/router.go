@@ -93,6 +93,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 		socketPath: cfg.UpdaterSocket,
 		client:     updateclient.New(cfg.UpdaterSocket, cfg.UpdateHMACSecret),
 	}
+	deployTokens := &deployTokenHandler{svc: svc}
 
 	router.GET("/api/health", func(c *gin.Context) {
 		// version / git_sha 是给 Updater 的更新复核用的（契约 §1.4 / §6.3 第 9 步）：
@@ -469,14 +470,22 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.GET("/backup/estimate", backups.estimate)
 	admin.GET("/backup", backups.export)
 	admin.POST("/restore", backups.restore)
-	// 管理后台「版本更新」三件套（契约 §7）：都是宿主 Updater Unix socket 的
+	// 管理后台「版本更新」六件套（契约 §7）：都是宿主 Updater Unix socket 的
 	// HTTP 代理——api 容器内没有 docker / GH 凭据，只有 Updater 有（契约 §0 红线）。
-	admin.GET("/update/check", update.check)
-	admin.POST("/update/apply", update.apply)
-	admin.GET("/update/status", update.status)
-	admin.GET("/update/history", update.history)      // 波 P48：更新记录
-	admin.GET("/update/schedule", update.schedule)    // 波 P50：自动更新排程
-	admin.PUT("/update/schedule", update.putSchedule) // 波 P50：保存排程
+	// 波 P129.6 拆出 admin 组单独挂 deployGate：会话登录态或 `Bearer apnx_…`
+	// 部署令牌二选一进门（令牌只开 update 这一个口子，管理三件套仍在 admin 组）。
+	upd := api.Group("/admin/update", update.deployGate)
+	upd.GET("/check", update.check)
+	upd.POST("/apply", update.apply)
+	upd.GET("/status", update.status)
+	upd.GET("/history", update.history)      // 波 P48：更新记录
+	upd.GET("/schedule", update.schedule)    // 波 P50：自动更新排程
+	upd.PUT("/schedule", update.putSchedule) // 波 P50：保存排程
+
+	// 部署令牌管理（波 P129.6）：创建 / 列表 / 吊销要会话登录态，令牌只管消费侧。
+	admin.GET("/deploy-tokens", deployTokens.list)
+	admin.POST("/deploy-tokens", deployTokens.create)
+	admin.DELETE("/deploy-tokens/:id", deployTokens.revoke)
 	admin.POST("/users", adminBulk.createUser)
 	admin.GET("/registrations", adminMgr.registrations)
 	admin.GET("/registrations/history", adminMgr.registrationHistory) // 波 P129：审核页「近 3 场」
