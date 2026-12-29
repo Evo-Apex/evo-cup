@@ -49,6 +49,8 @@ type historyEntry struct {
 
 // parseChangelog 解析约定格式的 changelog markdown。
 // 只认 "## " 版本头与 "- " 要点，其余行忽略——格式写飞不炸。
+// 波 P129.1：无要点的版本（纯段落节，如 P128.1 收尾）Items 初始化成空切片——
+// nil 会序列化成 null，前端 entry.items.length 直接崩整页。
 func parseChangelog(md string) []historyEntry {
 	entries := make([]historyEntry, 0, 16)
 	cur := -1
@@ -66,7 +68,7 @@ func parseChangelog(md string) []historyEntry {
 			}
 			// 版本头「v35.9.0 — 标题」切完剩余以破折号开头，两端都清。
 			rest = strings.Trim(strings.TrimSpace(rest), "—- ")
-			entries = append(entries, historyEntry{Version: version, Title: rest, Date: date})
+			entries = append(entries, historyEntry{Version: version, Title: rest, Date: date, Items: []string{}})
 			cur = len(entries) - 1
 			continue
 		}

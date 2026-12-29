@@ -428,7 +428,7 @@ function ChangelogEntries({
             <span className="text-[13px] text-ink">{entry.title}</span>
             {entry.date ? <Meta>{entry.date}</Meta> : null}
           </div>
-          {entry.items.length ? (
+          {entry.items?.length ? (
             <ul className="mt-1.5 space-y-1">
               {entry.items.map((item, i) => (
                 <li key={i} className="flex gap-2 text-[12px] leading-relaxed text-muted">

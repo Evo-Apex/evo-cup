@@ -1,5 +1,13 @@
 # ApexNexus 更新记录
 
+## v35.27.1 — 波 P129.1：更新页被 changelog 的 null 要点崩掉——Journey E2E 抓的（2026-12-29）
+
+PATCH：v35.26.0 的 release 跑红在 Journey E2E 第 13 步「更新页排程保存」，三连重试全挂：更新页找不到保存排程按钮。本地复现是整页错误边界——`Cannot read properties of null (reading 'length')`。链子：P128.1 那节 changelog 是纯段落没写 bullet → `parseChangelog` 的 `Items` 是 nil → 序列化成 `items: null` → 更新记录列表 `ChangelogEntries` 里 `entry.items.length` 崩掉整页。v35.25.1 自己发版时没踩，是因为 journey 跑在 manifest 推新 release.json 之前，列表里还没有它自己那节；v35.26.0 的 journey 列表里带着 v35.25.1，就中了。
+
+- **后端**：`parseChangelog` 版本头落条目时 `Items` 初始化空切片，无要点的节回 `[]` 不再回 `null`。
+- **前端**：`ChangelogEntries` 改 `entry.items?.length` 守卫——解析器哪天再写飞，顶多少渲染一段要点，不崩整页。
+- 本地 dev 栈复现口径：playwright 塞 auth blob 进 /admin/update 数按钮，修前 0 修后 1。
+
 ## v35.27.0 — 波 P126.9：合并 PR #9 Apex LiveAPI 直连 + 连接设置页 DB 热配置（2026-12-29）
 
 - **合并 Evo-Apex/EVO-CUP#9**（AugustHuangMX，109 文件 +16164，与 P128/P128.1 零冲突）：apexwire 游戏 WSS 协议客户端、apexcontrol Hub/方案/下发、apexrules 禁用推算、admin/liveapi 前端 17 文件、迁移 0048（幂等）、`LIVEAPI_MODE` 默认 off——合并即休眠，握手 404。
