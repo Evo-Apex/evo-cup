@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -35,7 +36,7 @@ const (
 )
 
 // minStartLeadMessage 是开赛时间太近时的提示。
-const minStartLeadMessage = "开赛时间至少需在 3 小时 10 分钟之后（报名在开赛前 3 小时截止）"
+const minStartLeadMessage = "开赛时间至少需在 3 小时 10 分钟之后"
 
 // registrationCloseTime 是报名截止时间：开赛前 3 小时。
 func registrationCloseTime(startsAt time.Time) time.Time {
@@ -210,6 +211,27 @@ type TournamentPatch struct {
 	Stage  *string `json:"stage"`
 }
 
+// PATCH 不传截止时间时保留原值，编辑器显式传 null 时恢复默认抽签时间。
+func (p *TournamentPatch) UnmarshalJSON(raw []byte) error {
+	type fields TournamentPatch
+	var in struct {
+		fields
+		Deadline json.RawMessage `json:"registrationDeadline"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return err
+	}
+	if in.Deadline != nil {
+		var deadline time.Time // JSON null 保留零值，UpdateTournament 用零值清空该列。
+		if err := json.Unmarshal(in.Deadline, &deadline); err != nil {
+			return err
+		}
+		in.RegistrationDeadline = &deadline
+	}
+	*p = TournamentPatch(in.fields)
+	return nil
+}
+
 // RegistrationView 是报名名单的一行。
 // contactQq / lastRankScreenshotUrl / seasonBadges / roster 属于报名资料，
 // 只有提交者本人的 myRegistration 与后台接口会填充，公开列表一律为空值。
@@ -271,13 +293,13 @@ type TournamentView struct {
 	RegistrationDeadline *time.Time `json:"registrationDeadline"`
 	MaxTeams             int        `json:"maxTeams"`
 	// Series / Stage（波 P120 · 合作赛事管线）：系列标识与阶段名。
-	Series               string     `json:"series"`
-	Stage                string     `json:"stage"`
-	Kind                 string     `json:"kind"`
-	KindLabel            string     `json:"kindLabel"`
-	Mode                 string     `json:"mode"`
-	ModeLabel            string     `json:"modeLabel"`
-	TeamSize             int        `json:"teamSize"`
+	Series    string `json:"series"`
+	Stage     string `json:"stage"`
+	Kind      string `json:"kind"`
+	KindLabel string `json:"kindLabel"`
+	Mode      string `json:"mode"`
+	ModeLabel string `json:"modeLabel"`
+	TeamSize  int    `json:"teamSize"`
 	// MercenaryEnabled 决定本场赛事接不接受雇佣兵报名（阵容条目带 mercenary=true）。
 	MercenaryEnabled bool   `json:"mercenaryEnabled"`
 	Format           string `json:"format"`
@@ -3387,6 +3409,12 @@ func newTournamentClone(src *model.Tournament, title string, startsAt time.Time,
 	if len(src.CustomPoints) == 20 {
 		custom = model.IntList(append([]int{}, src.CustomPoints...))
 	}
+	// 复制报名及抽签相对开赛的提前量，避免新赛事沿用过去的绝对时间。
+	var deadline *time.Time
+	if src.RegistrationDeadline != nil && !src.StartsAt.IsZero() {
+		d := startsAt.Add(src.RegistrationDeadline.Sub(src.StartsAt))
+		deadline = &d
+	}
 	return &model.Tournament{
 		ID:    uuid.NewString(),
 		Slug:  slug,
@@ -3405,11 +3433,9 @@ func newTournamentClone(src *model.Tournament, title string, startsAt time.Time,
 		EntryMode:       entryMode,
 		TotalSlots:      totalSlots,
 		// 波 P26：名额公开时机随副本复制（缺省 24 兜底）。
-		RevealLeadHours: map[bool]int{true: src.RevealLeadHours, false: 24}[src.RevealLeadHours > 0],
-		// 报名关闭方式与显式截止时间跟着副本走（波 P16）：复制一场截止模式的
-		// 比赛，规则原样带过去，不用重新设。
+		RevealLeadHours:      map[bool]int{true: src.RevealLeadHours, false: 24}[src.RevealLeadHours > 0],
 		RegistrationMode:     src.RegistrationMode,
-		RegistrationDeadline: src.RegistrationDeadline,
+		RegistrationDeadline: deadline,
 		Kind:                 kindOrDefault(src.Kind),
 		Mode:                 mode,
 		TeamSize:             teamSizeOrDefault(src.TeamSize),

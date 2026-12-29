@@ -1,0 +1,300 @@
+.apex-roster {
+  container: apex-roster / inline-size;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--fg);
+  font-size: 13px;
+}
+.apex-roster :is(input, select, button):focus-visible {
+  outline: 2px solid var(--accent-3);
+  outline-offset: 2px;
+}
+.apex-roster :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  height: 36px;
+  padding-inline: 7px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--fg);
+  text-overflow: ellipsis;
+}
+.apex-roster :is(button, select):enabled {
+  cursor: pointer;
+}
+.apex-roster :is(input, select):disabled,
+.apex-roster-picker button:disabled {
+  opacity: 0.6;
+}
+.apex-roster [aria-invalid="true"] {
+  border-color: var(--accent-soft);
+}
+.apex-roster-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.apex-roster-map,
+.apex-roster-sheet {
+  min-width: 0;
+  position: relative;
+}
+.apex-roster-picker,
+.apex-roster-selection,
+.apex-roster-picker label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.apex-roster-picker,
+.apex-roster-selection {
+  padding: 10px 12px;
+}
+.apex-roster-picker label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.apex-roster-picker button {
+  height: 36px;
+  padding-inline: 8px;
+  border: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+.apex-roster-picker button:hover:enabled {
+  color: var(--accent-3);
+  border-color: currentColor;
+}
+.apex-roster-selection {
+  min-height: 44px;
+}
+.apex-roster-selection strong {
+  flex-shrink: 0;
+  color: var(--accent-3);
+}
+.apex-roster-help,
+.apex-roster-guide {
+  padding: 10px 14px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.apex-roster-help {
+  border-top: 1px solid var(--line);
+}
+.apex-roster-guide {
+  border-bottom: 1px solid var(--line);
+}
+.apex-roster-spot {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.apex-roster-spot span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* 编号与文字分层，按钮的中心始终对准实际坐标。 */
+.apex-roster-board {
+  position: relative;
+  isolation: isolate;
+  container: apex-map / inline-size;
+  overflow: hidden;
+  aspect-ratio: 1;
+  background: var(--bg);
+}
+.apex-roster-board img {
+  width: 100%;
+  height: 100%;
+  opacity: 0.85;
+}
+.apex-roster-board button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: clamp(24px, 7.2cqw, 44px);
+  aspect-ratio: 1;
+  white-space: nowrap;
+  color: var(--fg);
+}
+.apex-roster-board b {
+  display: grid;
+  place-items: center;
+  width: clamp(21px, 5cqw, 29px);
+  aspect-ratio: 1;
+  border: 1px solid currentColor;
+  background: var(--bg);
+  box-shadow: 0 1px 3px var(--bg);
+  font: 700 clamp(12px, 2.45cqw, 14px)/1 var(--font-mono-family);
+}
+.apex-roster-board span {
+  position: absolute;
+  top: 84%;
+  padding-inline: 4px;
+  background: var(--bg);
+  font-size: 12px;
+  pointer-events: none;
+}
+.apex-roster-board button[data-taken="true"] b {
+  background: var(--panel2);
+  color: var(--muted);
+  border-style: dashed;
+}
+.apex-roster-board button:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  z-index: 1;
+}
+.apex-roster-board button:hover:enabled b,
+.apex-roster-board button:focus-visible b,
+.apex-roster-board button[aria-pressed="true"] :is(b, span) {
+  background: var(--accent-3);
+  color: var(--bg);
+}
+.apex-roster-board button[aria-pressed="true"] b {
+  outline: 2px solid var(--fg);
+}
+@container apex-map (max-width: 430px) {
+  .apex-roster-board button:not(:focus-visible, :hover, [aria-pressed="true"]) span {
+    display: none;
+  }
+}
+
+.apex-roster-scroll {
+  max-height: min(68dvh, 38rem);
+  overflow-y: auto;
+  scroll-padding-top: 40px;
+}
+.apex-roster-scroll table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.apex-roster-scroll thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel2);
+}
+.apex-roster-scroll th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 500;
+}
+.apex-roster-scroll th:first-child {
+  width: 70px;
+}
+.apex-roster-scroll th:last-child {
+  width: 33%;
+}
+.apex-roster-scroll :is(th, td) {
+  padding: 7px 5px;
+  vertical-align: middle;
+}
+.apex-roster-scroll :is(th, td):first-child {
+  padding-left: 10px;
+}
+.apex-roster-scroll :is(th, td):last-child {
+  padding-right: 10px;
+}
+.apex-roster-scroll tr {
+  border-bottom: 1px solid var(--line);
+}
+.apex-roster-scroll tr[data-active="true"] {
+  background: var(--glow-2);
+  box-shadow: inset 3px 0 var(--accent-2);
+}
+.apex-roster-scroll td button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  text-align: left;
+}
+.apex-roster-scroll td button svg {
+  flex-shrink: 0;
+}
+.apex-roster-scroll td button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.apex-roster-scroll td button:is(:hover, [aria-pressed="true"]) {
+  color: var(--accent-3);
+}
+.apex-roster-scroll td:first-child select {
+  font-family: var(--font-mono-family);
+  padding-inline: 4px;
+}
+.apex-roster-scroll small {
+  display: block;
+  color: var(--accent-soft);
+  font-size: 12px;
+  margin-top: 4px;
+}
+.apex-roster-mobile-label {
+  display: none;
+}
+.apex-roster-empty {
+  color: var(--muted);
+}
+.apex-roster-empty td:first-child {
+  text-align: center;
+  font-family: var(--font-mono-family);
+}
+@container apex-roster (min-width: 900px) {
+  .apex-roster-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(460px, 1.08fr);
+  }
+  .apex-roster-sheet {
+    border-left: 1px solid var(--line);
+  }
+  .apex-roster-scroll {
+    position: absolute;
+    inset: 0;
+    max-height: none;
+  }
+}
+@container apex-roster (max-width: 500px) {
+  .apex-roster :is(input, select),
+  .apex-roster-picker button,
+  .apex-roster-scroll td button {
+    min-height: 44px;
+  }
+  .apex-roster-picker {
+    flex-wrap: wrap;
+  }
+  .apex-roster-picker label {
+    flex-basis: 160px;
+  }
+  .apex-roster-scroll :is(table, tbody) {
+    display: block;
+  }
+  .apex-roster-scroll thead {
+    display: none;
+  }
+  .apex-roster-scroll tr {
+    display: grid;
+    grid-template-columns: 60px minmax(0, 1fr) minmax(0, 1.4fr);
+    align-items: center;
+    gap: 6px 8px;
+    padding: 8px 10px;
+    border-top: 1px solid var(--line);
+    border-bottom: none;
+  }
+  .apex-roster-scroll tr td:nth-child(n) {
+    padding: 0;
+    min-width: 0;
+  }
+  .apex-roster-scroll td:nth-child(2) {
+    grid-column: span 2;
+  }
+  .apex-roster-scroll td:nth-child(3) {
+    grid-column: span 2;
+  }
+  .apex-roster-mobile-label {
+    display: block;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+}

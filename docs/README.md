@@ -16,6 +16,8 @@
 | [DEPLOY.md](DEPLOY.md) | 部署指南（源码构建 / 镜像拉取双模式） | 部署形态变化时 |
 | [CAPACITY.md](CAPACITY.md) | 容量规划与压测报告（2026-12-22 实测） | 压测时 |
 | [APEX_FORMATS.md](APEX_FORMATS.md) | Apex 赛制与段位参考（设计依据） | 规则参数变化时 |
+| [APEX_LIVEAPI.md](APEX_LIVEAPI.md) | 管理员连接 Apex、核对站内选点、按局推送与演练 | 房间操作变更时 |
+| [APEX_LIVEAPI_DEPLOY.md](APEX_LIVEAPI_DEPLOY.md) | 维护者和部署助手的上线、验收与回退步骤 | 部署方式变更时 |
 | [FONTS.md](FONTS.md) | 字体说明（阿里巴巴普惠体 3.0） | 字体变化时 |
 | [PERFORMANCE.md](PERFORMANCE.md) | 性能基线与优化记录（2026-12-11 采集） | 基线重采时 |
 | [VERSIONING.md](VERSIONING.md) | 版本节奏三条闸（波 P114 立）——patch 硬帽 .9 / minor 自动 / major 爸爸地盘，配 `tools/version-gate.mjs` | 改规矩时 |

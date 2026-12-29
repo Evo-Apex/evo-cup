@@ -55,6 +55,10 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:48773,http://127.0.0.1:48773}
       # 生产默认不写演示数据；本地要种子数据时用 SEED_DEMO=true docker compose up -d
       SEED_DEMO: ${SEED_DEMO:-false}
+      LIVEAPI_MODE: ${LIVEAPI_MODE:-off}
+      LIVEAPI_ORIGIN: ${LIVEAPI_ORIGIN:-}
+      LIVEAPI_PSK: ${LIVEAPI_PSK:-}
+      LIVEAPI_FAST: ${LIVEAPI_FAST:-true}
       # 首次部署的初始超级管理员（空库没它就没法登录后台）
       BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:-}
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}

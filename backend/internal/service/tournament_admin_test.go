@@ -1,6 +1,7 @@
 package service
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -553,5 +554,28 @@ func TestNewTournamentCloneFallsBack(t *testing.T) {
 	}
 	if got := landingOf(clone); got.Mode != model.LandingShip {
 		t.Fatalf("没有落点设置的应按跳伞，实际 %q", got.Mode)
+	}
+}
+
+func TestLandingRegistrationDeadlinePatchAndCopy(t *testing.T) {
+	var patch TournamentPatch
+	if err := json.Unmarshal([]byte(`{"landingOrder":"snake","registrationDeadline":"2027-01-10T11:30:00Z"}`), &patch); err != nil ||
+		patch.RegistrationDeadline == nil || patch.RegistrationDeadline.IsZero() || patch.LandingOrder == nil || *patch.LandingOrder != "snake" {
+		t.Fatal("读取显式报名截止和选点配置", err)
+	}
+	src := &model.Tournament{RegistrationDeadline: patch.RegistrationDeadline, StartsAt: patch.RegistrationDeadline.Add(2 * time.Hour)}
+	clone := newTournamentClone(src, "副本", src.StartsAt.Add(7*24*time.Hour), "admin", "copy")
+	if !effectiveRegistrationClose(clone).Equal(clone.StartsAt.Add(-2 * time.Hour)) {
+		t.Fatal("复制的赛事不能使用旧的抽签日期")
+	}
+	if err := json.Unmarshal([]byte(`{"registrationDeadline":null}`), &patch); err != nil ||
+		patch.RegistrationDeadline == nil || !patch.RegistrationDeadline.IsZero() {
+		t.Fatal("必须能恢复默认截止", err)
+	}
+	if err := json.Unmarshal([]byte(`{"title":"编辑"}`), &patch); err != nil || patch.RegistrationDeadline != nil || patch.Title == nil {
+		t.Fatal("只改标题时保留截止", err)
+	}
+	if json.Unmarshal([]byte(`{"registrationDeadline":"bad"}`), &patch) == nil {
+		t.Fatal("不可接受无效截止时间")
 	}
 }

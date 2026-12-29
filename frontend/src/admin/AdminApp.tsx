@@ -17,6 +17,7 @@ import {
   Medal,
   Palette,
   QrCode,
+  RadioTower,
   Rocket,
   ScrollText,
   Settings,
@@ -64,6 +65,7 @@ const CupEntries = lazyPage(() => import("./pages/CupEntries"));
 const CupStandings = lazyPage(() => import("./pages/CupStandings"));
 import { TeamManagementAccess } from "./components/team-management-access";
 const Tournaments = lazyPage(() => import("./pages/Tournaments"));
+const LiveAPI = lazyPage(() => import("./liveapi/LiveAPI"));
 const TournamentTeams = lazyPage(() => import("./pages/TournamentTeams"));
 import { postReviewUrl } from "./components/tournamentSelection";
 const PlayerStats = lazyPage(() => import("./pages/PlayerStats"));
@@ -134,6 +136,7 @@ const NAV_GROUPS: NavGroup[] = [
       // end（波 P33）：子路径 /admin/tournaments/teams 归「赛事战队管理」条目，
       // 不加 end 的话 NavLink 前缀匹配会让「赛事」一直陪亮——两条红杠。
       { to: "/admin/tournaments", label: "赛事", hint: "ops", icon: Trophy, end: true, perms: ["tournaments.create", "tournaments.update", "tournaments.delete", "registrations.manage", "tournaments.manage"] },
+      { to: "/admin/liveapi", label: "Apex 房间", hint: "live", icon: RadioTower, perm: "liveapi.manage" },
       // 波 P7：报名页并入「赛事战队管理」（同页两个标签：报名与审核 / 战队名单），
       // 独立入口删除，避免两页各管一半报名。
       // to 用规范路径 /admin/tournaments/teams（波 P33：旧写法 /admin/tournament-teams
@@ -631,7 +634,8 @@ export function AdminApp() {
             <Route path="news" element={gate("/admin/news", <News />)} />
             <Route path="announcements" element={gate("/admin/announcements", <Announcements />)} />
             <Route path="reviews" element={<Navigate to={legacyReviews} replace />} />
-            <Route path="tournaments" element={gate("/admin/tournaments", <Tournaments canPostReview={canPostReview} />)} />
+            <Route path="tournaments" element={gate("/admin/tournaments", <Tournaments canPostReview={canPostReview} canLiveAPI={permissions?.has("liveapi.manage")} />)} />
+            <Route path="liveapi" element={gate("/admin/liveapi", permissions && <LiveAPI />)} />
             <Route path="tournaments/teams" element={gate("/admin/tournaments",
               permissions === null || canManageTeams ? <TournamentTeams canEditGroup={permissions?.has("tournaments.update") === true} canPostReview={canPostReview} /> : <Navigate to="/admin/tournaments" replace />
             )} />
