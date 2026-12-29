@@ -1,5 +1,14 @@
 # ApexNexus 更新记录
 
+## v35.28.1 — 波 P129.4：更新页 null 全链加固——本地完整审计，老后端回什么都崩不了（2026-12-29）
+
+PATCH：更新页「Cannot read properties of null (reading 'length')」+ 无限刷新的完整审计。崩源是 v35.27.1 修过的 changelog null 要点（prod 还挂在旧前端旧后端上），但审计把整页的 null 链全扫了一遍，补掉漏网的：
+
+- `ChangelogEntries` 入口归一：`entries` 与 `entry.items` 类型照实标 `| null`，组件里 `Array.isArray` 收敛——老后端回 `items:null` 甚至 `entries:null` 都只少渲染一段，不崩整页；更新记录面板的空态判断改 `entries?.length ?? 0`。
+- `main.tsx` 的 `vite:preloadError` 闸从「60 秒窗一次」改成「60 秒窗内封顶两次」：只靠窗口的话 index.html 真拿着已删 chunk 的旧壳时每分钟还会再刷一次，封顶后最多自愈两次就交给错误边界。
+- 审计结论（更新页其余 .length 全在归一数组上）：logs 走 `Array.isArray` 归一、schedule 表单全 `??` 兜底、追平预览 `(entries ?? []).filter`、STATE_ORDER 是常量；chunk 自愈按文件名 2 次 / 90 秒窗无环。
+- 本地三发探针（playwright route 拦截 history 回包）：正常 / items:null / entries:null 全部渲染，保存排程按钮都在，零 pageerror；vitest 183/183。
+
 ## v35.28.0 — 波 P129.3：审核面板自动刷新——两个审核员并行不再互相踩（2026-12-29）
 
 MINOR：审核员反馈两人同时审，这边通过/退回了那边列表还是旧的，要手动刷新才看见。审核面板（赛事战队管理·报名审核 tab、赛事列表的战队管理弹窗、组织者工作台共用同一个 TeamManagePanel）加 30 秒轮询：面板开着就每 30s 重拉报名列表和近 3 场历史；窗口失焦 react-query 默认停轮询，切回来立刻追一次，不白烧请求。

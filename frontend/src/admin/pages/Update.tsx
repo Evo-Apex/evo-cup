@@ -417,11 +417,14 @@ function compareVersions(a: string, b: string): number {
 function ChangelogEntries({
   entries,
 }: {
-  entries: { version: string; title: string; date: string; items: string[] }[];
+  // 波 P129.4：后端旧版把无要点版本序列化成 items:null、极端情况 entries 也 null——
+  // 类型照实标，组件入口统一归一成数组，老后端回什么都崩不了页。
+  entries: { version: string; title: string; date: string; items?: string[] | null }[] | null;
 }) {
+  const list = Array.isArray(entries) ? entries : [];
   return (
     <ul className="divide-y divide-line/60">
-      {entries.map((entry) => (
+      {list.map((entry) => (
         <li key={entry.version} className="px-4 py-3">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="font-mono text-[13px] font-bold text-ink">{entry.version}</span>
@@ -597,7 +600,7 @@ export default function Update() {
     queryKey: qk.admin("update-history"),
     queryFn: () =>
       api.get<{
-        entries: { version: string; title: string; date: string; items: string[] }[];
+        entries: { version: string; title: string; date: string; items?: string[] | null }[] | null;
         source: string;
       }>("/admin/update/history"),
     refetchInterval: 5 * 60_000,
@@ -1473,7 +1476,7 @@ export default function Update() {
           <div className="px-4 py-3 text-[12px] text-warning">
             {(historyQuery.error as Error).message || "加载失败"}
           </div>
-        ) : (historyQuery.data?.entries.length ?? 0) === 0 ? (
+        ) : (historyQuery.data?.entries?.length ?? 0) === 0 ? (
           <div className="px-4 py-3 text-[12px] text-muted">
             还没有更新记录——docs/CHANGELOG.md 随首次发布同步后出现在这里。
           </div>

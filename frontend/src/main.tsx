@@ -19,9 +19,19 @@ import "./index.css";
  */
 window.addEventListener("vite:preloadError", () => {
   const key = "apexnexus-preload-reloaded";
-  const last = Number(window.sessionStorage.getItem(key) ?? 0);
-  if (Date.now() - last < 60_000) return;
-  window.sessionStorage.setItem(key, String(Date.now()));
+  // 波 P129.4：60 秒窗 + 窗内封顶两次。只靠窗口的话，index.html 真拿着
+  // 已删 chunk 的旧壳时每分钟还会再刷一次——封顶后最多自愈两次就交给错误边界。
+  let state = { count: 0, ts: 0 };
+  try {
+    state = JSON.parse(window.sessionStorage.getItem(key) ?? "null") ?? state;
+  } catch {
+    // 脏键当零次计。
+  }
+  if (Date.now() - state.ts > 60_000) state = { count: 0, ts: 0 };
+  if (state.count >= 2) return;
+  state.count += 1;
+  state.ts = Date.now();
+  window.sessionStorage.setItem(key, JSON.stringify(state));
   window.location.reload();
 });
 
