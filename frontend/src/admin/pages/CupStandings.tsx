@@ -146,7 +146,6 @@ function TeamCell({ name, tag, logoUrl }: { name: string; tag: string; logoUrl: 
   return (
     <div className="flex items-center gap-2">
       {logoUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
         <img src={logoUrl} alt="" className="size-6 rounded-full border border-line object-cover" />
       ) : (
         <span className="flex size-6 items-center justify-center rounded-full border border-line bg-surface-2 text-[10px] text-muted">

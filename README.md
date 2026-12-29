@@ -55,7 +55,8 @@ ALGS 计分、SSE 实时跳分、三态落点板、EP 结算与商城履约—�
 
 - **跳伞** —— 自由跳伞，网站不出板，各队自己找点
 - **随机跳点** —— 落点由游戏内随机，网站不抽签、不分点
-- **选点轮抽** —— ALGS 蛇形 / ELO 顺位逐队选点，超时补选、开赛收尾补分
+- **选点轮抽** —— 支持顺序、蛇形、三图均衡和 ELO 顺位，队长在赛事页选点，超时可补选
+- **Apex 房间** —— 裁判可核对正选队伍及分图落点，一键同步当前大厅的队名和落点，按需启用完整控房
 - 逐局录分即时入榜，同分四级顺位自动裁决；赛点制打到赛点即冻结
 - ELO 双轨：个人 Evaluator 评分 + 赛事准入门槛，圈名单防炸鱼
 - 判罚与申诉统一时间线：取消资格、移出报名、单局置零，可撤销
@@ -131,6 +132,8 @@ pg_dump 备份 → canary 重建 → 版本核对，全程无需登录服务器�
 | [docs/EP-API.md](docs/EP-API.md) · [docs/SHOP-API.md](docs/SHOP-API.md) | EP 与商城契约 |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) · [docs/FONTS.md](docs/FONTS.md) | 性能与字体 |
 | [docs/APEX_FORMATS.md](docs/APEX_FORMATS.md) | 赛制格式说明 |
+| [docs/APEX_LIVEAPI.md](docs/APEX_LIVEAPI.md) | Apex 房间直连、逐局推送、禁用计算与隔离演练 |
+| [docs/APEX_LIVEAPI_DEPLOY.md](docs/APEX_LIVEAPI_DEPLOY.md) | 正式站部署、赛前验收与回退，含部署助手交接指令 |
 
 ---
 

@@ -155,25 +155,42 @@ Row：`{rank, teamId, name, tag, logoUrl, totalPoints, totalKills, rounds, bestM
 | 方法 | 路径 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
 | GET | `/api/tournaments/:id/landing` | 可选 | `LandingView`，谁都能看；登录后带 `myTeamId / canPick / canReturn / canManage` |
-| POST | `/api/tournaments/:id/landing/pick` | 正在选的队的队长 / 主办人 / staff | `{map, spot}`；同一张图一个点只能一支队选 |
+| POST | `/api/tournaments/:id/landing/pick` | 正在选的队的队长 / 主办人 / staff | `{map, spot, expectedTeam?, turnEnds?}`，代选页面一起传当前队 ID 和截止时间，轮次变化返回 409 |
 | POST | `/api/tournaments/:id/landing/return` | 被标成离开的队的队长 | 回来，等正在选的队选完就补选 |
-| POST | `/api/tournaments/:id/landing/reset` | 主办人 / staff | 清空并重新抽签，比赛开始后不能用 |
+| POST | `/api/tournaments/:id/landing/reset` | 主办人 / staff | 仅 `canReset` 为真时可用，清空本场所有地图的落点并重抽 |
 
-赛事上的设置：`landingMode` = `ship(跳伞，默认) | random(游戏内随机) | draft(选点轮抽)`；
-`landingMaps` 按打的先后，可选 `worlds-edge | olympus | edistrict | storm-point`；
-`landingOrder` = `snake(抽签，下一轮倒过来) | elo(上场名单平均 ELO 高的先选，每轮一样)`；
-`landingLead` 开赛前几分钟开始选（30/60/90/120）；`landingSeconds` 每队几秒（30/60/90）。
-报名截止后不能再改（409）。
+赛事的 `landingMaps` 按打图先后选取 `worlds-edge | olympus | edistrict | storm-point`，不重复。`landingLead` 可在开赛前 30、60、90、120 分钟开选，`landingSeconds` 每队 30、40、60 或 90 秒。报名截止后不能再改（409）。
 
-**三态语义（波 P32 起）**：
+`landingMode` 默认使用 `ship`，三种模式分别为
 
 - `ship`：自由跳伞——不出落点板，各队自己找点；tickLanding 不推进。
 - `random`：落点由**游戏内随机**决定——网站不抽签、不分点；前端横幅提示「落点由游戏内随机，网站不抽签、不分点」，无重新抽签按钮，`fillRandom` 仅 draft 草稿态可用；抽签通知与轮次推进跳过。
-- `draft`：ALGS 蛇形 / ELO 顺位逐队选点，超时补选、开赛收尾补分。
+- `draft` 由队长轮流选点。`landingOrder` 支持 `straight` 首轮抽签后每轮同序，`snake` 奇数轮正序偶数轮倒序（默认），`balanced` 三轮均衡（须恰好三张图），`elo` 按上场名单平均 ELO 从高到低，每轮同序。
 
 `LandingView`：`{mode, phase, maps:[{id, name, spots:[{id, name, x, y}]}], order, seconds, drawAt, startAt, now, teams:[{teamId, name, tag, logoUrl, away, picks:{地图: 落点}, random:[地图]}], current, makeup, turnEnds, upcoming, myTeamId, canPick, canReturn, canManage}`。`phase` = `ship | open(还在报名) | scheduled(顺序已抽) | picking | done`。
 
-选点规则照 ALGS 第 6 年规则附录 F（`service/landing_draft.go`）：打几张图选几轮，每轮每队选一个点，先选哪张图自己定；超时标成离开并跳过，回来以后等当前的队选完补选；在场的队都选完、或者离开赛只剩 10 分钟，没选的从剩下的点里随机分。落点板由 advisory lock 保护，状态机 ticker（30s）与页面访问双驱动。
+`rounds?: string[][]` 是抽签时每轮的队伍 ID 顺序。历史队列或中途递补后可能没有这张表。`current` 和 `upcoming` 是实际轮次，包含超时顺延和补选。`canReset` 表示当前账号能否重抽。`rosterHidden` 为真时隐藏其他队的身份和选点，本队的顺位列表以空字符串代替其他队伍。广播 `landing` 只发更新提醒，登录端收到后按当前身份重新请求选点板。
+
+开选时刻取 `startsAt - landingLead` 和 `registrationClosesAt` 的较晚值。编辑赛事时省略 `registrationDeadline` 则保留原值，显式传 `null` 恢复默认截止。复制赛事保留报名截止相对开赛的提前量。
+
+打几张图选几轮，每轮每队选一个点，地图先后由队长决定。超时顺延，队长可以回来补选。开赛前 10 分钟或轮次耗尽时，未选的从剩下的点里随机分。落点板由 PostgreSQL advisory lock 保护，每 30 秒推进一次，页面请求也能推进。
+
+### Apex 房间管理
+
+管理接口共用前缀 `/api/admin/liveapi`，要求后台访问权及 `liveapi.manage`。管理员可管理站内各场配置，只能操作本人签发的客户端。游戏通过 `/liveapi/v1/<credential>` 建立 WebSocket 连接，完整地址只在签发响应中返回。
+
+| 方法 | 相对路径 | 作用 |
+| --- | --- | --- |
+| GET | 根路径 | 模式、公开连接域名、地图、英雄和可选赛事 |
+| GET / POST | `/clients` | 列出自己的地址状态，或提交 `{label}` 签发新地址 |
+| POST | `/clients/:id/rotate` 或 `/clients/:id/revoke` | 换发或撤销，原连接立即断开 |
+| GET | `/events/:id` | 赛事 UUID 对应的正选名单、站内选点、版本、配置和禁用建议 |
+| PUT | `/events/:id` | 提交计划 `{revision,source,slots,rounds}`。版本或来源不匹配会拒绝保存 |
+| POST | `/clients/:id/room` | `{action,ticket,event}`，操作取 `read / bind / unbind / apply / restore / stop / announce` |
+
+`lineup` 同步先 GET 赛事并核对 `landing.done` 和 `landing.slots`，按队伍 ID 调整队号与短名，用当前 `source` 保存，收到新版本后再读回。房间绑定成功后，以最新会话票据提交 `{action:"apply",scope:"lineup",event,ticket,playlist,source,revision}`。`playlist` 必须与当前房间及赛事选点图一致。服务端重查正选和落点，从已保存的版本生成命令。HTTP 200 表示任务已接受，轮询 `/clients` 中相同 `session.job.id` 的 `state`，以 `done` 和大厅读回为准。停止操作另传 `jobId`。完整控房与恢复条件见 [裁判说明](APEX_LIVEAPI.md)。
+
+每批读回还会重查赛事状态、已保存版本及名单来源。手动切图后，若已关联队位留有其他已知地图的越界旧编号，先列出队号与原编号。裁判明确同意后仅该次 `lineup` 请求增加 `replaceStale: true`，本次不提供还原。未确认、没有越界旧编号却传了确认，或编号超出所有已知地图时均拒绝。
 
 ## 4.10 选手卡片
 
