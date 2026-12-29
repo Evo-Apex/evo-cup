@@ -32,6 +32,14 @@ curl -s localhost:48880/api/health
 - 反向代理 / HTTPS：Web 容器里的 nginx 负责 `/api/` 与 `/uploads/` 反代；
   前面再挂一层 HTTPS 反代时，把 `TRUSTED_PROXIES` 设成上游网段（默认已包含内网段）。
 
+### 可选的职业模板
+
+Compose 将宿主机的 `./pro-match` 只读挂载到 API 容器的 `/app/pro-match`。可在 `.env` 中用 `PRO_MATCH_DIR` 指定仓库外的绝对路径。目录和文件需允许容器用户（UID 10001）读取。未提供有效模板时自动隐藏入口，无需建表或配置后台。
+
+- `profiles.json` 最多 4 MiB，内容为赛事数组。每站包含 `city`（`PARIS`、`SAPPORO` 或 `LAS VEGAS`）和至少两人的 `players`。每人提供跨站一致的正整数编号 `athlete`、名称 `name`、队标简称 `tag`、局数 `games` 和 [五项指标 values](API.md#410-选手卡片)。
+- 城市背景为 `paris.webp`、`sapporo.webp`、`vegas.webp`。可选头像放在 `portraits/<编号>.webp`，缺图显示剪影。只放可公开展示的图片。API 直接提供这些图片，不提供整份 JSON 下载。
+- 首次配置或更改挂载路径后，使用更新过的 Compose 文件重新创建 `api` 容器。原目录内更新模板或增减头像后重启 `api`，启动时会重新读取模板和头像清单。
+
 ## 2. 演示 / 端到端测试环境
 
 ```bash

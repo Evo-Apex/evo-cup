@@ -13,6 +13,7 @@ import (
 
 // Service 汇总所有业务用例依赖。
 type Service struct {
+	proEvents []proEvent // 启动时读取一次，未安装职业模板时为空。
 	DB        *gorm.DB
 	Alloc     lobby.Allocator
 	Hub       *events.Hub
@@ -45,6 +46,7 @@ type SignupLimiter interface {
 // 本地联调可以在 main 里覆盖 DevCode 与日配额（见 cmd/api/main.go）。
 func New(db *gorm.DB, alloc lobby.Allocator, hub *events.Hub, jwtSecret string) *Service {
 	return &Service{
+		proEvents:   loadProEvents("pro-match"),
 		DB:          db,
 		Alloc:       alloc,
 		Hub:         hub,

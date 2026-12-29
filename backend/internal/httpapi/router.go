@@ -137,6 +137,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	api.GET("/tournaments/:id/mercenaries", tournaments.mercenaries)
 	api.GET("/tournaments/:id/elo-standings", tournaments.eloStandings)
 	api.GET("/players/:id", players.profile)
+	api.GET("/pro-cards/:image", proCardImage)
 	api.GET("/players/:id/laurels", players.laurels)
 	api.GET("/players/:id/metal-medal", players.metalMedal)
 	api.GET("/players/:id/community-medals", players.communityMedals)

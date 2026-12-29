@@ -123,6 +123,8 @@ services:
       start_period: 20s
     volumes:
       - apexnexus-uploads:/app/uploads
+      # 职业模板与照片单独交付。目录为空时选手档案照常显示。
+      - ${PRO_MATCH_DIR:-./pro-match}:/app/pro-match:ro
       # 只挂 socket 文件、不挂 docker.sock —— 契约 §12.1 红线：
       # api 容器里没有 docker.sock / 源码 / GH token，只有 Updater 有。
       # 故意不加 :ro：unix socket 的 connect() 需要写权限位，只读挂载会连不上，

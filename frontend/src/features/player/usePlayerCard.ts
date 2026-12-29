@@ -39,6 +39,7 @@ export interface PlayerCardFallback {
 
 /** 卡片渲染用的视图模型：把接口数据与兜底数据合并成「一定有值」的形状。 */
 export interface PlayerCardView {
+  proMatch?: PlayerProfile["proMatch"];
   userId: string;
   username: string;
   avatarUrl: string;
@@ -179,6 +180,7 @@ function toView(
     teamHistory: normalizeHistory(profile.teamHistory),
     mercenaryTeams: Array.isArray(profile.mercenaryTeams) ? profile.mercenaryTeams : [],
     stats: normalizeStats(profile.stats),
+    proMatch: profile.proMatch,
     recentMatches: normalizeMatches(profile.recentMatches),
     // eloRating / eloGames 还没进 lib/types 的 PlayerProfile（lead 在接线），
     // 这里按扩展类型读一次：后端已经在同一个回包里下发，不用为它多打一次接口。

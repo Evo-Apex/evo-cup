@@ -63,3 +63,7 @@ frontend/shots/out/
 
 # 波 P129.5：prod 部署凭据（tools/deploy-prod.mjs）
 .deploy-prod.env
+
+# 只在服务器挂载的职业模板及选手照片
+pro-match/
+pro-match*.zip

@@ -197,6 +197,12 @@ Row：`{rank, teamId, name, tag, logoUrl, totalPoints, totalKills, rounds, bestM
 | 方法 | 路径 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
 | GET | `/api/players/:id` | 可选 | `PlayerProfile`：公开资料 + 本命传奇 + 队伍历史 + 统计 + 最近战绩 |
+| GET | `/api/pro-cards/:image` | - | 公开的城市背景或选手展示图，缺图返回 404 |
+
+选手档案可带 `proMatch{games,values,candidates[]}`。只统计已绑定且个人和队伍数据都能唯一对应的完整 Overstat 对局。未安装模板、没有有效对局或合计队伍击杀为零时省略。少于 18 局标记为试算。生涯统计仍按原口径计算。
+
+- `values` 依次是局均伤害、前五率、局均击杀、局均助攻、击杀参与率。两项百分数范围为 0–100，击杀参与率按个人击杀与助攻之和除以队伍总击杀计算。
+- 每个候选人含 `athlete,name,tag,city,games,hasPortrait,values,yours,percentiles,score`。`yours` 和 `percentiles` 分别是本站选手和职业选手在该站五项指标中的分位（0–1）。相似度等于 100 乘以一减去五项分位差的均方根。同一选手只保留最接近的一站，最多返回五人。
 
 `PlayerProfile`：`{userId, username, avatarUrl, eaId, rankTier, rankRp, bio, favoriteLegends, preferredRoles, createdAt, team, teamHistory[{teamId,name,tag,logoUrl,role,joinedAt,current}], mercenaryTeams[{id,name,tag,logoUrl}], stats{events,games,kills,assists,damage,bestKills}, recentMatches[{key,tournamentId,tournamentTitle,games,placement,kills,points,eloDelta,playedAt}]}`
 
