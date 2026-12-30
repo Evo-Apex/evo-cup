@@ -117,6 +117,8 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	api.GET("/tournaments", tournaments.list)
 	api.GET("/tournaments/:id", authOptional(svc), tournaments.detail)
 	api.GET("/tournaments/:id/registrations", tournaments.registrations)
+	// 波 P138 社区专属赛事密码：验密码换 30 天解锁 token；读端点带 X-Unlock-Token。
+	api.POST("/tournaments/:id/unlock", tournaments.unlockTournament)
 	// 波 P137 队伍签到：签到墙公开读；写要登录（队员签自己队 / 管理员签任何队）；清空是管理员。
 	api.GET("/tournaments/:id/checkin", authOptional(svc), tournaments.tournamentCheckin)
 	api.POST("/tournaments/:id/checkin", authRequired(svc), tournaments.teamCheckin)

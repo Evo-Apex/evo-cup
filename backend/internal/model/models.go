@@ -673,6 +673,10 @@ type Tournament struct {
 	RosterPublishedAt *time.Time `json:"rosterPublishedAt"`
 	// 不随报名、邀请等关联赛事序列化，群号只能由授权视图单独返回。
 	CaptainQQGroup string `gorm:"column:captain_qq_group;size:12;not null;default:''" json:"-"`
+	// AccessPassword 社区专属赛事密码（波 P138）：非空 = 公开面锁住，
+	// 输对密码换 30 天解锁 token 才看得到详情 / 积分榜 / 报名 / 对局。
+	// 明文存——它是社区门槛不是账号秘密，后台要原样显示给管理员转发。
+	AccessPassword string `gorm:"column:access_password;size:64;not null;default:''" json:"-"`
 	// PublicTeamSlots 公开报名名额（波 P24）：0 = 不限（跟 MaxTeams 一样）。
 	// 例：MaxTeams=20、PublicTeamSlots=15 → 公开池子圈正选最多 15 支，
 	// 剩下 5 格留给后台直接添加的自己人（adminRegisterTeam 仍按 MaxTeams 判位）。

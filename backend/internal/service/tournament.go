@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 	"time"
 
 	"github.com/YtMour/ApexNexus/backend/internal/lobby"
@@ -189,6 +190,8 @@ type TournamentPatch struct {
 	MinAverageElo       *int    `json:"minAverageElo"`
 	RoomCode            *string `json:"roomCode"`
 	CaptainQQGroup      *string `json:"captainQqGroup"`
+	// AccessPassword 社区专属赛事密码（波 P138）：nil 不动、空串清除、非空设 / 换。
+	AccessPassword *string `json:"accessPassword"`
 	TotalMatches        *int    `json:"totalMatches"`
 	KillsCapPerMatch    *int    `json:"killsCapPerMatch"`
 	MatchPointThreshold *int    `json:"matchPointThreshold"`
@@ -344,6 +347,12 @@ type TournamentView struct {
 	RosterPublished bool `json:"rosterPublished"`
 	// 仅后台编辑列表设置。公开详情还用于共享缓存和 SSE，不能写入私人群号。
 	CaptainQQGroup string `json:"captainQqGroup,omitempty"`
+	// Locked 社区专属赛事（波 P138）：设了密码且没解锁 token 时详情回锁桩、
+	// 列表 / 卡片挂锁标。token 有效期 30 天。
+	Locked bool `json:"locked"`
+	// AccessPassword 只有 AdminTournaments 填——公开视图永远是空串，
+	// 后台编辑框靠它回显现有密码。
+	AccessPassword string `json:"accessPassword,omitempty"`
 	// RegistrationAvgElo 报名平均 ELO（波 P23，四舍五入取整）：
 	// 各队「队均 ELO」的平均，公开侧摘要卡显示。
 	RegistrationAvgElo int `json:"registrationAvgElo"`
@@ -910,6 +919,14 @@ func (s *Service) UpdateTournament(adminID, tournamentID string, patch Tournamen
 			return nil, err
 		}
 		updates["captain_qq_group"] = group
+	}
+	if patch.AccessPassword != nil {
+		// 波 P138：空串清除密码（解锁），非空设 / 换；上限 64 字。
+		password := strings.TrimSpace(*patch.AccessPassword)
+		if utf8.RuneCountInString(password) > 64 {
+			return nil, BadRequest("赛事密码最多 64 字")
+		}
+		updates["access_password"] = password
 	}
 	if patch.Series != nil {
 		updates["series"] = strings.TrimSpace(*patch.Series)
@@ -1560,6 +1577,7 @@ func (s *Service) listTournamentViews(tournaments []model.Tournament, withFavori
 			ID:                    t.ID,
 			Slug:                  t.Slug,
 			Title:                 t.Title,
+			Locked:                t.AccessPassword != "",
 			Series:                t.Series,
 			Stage:                 t.Stage,
 			Description:           t.Description,
@@ -1788,6 +1806,7 @@ func (s *Service) tournamentDetail(tournamentID, viewerID string) (*TournamentVi
 	view := &TournamentView{
 		ID:                    t.ID,
 		Slug:                  t.Slug,
+		Locked:                t.AccessPassword != "",
 		Viewers:               s.Hub.ChannelSubscribers(t.ID),
 		Title:                 t.Title,
 		Description:           t.Description,

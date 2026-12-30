@@ -21,6 +21,13 @@ type tournamentHandler struct {
 	streamGuard streamGuard
 }
 
+func viewerOf(c *gin.Context) string {
+	if user := currentUser(c); user != nil {
+		return user.ID
+	}
+	return ""
+}
+
 func (h *tournamentHandler) list(c *gin.Context) {
 	// limit/offset 可选：不传时等价于旧行为（第一页 50 条），旧前端无需改动。
 	// kind / mode 同理：不传等价于不筛，非法值由 service 返回 400。
@@ -46,12 +53,33 @@ func (h *tournamentHandler) detail(c *gin.Context) {
 	if user := currentUser(c); user != nil {
 		viewer = user.ID
 	}
-	tournament, regs, err := h.svc.TournamentDetail(id, viewer)
+	tournament, regs, err := h.svc.TournamentDetailFor(id, viewer, c.GetHeader(service.UnlockHeader()))
 	if err != nil {
 		respondError(c, err)
 		return
 	}
-	respondOK(c, http.StatusOK, gin.H{"tournament": tournament, "registrations": regs})
+	// locked 标记给前端门禁弹窗用：锁桩的 regs 恒为 nil（真详情至少是空数组）。
+	respondOK(c, http.StatusOK, gin.H{"tournament": tournament, "registrations": regs, "locked": tournament.Locked && regs == nil})
+}
+
+// unlockTournament POST /api/tournaments/:id/unlock —— 社区专属赛事验密码发 token（波 P138）。
+func (h *tournamentHandler) unlockTournament(c *gin.Context) {
+	id, ok := pathID(c, "id")
+	if !ok {
+		return
+	}
+	var in struct {
+		Password string `json:"password"`
+	}
+	if !bindJSON(c, &in) {
+		return
+	}
+	token, view, regs, err := h.svc.UnlockTournament(id, in.Password)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, gin.H{"token": token, "tournament": view, "registrations": regs})
 }
 
 // register 接收完整报名资料：{teamId, contactQq, lastRankScreenshotUrl, seasonBadges[], roster[]}。
@@ -112,7 +140,7 @@ func (h *tournamentHandler) registrations(c *gin.Context) {
 	if !ok {
 		return
 	}
-	out, err := h.svc.PublicRegistrations(id)
+	out, err := h.svc.PublicRegistrationsFor(id, viewerOf(c), c.GetHeader(service.UnlockHeader()))
 	if err != nil {
 		respondError(c, err)
 		return
@@ -187,7 +215,7 @@ func (h *tournamentHandler) standings(c *gin.Context) {
 	if !ok {
 		return
 	}
-	standings, err := h.svc.TournamentStandings(id)
+	standings, err := h.svc.TournamentStandingsFor(id, viewerOf(c), c.GetHeader(service.UnlockHeader()))
 	if err != nil {
 		respondError(c, err)
 		return
@@ -212,7 +240,7 @@ func (h *tournamentHandler) eloStandings(c *gin.Context) {
 	if !ok {
 		return
 	}
-	rows, err := h.svc.EloStandings(id)
+	rows, err := h.svc.EloStandingsFor(id, viewerOf(c), c.GetHeader(service.UnlockHeader()))
 	if err != nil {
 		respondError(c, err)
 		return
@@ -228,7 +256,7 @@ func (h *tournamentHandler) matches(c *gin.Context) {
 	if !ok {
 		return
 	}
-	items, err := h.svc.ListMatches(id)
+	items, err := h.svc.ListMatchesFor(id, viewerOf(c), c.GetHeader(service.UnlockHeader()))
 	if err != nil {
 		respondError(c, err)
 		return

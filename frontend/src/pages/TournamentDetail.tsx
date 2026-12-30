@@ -9,6 +9,7 @@ import {
   Handshake,
   Heart,
   KeyRound,
+  Lock,
 
   RefreshCw,
   ShieldCheck,
@@ -21,6 +22,7 @@ import { BRAND_EVO_CUP } from "@/lib/brand";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/form";
 import { Skeleton } from "@/components/ui/misc";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -57,6 +59,7 @@ import StandingsTable from "@/features/tournament/StandingsTable";
 import { TeamCheckin } from "@/features/tournament/TeamCheckin";
 import { useSecondTick, useTournamentStream } from "@/features/tournament/useTournamentStream";
 import { ApiError, api, qk } from "@/lib/api";
+import { saveUnlock, unlockHeaders, unlockToken } from "@/lib/unlock";
 import { entrySlots } from "@/lib/entry_slots";
 import { mapLabel, tournamentMapLabel } from "@/lib/maps";
 import { countdown, formatDateTime, formatFullDateTime, formatLabel, formatTime, hasStarted, statusLabel } from "@/lib/format";
@@ -210,19 +213,20 @@ export default function TournamentDetail() {
 
   const detailQuery = useQuery({
     queryKey: qk.tournament(tournamentId),
-    queryFn: () => api.get<TournamentDetailResponse>(`/tournaments/${tournamentId}`),
+    queryFn: () => api.get<TournamentDetailResponse>(`/tournaments/${tournamentId}`, unlockHeaders(tournamentId)),
     enabled: tournamentId.length > 0,
   });
 
   const standingsQuery = useQuery({
-    queryKey: qk.standings(tournamentId),
-    queryFn: () => api.get<StandingsView>(`/tournaments/${tournamentId}/standings`),
+    // 波 P138：解锁态并进键——门禁期的 403 错误态不能粘住解锁后的新 observer。
+    queryKey: [...qk.standings(tournamentId), unlockToken(tournamentId) ? "unlocked" : "locked"],
+    queryFn: () => api.get<StandingsView>(`/tournaments/${tournamentId}/standings`, unlockHeaders(tournamentId)),
     enabled: tournamentId.length > 0,
   });
 
   const matchesQuery = useQuery({
-    queryKey: qk.matches(tournamentId),
-    queryFn: () => api.get<{ items: MatchView[] }>(`/tournaments/${tournamentId}/matches`),
+    queryKey: [...qk.matches(tournamentId), unlockToken(tournamentId) ? "unlocked" : "locked"],
+    queryFn: () => api.get<{ items: MatchView[] }>(`/tournaments/${tournamentId}/matches`, unlockHeaders(tournamentId)),
     enabled: tournamentId.length > 0,
   });
 
@@ -243,6 +247,23 @@ export default function TournamentDetail() {
    */
   const queryClient = useQueryClient();
   const me = useAuthStore((state) => state.user);
+
+  // 波 P138 社区专属门禁：锁桩 → 密码输入；解锁后存 token 并作废全部查询重拉。
+  const [gatePassword, setGatePassword] = useState("");
+  const unlockMut = useMutation({
+    mutationFn: () =>
+      api.post<{ token: string }>(`/tournaments/${tournamentId}/unlock`, { password: gatePassword }),
+    onSuccess: (res) => {
+      saveUnlock(tournamentId, res.token);
+      setGatePassword("");
+      toast.success("已进入专属赛场");
+      // 门禁期的 403 会把查询按在 error 态——光 invalidate 有时翻不动，
+      // removeQueries 把键丢掉让 observer 重挂、带 token 重新拉。
+      void queryClient.removeQueries({ queryKey: qk.standings(tournamentId) });
+      void queryClient.removeQueries({ queryKey: qk.matches(tournamentId) });
+      void queryClient.invalidateQueries({ queryKey: qk.tournament(tournamentId) });
+    },
+  });
 
   /**
    * 波 P95：创建者记分台的报名名单。
@@ -338,6 +359,56 @@ export default function TournamentDetail() {
         <div className="grid gap-5 lg:grid-cols-12">
           <Skeleton className="h-96 w-full lg:col-span-8" />
           <Skeleton className="h-64 w-full lg:col-span-4" />
+        </div>
+      </div>
+    );
+  }
+
+  // 波 P138：锁桩（locked 且名单为 null）→ 密码门。解锁成功 invalidate 后重拉全页。
+  if (detailQuery.data?.locked && detailQuery.data.tournament) {
+    const gate = detailQuery.data.tournament;
+    return (
+      <div className="space-y-5">
+        <Seo
+          title={gate.title}
+          description="社区专属赛事——输入密码进入赛场。"
+          canonicalPath={"/tournaments/" + gate.slug}
+          noIndex
+        />
+        <div className="mx-auto max-w-xl border border-line/70 bg-panel-2/50 p-8 sm:p-10">
+          <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.18em] text-ember">
+            <Lock className="h-4 w-4" />
+            社区专属赛事
+          </div>
+          <h1 className="mt-3 font-display text-3xl font-bold leading-tight text-ink">{gate.title}</h1>
+          <p className="mt-3 text-[13px] leading-relaxed text-muted">
+            这场赛场只对社区开放——输入专属密码查看积分榜、报名队伍与对局战绩。密码在社区公告里发布，解锁一次管 30 天。
+          </p>
+          <form
+            className="mt-6 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (gatePassword.trim()) unlockMut.mutate();
+            }}
+          >
+            <Input
+              type="password"
+              value={gatePassword}
+              onChange={(e) => setGatePassword(e.target.value)}
+              placeholder="专属赛事密码"
+              autoComplete="off"
+              autoFocus
+            />
+            <Button type="submit" disabled={unlockMut.isPending || gatePassword.trim() === ""}>
+              {unlockMut.isPending ? "核对中…" : "进入赛场"}
+            </Button>
+          </form>
+          {unlockMut.isError ? (
+            <p className="mt-3 text-[12px] text-warning">{(unlockMut.error as Error).message}</p>
+          ) : null}
+          <p className="mt-6 border-t border-line/60 pt-3 font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
+            {formatLabel(gate.format)} · {statusLabel(gate.status)} · 解锁后 30 天免输入
+          </p>
         </div>
       </div>
     );

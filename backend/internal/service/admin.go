@@ -1078,6 +1078,8 @@ func buildAdminTournamentViews(tournaments []model.Tournament, counts map[string
 		views = append(views, &TournamentView{
 			ID:                   t.ID,
 			Slug:                 t.Slug,
+			Locked:               t.AccessPassword != "",
+			AccessPassword:       t.AccessPassword,
 			Title:                t.Title,
 			Series:               t.Series,
 			Stage:                t.Stage,

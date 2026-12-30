@@ -239,6 +239,10 @@ export interface TournamentView {
   postReviewSettled?: boolean;
   id: string;
   slug: string;
+  /** 波 P138：社区专属赛事——设了密码，详情回锁桩，列表挂锁标。 */
+  locked?: boolean;
+  /** 只有后台列表带（AdminTournaments 填）——公开视图永远空。 */
+  accessPassword?: string;
   title: string;
   description: string;
   coverUrl: string;
@@ -417,6 +421,8 @@ export interface AuthResult {
 export interface TournamentDetailResponse {
   tournament: TournamentView;
   registrations: RegistrationView[];
+  /** 波 P138：锁桩标记——true 时 registrations 为 null，前端弹密码门。 */
+  locked?: boolean;
 }
 
 /** 观战申请状态：申请自动通过，撤回 / 拒绝后仍保留记录。 */

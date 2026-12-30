@@ -304,6 +304,8 @@ const createSchema = z
     series: z.string().trim().max(48, "系列标识最多 48 个字符"),
     stage: z.string().trim().max(24, "阶段名最多 24 个字符"),
     captainQqGroup: captainQqGroupField,
+    // 波 P138：社区专属赛事密码——空串 = 公开，非空 = 锁住详情要密码。
+    accessPassword: z.string().trim().max(64, "赛事密码最多 64 字"),
     /** 地图（波 P10）：模式白名单里的 id，空串 = 不选。 */
     map: z.string().max(48, "地图 id 最多 48 个字符"),
     /** 队伍名额（波 P24）：自定义总队数，缺省跟模式默认。 */
@@ -394,6 +396,8 @@ const editSchema = z
     series: z.string().trim().max(48, "系列标识最多 48 个字符"),
     stage: z.string().trim().max(24, "阶段名最多 24 个字符"),
     captainQqGroup: captainQqGroupField,
+    // 波 P138：社区专属赛事密码——空串 = 公开，非空 = 锁住详情要密码。
+    accessPassword: z.string().trim().max(64, "赛事密码最多 64 字"),
     /** 地图（波 P10）：模式白名单里的 id，空串 = 不选。 */
     map: z.string().max(48, "地图 id 最多 48 个字符"),
     /** 队伍名额（波 P24）：与创建对话框同口径，存量赛事也能改。 */
@@ -498,6 +502,7 @@ interface EditSnapshot {
   title: string;
   description: string;
   captainQqGroup: string;
+  accessPassword: string;
   series: string;
   stage: string;
   format: string;
@@ -520,6 +525,7 @@ function snapshotOf(tournament: AdminTournament | null): EditSnapshot {
     title: tournament?.title ?? "",
     description: tournament?.description ?? "",
     captainQqGroup: tournament?.captainQqGroup?.trim() ?? "",
+    accessPassword: tournament?.accessPassword ?? "",
     series: tournament?.series?.trim() ?? "",
     stage: tournament?.stage?.trim() ?? "",
     format: tournament?.format ?? "match_point",
@@ -567,6 +573,7 @@ function buildCreateDefaults(): CreateValues {
     series: "",
     stage: "",
     captainQqGroup: "",
+    accessPassword: "",
     map: "",
     maxTeams: 20,
     publicTeamSlots: 0,
@@ -606,6 +613,7 @@ function buildEditDefaults(tournament: AdminTournament | null): EditValues {
     series: tournament?.series ?? "",
     stage: tournament?.stage ?? "",
     captainQqGroup: snapshot.captainQqGroup,
+    accessPassword: tournament?.accessPassword ?? "",
     map: tournament?.map ?? "",
 
     maxTeams: tournament?.maxTeams ?? 20,
@@ -890,6 +898,7 @@ function NewTournamentDialog({
       ...(values.series ? { series: values.series } : {}),
       ...(values.stage ? { stage: values.stage } : {}),
       ...(values.captainQqGroup ? { captainQqGroup: values.captainQqGroup } : {}),
+      ...(values.accessPassword ? { accessPassword: values.accessPassword } : {}),
       map: values.map ?? "",
       // 波 P24/P25：参赛名额 —— 形态 / 对应配额字段 / 公开名额（0=不限）。
       maxTeams: values.maxTeams,
@@ -1314,6 +1323,21 @@ function NewTournamentDialog({
           error={errors.captainQqGroup?.message}
         />
 
+        <label className="grid gap-1.5 text-sm" htmlFor="nt-access-password">
+          比赛密码（社区专属）
+          <Input
+            id="nt-access-password"
+            type="text"
+            maxLength={64}
+            placeholder="留空 = 公开；填了 = 社区专属，详情要密码"
+            autoComplete="off"
+            {...register("accessPassword")}
+          />
+          <span className="text-[11px] leading-relaxed text-muted">
+            波 P138：设了密码的赛事公开面锁住——列表挂锁标，详情页要密码，解锁一次管 30 天。密码在社区公告里发布。
+          </span>
+        </label>
+
         <RewardsEditor id="nt-reward" form={rewardsForm} mode={mode} />
 
         {/* 波 P11：落点是大逃杀概念——娱乐 / 竞技场不显示落点设置。 */}
@@ -1509,6 +1533,10 @@ function EditTournamentDialog({
     if (values.stage !== original.stage) payload.stage = values.stage.trim();
     if (values.captainQqGroup !== original.captainQqGroup) {
       payload.captainQqGroup = values.captainQqGroup;
+    }
+    // 波 P138：密码改动才提交；空串 = 解除密码恢复公开。
+    if (values.accessPassword !== original.accessPassword) {
+      payload.accessPassword = values.accessPassword.trim();
     }
     // 波 P10：地图改动才提交；空串也是合法改动（清掉已选地图）。
     if ((values.map ?? "") !== (tournament?.map ?? "")) payload.map = values.map ?? "";
@@ -2011,6 +2039,21 @@ function EditTournamentDialog({
           registration={register("captainQqGroup")}
           error={errors.captainQqGroup?.message}
         />
+
+        <label className="grid gap-1.5 text-sm" htmlFor="et-access-password">
+          比赛密码（社区专属）
+          <Input
+            id="et-access-password"
+            type="text"
+            maxLength={64}
+            placeholder="留空 = 公开；填了 = 社区专属，详情要密码"
+            autoComplete="off"
+            {...register("accessPassword")}
+          />
+          <span className="text-[11px] leading-relaxed text-muted">
+            改动才提交；清空保存 = 解除密码恢复公开。已解锁的浏览器最多再留 30 天。
+          </span>
+        </label>
 
         <RewardsEditor id="et-reward" form={rewardsForm} mode={mode} locked={rewardLocked} />
 

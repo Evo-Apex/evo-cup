@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Coins, Flame, Heart, Timer, Trophy, Users } from "lucide-react";
+import { ArrowUpRight, Coins, Flame, Heart, Lock, Timer, Trophy, Users } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/misc";
@@ -229,6 +229,15 @@ function StandardTournamentCard({ tournament, className }: CardProps) {
           <div>
             <h3 className="line-clamp-1 font-display text-lg font-bold leading-tight text-ink transition-colors group-hover:text-ember">
               {tournament.title}
+              {tournament.locked ? (
+                <span
+                  className="ml-1.5 inline-flex items-center gap-1 border border-ember/50 bg-ember/10 px-1.5 py-px align-middle font-mono text-[10px] uppercase tracking-[0.12em] text-ember"
+                  title="社区专属赛事——输入密码进入"
+                >
+                  <Lock className="h-3 w-3" />
+                  专属
+                </span>
+              ) : null}
             </h3>
             <p className="mt-1 line-clamp-2 min-h-[2.1rem] text-[13px] leading-relaxed text-muted">
               {tournament.description ||

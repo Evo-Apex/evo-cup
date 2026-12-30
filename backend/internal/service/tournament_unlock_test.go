@@ -1,0 +1,113 @@
+package service
+
+// 波 P138 社区专属赛事密码：锁桩 / 403 / 错密码 / 对密码发 token /
+// token 读详情 / 管理员绕行 / 列表锁标 / 清密码恢复——全走公开方法。
+
+import (
+	"testing"
+	"time"
+
+	"github.com/YtMour/ApexNexus/backend/internal/model"
+	"github.com/google/uuid"
+)
+
+func TestTournamentAccessPassword(t *testing.T) {
+	f := epDeletionFixture(t)
+	id := uuid.NewString()
+	tour := model.Tournament{
+		ID: id, Slug: "community-gate", Title: "社区专属测试赛", CreatedBy: f.admin.ID,
+		Format: model.FormatPoints, Mode: model.ModeBattleRoyale, Status: model.TStatusRegistering,
+		StartsAt: time.Now().Add(72 * time.Hour), MaxTeams: 20,
+	}
+	f.must(f.DB.Create(&tour).Error)
+	f.must(f.DB.Model(&tour).Update("access_password", "apex2026").Error)
+
+	// ① 无 token：锁桩——Locked + regs nil + 冠军 / 奖励 / 房间码抹掉。
+	view, regs, err := f.TournamentDetailFor(id, "", "")
+	f.must(err)
+	if !view.Locked || regs != nil {
+		t.Fatalf("应回锁桩：locked=%v regs=%v", view.Locked, regs)
+	}
+	if view.Champion != nil || view.Rewards != nil || view.RoomCodeUnlocked || view.MyRegistration != nil {
+		t.Fatal("锁桩应抹掉冠军 / 奖励 / 房间码 / 我的报名")
+	}
+
+	// ② 读端点 403。
+	if _, err := f.TournamentStandingsFor(id, "", ""); AsAppError(err).Status != 403 {
+		t.Fatalf("积分榜应 403，got %v", err)
+	}
+	if _, err := f.PublicRegistrationsFor(id, "", ""); AsAppError(err).Status != 403 {
+		t.Fatalf("报名应 403，got %v", err)
+	}
+	if _, err := f.ListMatchesFor(id, "", ""); AsAppError(err).Status != 403 {
+		t.Fatalf("对局应 403，got %v", err)
+	}
+	if _, err := f.EloStandingsFor(id, "", ""); AsAppError(err).Status != 403 {
+		t.Fatalf("选手水平应 403，got %v", err)
+	}
+
+	// ③ 错密码 403，没设密码的赛 400。
+	if _, _, _, err := f.UnlockTournament(id, "apex2027"); AsAppError(err).Status != 403 {
+		t.Fatalf("错密码应 403，got %v", err)
+	}
+	plain := uuid.NewString()
+	f.must(f.DB.Create(&model.Tournament{ID: plain, Slug: "plain-gate", Title: "无密码赛", CreatedBy: f.admin.ID,
+		Format: model.FormatPoints, Mode: model.ModeBattleRoyale, Status: model.TStatusRegistering,
+		StartsAt: time.Now().Add(72 * time.Hour), MaxTeams: 20}).Error)
+	if _, _, _, err := f.UnlockTournament(plain, "x"); AsAppError(err).Status != 400 {
+		t.Fatalf("没设密码应 400，got %v", err)
+	}
+
+	// ④ 对密码：token + 完整详情。
+	token, unlocked, unregs, err := f.UnlockTournament(id, " apex2026 ")
+	f.must(err)
+	if token == "" || unlocked.Locked != true || unregs == nil {
+		t.Fatalf("解锁应回 token + 完整详情：token=%q regs=%v", token, unregs)
+	}
+
+	// ⑤ token 读详情 / 读端点放行。
+	view2, regs2, err := f.TournamentDetailFor(id, "", token)
+	f.must(err)
+	if regs2 == nil {
+		t.Fatal("token 详情应带名单")
+	}
+	if _, err := f.TournamentStandingsFor(id, "", token); err != nil {
+		t.Fatalf("token 积分榜应放行：%v", err)
+	}
+
+	// ⑥ 管理员绕行（无 token）。
+	view3, regs3, err := f.TournamentDetailFor(id, f.admin.ID, "")
+	f.must(err)
+	if regs3 == nil {
+		t.Fatal("管理员应直接看到完整详情")
+	}
+	_ = view2
+	_ = view3
+
+	// ⑦ 列表锁标。
+	items, _, err := f.ListTournamentsPage("", "", "", 0, 0)
+	f.must(err)
+	locked := 0
+	for _, item := range items {
+		if item.ID == id {
+			if !item.Locked {
+				t.Fatal("列表应带锁标")
+			}
+			locked++
+		}
+	}
+	if locked != 1 {
+		t.Fatalf("列表应含一场锁定赛，got %d", locked)
+	}
+
+	// ⑧ 清密码恢复公开。
+	empty := ""
+	if _, err := f.UpdateTournament(f.admin.ID, id, TournamentPatch{AccessPassword: &empty}); err != nil {
+		t.Fatal(err)
+	}
+	view4, regs4, err := f.TournamentDetailFor(id, "", "")
+	f.must(err)
+	if regs4 == nil || view4.Locked {
+		t.Fatal("清密码后应回完整详情且无锁标")
+	}
+}
