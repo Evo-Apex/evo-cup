@@ -16,9 +16,9 @@ import { usePreferencesStore, type Skin } from "@/store/preferences";
 
 /** 新年主题的全部装饰素材（public/assets/festival/，WebP 带 alpha）。 */
 export const FESTIVAL_ASSETS = {
-  /** 喜羊羊 × Wraith（P133 机甲武侠融合）：首页首屏平面一主角色。 */
+  /** 喜羊羊 × Wraith（P134 传家宝版）：Hope's Dusk 苦无 + 相位残影。首屏主角色。 */
   pleasantGoat: "/assets/festival/pleasant-goat.webp",
-  /** 灰太狼 × Bloodhound（P133 机甲武侠融合）：首屏平面一，站在羊身后。 */
+  /** 灰太狼 × Revenant（P134，Bloodhound 底子融合）：Dead Man's Curve 能量镰 + 背幡。 */
   bigBigWolf: "/assets/festival/big-big-wolf.webp",
   /** 单只灯笼（带吊环 + 中国结流苏）：顶栏两侧 + 灯笼串的挂件（P133 起串用五张单灯 HTML 排布）。 */
   lanternSingle: "/assets/festival/lantern-single.webp",
@@ -34,13 +34,13 @@ export const FESTIVAL_ASSETS = {
   sheepBadge: "/assets/festival/sheep-badge.webp",
   /** 祥云横带：页脚平面一装饰。 */
   cloudBand: "/assets/festival/cloud-band.webp",
-  /** 沸羊羊 × Octane（P133 融合）：幕布传说阵容。 */
+  /** 沸羊羊 × Valkyrie（P134）：Suzaku 朱雀长枪 + VTOL 流翼。幕布传说阵容。 */
   legendBoilingGoat: "/assets/festival/legend-boiling-goat.webp",
-  /** 懒羊羊 × Lifeline（P133 融合）：幕布传说阵容。 */
+  /** 懒羊羊 × Lifeline（P133）：玉符无人机。幕布传说阵容。 */
   legendLazyGoat: "/assets/festival/legend-lazy-goat.webp",
-  /** 暖羊羊 × Gibraltar（P133 融合）：幕布传说阵容。 */
+  /** 暖羊羊 × Gibraltar（P134 重生成）：War Club 战棍 + 祥云盾。幕布传说阵容。 */
   legendWarmGoat: "/assets/festival/legend-warm-goat.webp",
-  /** 红太狼 × Bangalore（P133 融合）：幕布传说阵容。 */
+  /** 红太狼 × Loba（P134）：Garra de Alanza 折扇 + 金蝶。幕布传说阵容。 */
   legendRedWolf: "/assets/festival/legend-red-wolf.webp",
 } as const;
 

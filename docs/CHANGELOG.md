@@ -1,5 +1,15 @@
 # ApexNexus 更新记录
 
+## v35.34.0 — 波 P134：传家宝版角色——花名册修正 + Revenant 镰刀融合 + 棋盘格 keying（2026-12-30）
+
+MINOR：六只融合角色按用户花名册重配 Apex 本体并各持专属传家宝；灰太狼从 Bloodhound 改投 Revenant（与镰刀版融合）；沸羊羊 Octane→Valkyrie、红太狼 Bangalore→Loba、暖羊羊重生成。
+
+- **传家宝考据**（wiki 查证）：Wraith = Hope's Dusk 苦无、Revenant = Dead Man's Curve 镰刀（P133 那把「莫名其妙」的镰刀原来就是它的传家宝——用户因此点破灰太狼该对应亡灵）、Valkyrie = Suzaku 朱雀枪、Loba = Garra de Alanza 折扇（亡母遗物）、Gibraltar = War Club 战棍。
+- **花名册修正**：喜羊羊×Wraith（+苦无环）、灰太狼×Revenant（骨白狼颅面具/金翎/补丁披风保留，能量镰 + 机甲骷髅刀杆 + 肋骨胸甲 + 破损背幡）、沸羊羊×Valkyrie（VTOL 流翼 + 火焰枪穗）、红太狼×Loba（折扇 + 金蝶 + 手镯）、暖羊羊×Gibraltar 重生成（更圆更绒下垂笑眼 + 战棍扛肩）、懒羊羊×Lifeline 不动。
+- **棋盘格 keying**：Revenant 版 edit_image 把透明棋盘格烤进了像素（输出纯 RGB）。PIL 三段处理：边框 flood fill 去外围 → 连通块扫描（面积 ≥150、容差 22 保护白色骨甲）去掉旗缝/羽隙的封闭洞 → 染色扩散（从透明区种子扩到容差 55 的浅色染色格）。最终 clear 44.8%，深色底上零残留。
+- 部署诊断：用户报「本地项目没有改变」——容器 index hash = dist hash、13 个素材字节一致、`Cache-Control: no-cache, must-revalidate`、无 service worker：**48773 本来就是新的**，浏览器 tab 是部署前开的旧 bundle，SSE 页面不热重载，刷新即回。
+- 验证：48773 截图——首屏苦无环 + 能量镰上屏；幕布冻结法四连阵容（Suzaku 枪 / 玉符无人机 / 战棍 / 折扇）；烟花探针 lit 9841。
+
 ## v35.33.0 — 波 P133：机甲武侠 × Apex 角色融合 + 灯笼串 HTML 化（2026-12-30）
 
 MINOR：角色素材从异国破晓单人提取升级成三画风融合——《决战次时代》机甲 × 《奇侠大营救》武侠金线 × Apex Legends 角色魂；灯笼串从整图换 HTML 排布（五盏独立摆动）；顶部串抬高不压内容。
