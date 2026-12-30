@@ -16,13 +16,23 @@ import { usePreferencesStore, type Skin } from "@/store/preferences";
 
 /** 新年主题的全部装饰素材（public/assets/festival/，WebP 带 alpha）。 */
 export const FESTIVAL_ASSETS = {
-  /** 喜羊羊气质的羊 + 灰太狼气质的狼双人组：首页首屏平面一。 */
-  heroDuo: "/assets/festival/hero-duo.webp",
-  /** 灯笼一对（带吊绳）：顶栏两侧装饰 + 开场幕布。 */
-  lanternPair: "/assets/festival/lantern-pair.webp",
-  /** 福字斗方印：开场幕布角落。 */
+  /** 喜羊羊（异国破晓电影画风单人提取）：首页首屏平面一主角色。 */
+  pleasantGoat: "/assets/festival/pleasant-goat.webp",
+  /** 灰太狼（同画风单人提取）：首屏平面一，站在羊身后。 */
+  bigBigWolf: "/assets/festival/big-big-wolf.webp",
+  /** 单只灯笼（带吊环 + 中国结流苏）：顶栏两侧 + 开场幕布。 */
+  lanternSingle: "/assets/festival/lantern-single.webp",
+  /** 灯笼串（五连横挂）：顶栏装饰层顶部通栏。 */
+  lanternString: "/assets/festival/lantern-string.webp",
+  /** 爆竹串：开场幕布右下角。 */
+  firecrackers: "/assets/festival/firecrackers.webp",
+  /** 红梅枝：首屏平面一左下角。 */
+  plumBranch: "/assets/festival/plum-branch.webp",
+  /** 羊头窗花（圆形剪纸）：首屏平面一右上角，慢速自转。 */
+  papercutSheep: "/assets/festival/papercut-sheep.webp",
+  /** 福字斗方印：开场幕布左下角。 */
   fuSeal: "/assets/festival/fu-seal.webp",
-  /** 羊头圆章：页脚羊年印章 + 顶栏字标角标。 */
+  /** 羊头圆章（金环红底）：页脚羊年印章 + 顶栏字标角标。 */
   sheepBadge: "/assets/festival/sheep-badge.webp",
   /** 祥云横带：页脚平面一装饰。 */
   cloudBand: "/assets/festival/cloud-band.webp",

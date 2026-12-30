@@ -1,14 +1,16 @@
 /* ==========================================================================
- * 波 P131 · 新年主题（丁未羊年）—— EVO 皮肤之上的装饰层
+ * 波 P131 + P132 · 新年主题（丁未羊年）—— EVO 皮肤之上的装饰层
  * --------------------------------------------------------------------------
  * 闸：<html data-skin="evo" data-festival="new-year">
  *   （preferences.applyFestival 写入；总闸是后台设计设置的 festival.newYear，
  *    组件侧用 lib/festival.ts 的 useNewYear() 拿同一个闸）。
  *
  * 原则：叠加不重构。EVO 的三平面、token、斜切、0 圆角一律不动，
- * 节日层只添两样东西——
+ * 节日层只添东西——
  *   1. 红金两个节日色 token（--festival-*），EVO 蓝保持主 accent 不变；
- *   2.  handful 张装饰图（灯笼 / 双人组 / 福印 / 羊章 / 祥云）与它们的定位。
+ *   2. 装饰素材（异国破晓画风的喜羊羊 / 灰太狼 + 灯笼串 / 单灯 / 爆竹 /
+ *      梅枝 / 窗花 / 福印 / 羊章 / 祥云）与它们的定位；
+ *   3. 首屏烟花画布（FireworksCanvas，canvas 粒子，定位归这里）。
  * 所有选择器都挂在 data-festival 属性下面：属性一摘，整层消失，零残留。
  * ========================================================================== */
 
@@ -45,8 +47,11 @@
 }
 
 /* --------------------------------------------------------------------------
- * 顶栏灯笼：容器 fixed 铺满、垫在 header（z-40）之下；灯笼从 header 下沿
- * 垂下来，滚动时从毛玻璃后面穿过去。右灯镜像 + 反相摆动，两盏不同步。
+ * 顶栏装饰层：容器 fixed 铺满、垫在 header（z-40）之下。
+ * P132 三件套：
+ *  - 灯笼串（五连横挂）从顶部通栏垂下，压在 header 下沿，整串微幅摆荡；
+ *  - 左右各一盏单灯，从 header 下沿垂下来，滚动时从毛玻璃后面穿过去；
+ *    右灯镜像 + 反相摆动，两盏不同步。
  * -------------------------------------------------------------------------- */
 .festival-decor {
   position: fixed;
@@ -56,19 +61,35 @@
   pointer-events: none;
 }
 
+.festival-decor-string {
+  position: absolute;
+  top: 26px; /* 吊绳起点埋进 header 下沿，像挂在门楣上 */
+  left: 42%; /* 略偏左：标题在左边，串别压到右侧数据面板 */
+  width: min(32rem, 54vw);
+  transform: translateX(-50%);
+}
+
+.festival-decor-string img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transform-origin: 50% 0;
+  animation: festival-sway-soft 8.5s ease-in-out infinite;
+}
+
 .festival-lantern {
   position: absolute;
-  top: 58px; /* header 高 64px：吊绳起点压进 header 下沿 6px，像挂在栏杆上 */
+  top: 58px; /* header 高 64px：吊环起点压进 header 下沿 6px，像挂在栏杆上 */
 }
 
 .festival-lantern-left {
-  left: 18px;
-  width: 128px;
+  left: 16px;
+  width: 92px;
 }
 
 .festival-lantern-right {
-  right: 18px;
-  width: 100px;
+  right: 16px;
+  width: 78px;
   transform: scaleX(-1); /* 镜像放在容器上，内层 img 的摆动动画才不会被翻转抵消 */
 }
 
@@ -94,14 +115,29 @@
   }
 }
 
-/* 窄屏只留右边一盏，收窄不挡内容。 */
+/* 灯笼串用更缓的摆幅：五盏灯一起晃太闹。 */
+@keyframes festival-sway-soft {
+  0%,
+  100% {
+    transform: rotate(-0.45deg);
+  }
+  50% {
+    transform: rotate(0.55deg);
+  }
+}
+
+/* 窄屏：串收窄，左灯让位。 */
 @media (max-width: 1023px) {
+  .festival-decor-string {
+    top: 28px;
+    width: min(24rem, 62vw);
+  }
   .festival-lantern-left {
     display: none;
   }
   .festival-lantern-right {
     top: 56px;
-    width: 76px;
+    width: 64px;
   }
 }
 
@@ -118,20 +154,92 @@
 }
 
 /* --------------------------------------------------------------------------
- * 首屏：平面一右下角双人组 + 「丁未羊年」角标 chip
+ * 首屏平面一 · 节日舞台（波 P132 重排）：
+ *   烟花画布垫底 → 窗花右上角慢转 → 灯笼串挂顶 → 梅枝左下角 →
+ *   灰太狼（后）→ 喜羊羊（前）→ 「丁未羊年」角标 chip。
+ * 全部 pointer-events:none，aria-hidden，纯装饰。
  * -------------------------------------------------------------------------- */
-.festival-hero-art {
+.festival-fireworks {
   position: absolute;
-  right: -12px;
-  bottom: -10px;
-  width: min(24rem, 46%);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.festival-hero-papercut {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 2; /* 压在灯笼串上面：红窗花搭红灯笼，分层不出戏 */
+  width: 7rem;
+  opacity: 0.85;
+  pointer-events: none;
+  user-select: none;
+  animation: festival-spin 90s linear infinite;
+}
+
+@keyframes festival-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.festival-hero-plum {
+  position: absolute;
+  left: -26px;
+  bottom: -18px;
+  width: min(14rem, 30%);
+  opacity: 0.92;
   pointer-events: none;
   user-select: none;
 }
 
+.festival-hero-wolf {
+  position: absolute;
+  right: 27%;
+  bottom: -6px;
+  width: min(12.5rem, 25%);
+  pointer-events: none;
+  user-select: none;
+  animation: festival-bob 4.8s ease-in-out infinite;
+}
+
+.festival-hero-goat {
+  position: absolute;
+  right: 1.5%;
+  bottom: -10px;
+  width: min(19rem, 38%);
+  pointer-events: none;
+  user-select: none;
+  animation: festival-bob 4.2s ease-in-out infinite;
+  animation-delay: -1.6s;
+}
+
+/* 角色呼吸浮动：幅度 6px，慢，不抢 hud-grid 的戏。 */
+@keyframes festival-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
 @media (max-width: 1023px) {
-  .festival-hero-art {
-    display: none; /* 平面一在 <lg 时全宽变矮，图会压到 CTA 上——小屏让位 */
+  /* 平面一 <lg 全宽变矮：只留羊 + 烟花 + 窗花，狼 / 梅枝让位。 */
+  .festival-hero-wolf,
+  .festival-hero-plum {
+    display: none;
+  }
+  .festival-hero-goat {
+    width: min(11rem, 34%);
+    right: 0;
+  }
+  .festival-hero-papercut {
+    width: 4.5rem;
+    opacity: 0.55;
   }
 }
 
@@ -172,12 +280,13 @@
 }
 
 /* --------------------------------------------------------------------------
- * 开场幕布：左右上角灯笼 + 左下角福印（幕布是 fixed 全屏容器，绝对定位即可）
+ * 开场幕布：左右上角单灯 + 左下角福印 + 右下角爆竹 + 烟花画布垫底
+ * （幕布是 fixed 全屏容器，绝对定位即可）
  * -------------------------------------------------------------------------- */
 .festival-curtain-lantern {
   position: absolute;
   top: -6px;
-  width: 118px;
+  width: 104px;
   pointer-events: none;
 }
 
@@ -212,12 +321,33 @@
   pointer-events: none;
 }
 
+/* 爆竹：右下角，跟福印对角呼应；摆幅比灯笼大一点，像刚响完在晃。 */
+.festival-curtain-crackers {
+  position: absolute;
+  right: 4.5%;
+  bottom: 6%;
+  width: 96px;
+  pointer-events: none;
+}
+
+.festival-curtain-crackers img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transform-origin: 50% 0;
+  animation: festival-sway 4.6s ease-in-out infinite;
+  animation-delay: -1.2s;
+}
+
 @media (max-width: 640px) {
   .festival-curtain-lantern {
-    width: 72px;
+    width: 68px;
   }
   .festival-curtain-seal {
     width: 60px;
+  }
+  .festival-curtain-crackers {
+    width: 64px;
   }
 }
 
@@ -232,11 +362,19 @@
 }
 
 /* --------------------------------------------------------------------------
- * 减弱动效：灯笼与幕布灯笼全部停摆（全站 reduced-motion 大闸之外的点名兜底）
+ * 减弱动效：灯笼 / 串 / 窗花 / 角色浮动 / 爆竹全部停摆
+ * （全站 reduced-motion 大闸之外的点名兜底；烟花画布在 JS 里闸掉）
  * -------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   .festival-lantern img,
-  .festival-curtain-lantern img {
+  .festival-decor-string img,
+  .festival-curtain-lantern img,
+  .festival-curtain-crackers img {
+    animation: none !important;
+  }
+  .festival-hero-papercut,
+  .festival-hero-goat,
+  .festival-hero-wolf {
     animation: none !important;
   }
 }

@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { useBrand } from "@/lib/brand";
 import { FESTIVAL_ASSETS, useNewYear } from "@/lib/festival";
+import { FireworksCanvas } from "@/components/festival/FireworksCanvas";
 
 /** 本次会话已播放过 → 标记写进 sessionStorage。 */
 const SESSION_KEY = "apexnexus.curtain.shown";
@@ -139,16 +140,20 @@ export function WelcomeCurtain() {
             <div className="absolute inset-x-0 top-1/2 h-px bg-gradient-to-r from-transparent via-ember/50 to-transparent" />
           </div>
 
-          {/* 波 P131：新年主题装饰——两上角灯笼 + 左下角福印，全部 pointer-events: none。 */}
+          {/* 波 P132：新年主题装饰——两上角单灯 + 左下福印 + 右下爆竹 + 烟花画布。 */}
           {festival ? (
             <div aria-hidden className="pointer-events-none absolute inset-0">
+              <FireworksCanvas className="absolute inset-0 h-full w-full opacity-70" />
               <div className="festival-curtain-lantern festival-curtain-lantern-left">
-                <img src={FESTIVAL_ASSETS.lanternPair} alt="" />
+                <img src={FESTIVAL_ASSETS.lanternSingle} alt="" />
               </div>
               <div className="festival-curtain-lantern festival-curtain-lantern-right">
-                <img src={FESTIVAL_ASSETS.lanternPair} alt="" />
+                <img src={FESTIVAL_ASSETS.lanternSingle} alt="" />
               </div>
               <img src={FESTIVAL_ASSETS.fuSeal} alt="" className="festival-curtain-seal" />
+              <div className="festival-curtain-crackers">
+                <img src={FESTIVAL_ASSETS.firecrackers} alt="" />
+              </div>
             </div>
           ) : null}
 

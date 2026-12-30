@@ -35,6 +35,7 @@ import {
 import { api, qk } from "@/lib/api";
 import { entrySlots } from "@/lib/entry_slots";
 import { FESTIVAL_ASSETS, useNewYear } from "@/lib/festival";
+import { FireworksCanvas } from "@/components/festival/FireworksCanvas";
 import {
   countdown,
   formatDateTime,
@@ -226,14 +227,41 @@ function EvoHero({ live }: { live: LiveProps }) {
           <div className="evo-plane-ink evo-slant-right relative col-span-12 overflow-hidden px-5 py-10 sm:px-8 lg:col-span-7 lg:border-r lg:border-line/70 lg:px-10 lg:py-12 [--evo-bevel:22px]">
             <div className="hud-grid absolute inset-0 opacity-20 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
             {festival ? (
-              <img
-                src={FESTIVAL_ASSETS.heroDuo}
-                alt=""
-                aria-hidden
-                className="festival-hero-art"
-                loading="lazy"
-                decoding="async"
-              />
+              <>
+                <FireworksCanvas className="festival-fireworks" />
+                <img
+                  src={FESTIVAL_ASSETS.papercutSheep}
+                  alt=""
+                  aria-hidden
+                  className="festival-hero-papercut"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <img
+                  src={FESTIVAL_ASSETS.plumBranch}
+                  alt=""
+                  aria-hidden
+                  className="festival-hero-plum"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <img
+                  src={FESTIVAL_ASSETS.bigBigWolf}
+                  alt=""
+                  aria-hidden
+                  className="festival-hero-wolf"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <img
+                  src={FESTIVAL_ASSETS.pleasantGoat}
+                  alt=""
+                  aria-hidden
+                  className="festival-hero-goat"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </>
             ) : null}
             <div className="relative">
               <div className="flex flex-wrap items-center gap-3 font-mono text-[12px] uppercase tracking-[0.3em] text-ember">
