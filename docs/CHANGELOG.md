@@ -1,5 +1,14 @@
 # ApexNexus 更新记录
 
+## v35.36.1 — 波 P135.2：自毁 service worker + 构建戳 + 容器清账（2026-12-30）
+
+PATCH：用户端连续三波「看不到新素材」的终局排查——服务器侧全链路验明正身（容器 = dist = curl 入口 `index-D7GhTpfw.js`，交付字节里 `94%` 四盏灯确认），用户浏览器拿到的还是 P133-P135 时代的五盏 bundle。变量只剩浏览器持久状态。
+
+- **SPA fallback 掩护**：`/sw.js` 探测回 200，实为 `try_files` 回退到 index.html（Content-Type text/html 7909B）——若浏览器里有旧构建时代的 SW 注册，更新检查拿到 HTML 解析失败 → 更新报错 → **旧注册带 precache 永远活着**，每次导航喂旧 index.html。
+- **自毁 sw.js**（`public/sw.js` 进仓）：install 即 skipWaiting；activate 删光全部 Cache Storage + `registration.unregister()` + clients 认领重导航。有旧注册 → 更新检查拿到真 JS 字节 → 触发更新 → 自毁；没有注册 → 纯死文件。
+- **构建戳**：index.html 加 `<meta name="build" content="p135.2">`，控制台一行 `document.querySelector('meta[name=build]')?.content` 验明浏览器手里是哪版。
+- **容器清账**：50x.html + 两个 .br sidecar 退役（docker cp 只加不删的历史堆积）；index.html 7909 → 8110 字节，ETag 必变。
+
 ## v35.36.0 — 波 P135.1：灯笼串删中灯 + 摆幅加大 + 全页烟花层（2026-12-30）
 
 MINOR：用户三问——中间灯笼删掉、左右摇摆在哪、背景烟花在哪。三答全修。
