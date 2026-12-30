@@ -94,11 +94,22 @@
 @keyframes festival-sway-lamp {
   0%,
   100% {
-    transform: rotate(-2.2deg);
+    transform: rotate(-4.6deg);
   }
   50% {
-    transform: rotate(2.4deg);
+    transform: rotate(5.2deg);
   }
+}
+
+/* 全页烟花层（P135）：fixed 全屏、screen 混合压暗底，低密度稀疏炸。
+   z-2 压在平面之上、header（40）与装饰层（30）之下。 */
+.festival-fireworks-page {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: 0.6;
 }
 
 .festival-lantern {
@@ -129,14 +140,14 @@
   animation-delay: -2.8s;
 }
 
-/* 侧灯 / 幕布灯的大摆幅（整只灯一起晃）与串灯小摆幅分开。 */
+/* 侧灯 / 幕布灯的大摆幅（整只灯一起晃）与串灯摆幅分开。 */
 @keyframes festival-sway {
   0%,
   100% {
-    transform: rotate(-1.4deg);
+    transform: rotate(-2.6deg);
   }
   50% {
-    transform: rotate(1.6deg);
+    transform: rotate(3deg);
   }
 }
 

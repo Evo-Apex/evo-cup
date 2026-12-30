@@ -47,7 +47,7 @@ interface Mote {
   size: number;
 }
 
-export function FireworksCanvas({ className }: { className?: string }) {
+export function FireworksCanvas({ className, sparse }: { className?: string; sparse?: boolean }) {
   const festival = useNewYear();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -90,7 +90,7 @@ export function FireworksCanvas({ className }: { className?: string }) {
     const burst = () => {
       const cx = (0.12 + Math.random() * 0.76) * width;
       const cy = (0.1 + Math.random() * 0.52) * height;
-      const count = 32 + Math.floor(Math.random() * 26);
+      const count = sparse ? 22 + Math.floor(Math.random() * 16) : 32 + Math.floor(Math.random() * 26);
       const primary = BURST_COLORS[Math.floor(Math.random() * BURST_COLORS.length)];
       const secondary = BURST_COLORS[Math.floor(Math.random() * BURST_COLORS.length)];
       const power = 1.8 + Math.random() * 1.9;
@@ -119,7 +119,7 @@ export function FireworksCanvas({ className }: { className?: string }) {
       last = now;
       if (now >= nextBurst && sparks.length < 420) {
         burst();
-        nextBurst = now + 1000 + Math.random() * 1500;
+        nextBurst = now + (sparse ? 2400 + Math.random() * 2600 : 1000 + Math.random() * 1500);
       }
 
       ctx.clearRect(0, 0, width, height);
@@ -192,7 +192,7 @@ export function FireworksCanvas({ className }: { className?: string }) {
       observer.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [festival]);
+  }, [festival, sparse]);
 
   if (!festival) return null;
   return <canvas ref={canvasRef} aria-hidden className={className} />;
