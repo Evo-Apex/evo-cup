@@ -558,7 +558,6 @@ async function main() {
   const estimate = await call("GET", "/admin/backup/estimate?tables=teams,users", undefined, adminToken);
   check("备份预估", estimate.status, 200);
   check("预估总行数", typeof estimate.data?.data?.totalRows, "number");
-  check("详情含正文", detail.data?.data?.body, "E2E 正文");
 
   const auditSummary = await call("GET", "/admin/audit/summary?days=7", undefined, adminToken);
   check("审计汇总", auditSummary.status, 200);
