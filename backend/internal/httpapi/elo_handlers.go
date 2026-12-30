@@ -205,3 +205,54 @@ func (h *eloHandler) reviewClaim(c *gin.Context) {
 	}
 	h.claims(c)
 }
+
+// —— 波 P139 删队重排：预览 → 确认 → 版本 → 回滚 ——
+
+func (h *eloHandler) reflowPreview(c *gin.Context) {
+	var in service.ReflowInput
+	if !bindJSON(c, &in) {
+		return
+	}
+	out, err := h.svc.PreviewEloReflow(currentUser(c), in)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, gin.H{"preview": out})
+}
+
+func (h *eloHandler) reflowApply(c *gin.Context) {
+	var in service.ReflowInput
+	if !bindJSON(c, &in) {
+		return
+	}
+	preview, version, err := h.svc.ApplyEloReflow(currentUser(c), in)
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusCreated, gin.H{"preview": preview, "version": version})
+}
+
+func (h *eloHandler) reflowVersions(c *gin.Context) {
+	rows, err := h.svc.EloReflowVersions(c.Query("tournamentId"))
+	if err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, gin.H{"items": rows})
+}
+
+func (h *eloHandler) reflowRollback(c *gin.Context) {
+	var in struct {
+		VersionID string `json:"versionId"`
+	}
+	if !bindJSON(c, &in) {
+		return
+	}
+	if err := h.svc.RollbackEloReflow(currentUser(c), in.VersionID); err != nil {
+		respondError(c, err)
+		return
+	}
+	respondOK(c, http.StatusOK, gin.H{"ok": true})
+}

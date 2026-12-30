@@ -154,6 +154,10 @@ func Migrate(db *gorm.DB) error {
 	if err := db.AutoMigrate(&model.EloSetting{}); err != nil {
 		return err
 	}
+	// 波 P139：删队重排版本表（原始 CSV + 规则快照 + 核对 + ELO 差异 + 回滚锚）。
+	if err := db.AutoMigrate(&model.EloReflowVersion{}); err != nil {
+		return err
+	}
 	// 波 P110：选手截图预审三表（结果 / 人工判决 / 拉取密钥）。
 	if err := db.AutoMigrate(model.PreauditModels()...); err != nil {
 		return err

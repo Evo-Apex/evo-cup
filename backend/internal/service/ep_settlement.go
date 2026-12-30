@@ -231,8 +231,10 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool, waived []
 	if event.Mode != model.ModeBattleRoyale {
 		p.Issues = append(p.Issues, EPIssue{Text: "目前仅支持大逃杀赛果"})
 	}
+	// 波 P139：一场可能留着退役的旧导入行（删队重排的版本锚）——
+	// 先捞 final 的那行，别让 EP 核验认到退役行头上。
 	var imp model.OverstatImport
-	if err := tx.Where("tournament_id = ?", event.ID).Limit(1).Find(&imp).Error; err != nil {
+	if err := tx.Where("tournament_id = ?", event.ID).Order("final DESC, created_at DESC").Limit(1).Find(&imp).Error; err != nil {
 		return nil, err
 	}
 	if !imp.Final || imp.Data == nil || imp.Data.Played <= 0 {

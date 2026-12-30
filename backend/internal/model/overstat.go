@@ -1,6 +1,8 @@
 package model
 
 import (
+	"database/sql/driver"
+	"encoding/json"
 	"time"
 
 	"github.com/YtMour/ApexNexus/backend/internal/overstat"
@@ -68,4 +70,101 @@ type EloAdjustment struct {
 	Reason     string    `gorm:"size:200;not null" json:"reason"`
 	CreatedBy  string    `gorm:"type:uuid;default:null" json:"createdBy"`
 	CreatedAt  time.Time `gorm:"index" json:"createdAt"`
+}
+
+// —— 波 P139 删队重排：取消资格 + 逐局递补 + 版本保留 ——
+
+// ReflowSourceFile 是一次上传里的一份 CSV 原文——原始数据按版本留着。
+type ReflowSourceFile struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
+// ReflowAuditRow 逐局核对的一行（老名次 → 新名次、击杀、老分、新分、分差）。
+type ReflowAuditRow struct {
+	Game     int    `json:"game"`
+	Team     string `json:"team"`
+	OldPlace int    `json:"oldPlace"`
+	NewPlace int    `json:"newPlace"`
+	Kills    int    `json:"kills"`
+	OldScore int    `json:"oldScore"`
+	NewScore int    `json:"newScore"`
+	Delta    int    `json:"delta"`
+}
+
+// ReflowTeamSummary 队伍核对的一行。
+type ReflowTeamSummary struct {
+	Team     string `json:"team"`
+	OldScore int    `json:"oldScore"`
+	NewScore int    `json:"newScore"`
+	Kills    int    `json:"kills"`
+	Ranks    []int  `json:"ranks"`
+}
+
+// ReflowEloDiffRow 一次结算里一名选手的 ELO 变动。
+type ReflowEloDiffRow struct {
+	OverstatID string  `json:"overstatId"`
+	Name       string  `json:"name"`
+	Team       string  `json:"team"`
+	Before     float64 `json:"before"`
+	Delta      float64 `json:"delta"`
+	After      float64 `json:"after"`
+}
+
+// OrderList 是逐局名次清单：每局按原始名次升序的队名（空位 = 被删队占的名次）。
+type OrderList [][]string
+
+// MarshalJSON nil 给空数组，别让前端调 .length 炸页。
+func (o OrderList) MarshalJSON() ([]byte, error) {
+	if o == nil {
+		return []byte("[]"), nil
+	}
+	return json.Marshal([][]string(o))
+}
+
+func (o OrderList) Value() (driver.Value, error) {
+	if o == nil {
+		return "[]", nil
+	}
+	return json.Marshal(o)
+}
+
+func (o *OrderList) Scan(src any) error {
+	var raw []byte
+	switch v := src.(type) {
+	case []byte:
+		raw = v
+	case string:
+		raw = []byte(v)
+	}
+	if len(raw) == 0 {
+		return nil
+	}
+	return json.Unmarshal(raw, o)
+}
+
+// EloReflowVersion 是一次删队重排的完整版本：原始 CSV、规则快照、名次清单、
+// 逐局/队伍核对、结算 ELO 差异全留底；回滚靠它和退役的旧导入行。
+type EloReflowVersion struct {
+	ID           string    `gorm:"type:uuid;primaryKey" json:"id"`
+	TournamentID string    `gorm:"type:uuid;index" json:"tournamentId"`
+	ImportID     string    `gorm:"type:uuid" json:"importId"`
+	// PrevImportID 是被这版退役的旧导入行——回滚就是把它请回来。
+	PrevImportID string    `gorm:"type:uuid;default:null" json:"prevImportId"`
+	Label        string    `gorm:"size:120" json:"label"`
+	BatchHash    string    `gorm:"size:64;index" json:"batchHash"`
+	Mode         string    `gorm:"size:24;not null;default:reflow" json:"mode"`
+	DQTeams      StringList `gorm:"type:jsonb" json:"dqTeams"`
+	Orders       OrderList  `gorm:"type:jsonb" json:"orders"`
+	OrderHash    string     `gorm:"size:64" json:"orderHash"`
+	SourceFiles  []ReflowSourceFile `gorm:"serializer:json;type:jsonb" json:"-"`
+	Audit        []ReflowAuditRow   `gorm:"serializer:json;type:jsonb" json:"audit"`
+	Summary      []ReflowTeamSummary `gorm:"serializer:json;type:jsonb" json:"summary"`
+	EloDiff      []ReflowEloDiffRow `gorm:"serializer:json;type:jsonb" json:"-"`
+	// Affected 是结算时已排在后面的已结算导入——全时间线重放自动带上，这里记名字给管理员看。
+	Affected StringList `gorm:"type:jsonb" json:"affected"`
+	// Status：applied 已结算 / rolled-back 被回滚。
+	Status     string    `gorm:"size:24;not null;index" json:"status"`
+	CreatedBy  string    `gorm:"type:uuid;default:null" json:"createdBy"`
+	CreatedAt  time.Time `json:"createdAt"`
 }

@@ -8,6 +8,7 @@ import { HistoryPanel } from "../components/elo/HistoryPanel";
 import { ImportPanel } from "../components/elo/ImportPanel";
 import { ParamsPanel } from "../components/elo/ParamsPanel";
 import { PlayersPanel } from "../components/elo/PlayersPanel";
+import { ReflowPanel } from "../components/elo/ReflowPanel";
 
 /** 后台「ELO 和赛果」：导入 Overstat 的赛果、看加减分和撤销、绑定账号和手动改分。 */
 export default function EloPage() {
@@ -20,12 +21,16 @@ export default function EloPage() {
       <Tabs value={tab} onValueChange={setTab} defaultValue="import">
         <TabsList>
           <TabsTrigger value="import">导入赛果</TabsTrigger>
+          <TabsTrigger value="reflow">删队重排</TabsTrigger>
           <TabsTrigger value="history">已导入的比赛</TabsTrigger>
           <TabsTrigger value="players">选手分数</TabsTrigger>
           <TabsTrigger value="params">参数</TabsTrigger>
         </TabsList>
         <TabsContent value="import" className="mt-4">
           <ImportPanel target={params.get("tournament") ?? ""} onDone={() => setTab("history")} />
+        </TabsContent>
+        <TabsContent value="reflow" className="mt-4">
+          <ReflowPanel target={params.get("tournament") ?? ""} />
         </TabsContent>
         <TabsContent value="history" className="mt-4">
           <HistoryPanel />

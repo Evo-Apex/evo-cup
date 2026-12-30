@@ -44,6 +44,9 @@ type OverstatImportInput struct {
 	// 没写到的由系统按名字去对。
 	Teams   map[string]string `json:"teams"`
 	Players map[string]string `json:"players"`
+	// Reflow 波 P139：非 nil 时 Parse 之后跑删队重排引擎，整条链
+	// （预览 / 确认 / 积分榜 / ELO）吃重排后的 Match。
+	Reflow *ReflowRequest `json:"reflow,omitempty"`
 }
 
 // OverstatMember 是可以绑的一个账号。
@@ -110,6 +113,8 @@ type overstatPlan struct {
 	binding    map[string]string // 这场每个人绑的账号，空字符串是不绑
 	standings  bool              // 要不要更新积分榜
 	options    map[string]OverstatTeamOption
+	// reflow 波 P139：入参带 Reflow 且解析出逐局数据时的重排产出。
+	reflow *ReflowResult
 }
 
 // PreviewOverstatImport 只算不写。
@@ -142,6 +147,15 @@ func (s *Service) planOverstatImport(in OverstatImportInput) (*overstatPlan, err
 	}
 	if err != nil {
 		return nil, err
+	}
+	// 波 P139：删队重排——解析完逐局数据先过引擎，后面全链吃重排结果。
+	if in.Reflow != nil && len(match.Games) > 0 {
+		res, rerr := ReflowMatch(match, *in.Reflow)
+		if rerr != nil {
+			return nil, BadRequest("%s", rerr)
+		}
+		plan.reflow = res
+		match = res.Match
 	}
 	plan.record.Data, plan.record.Final, plan.record.Fingerprint = match, in.Final, overstatFingerprint(match)
 	view.Played, view.HasGames = match.Played, len(match.Games) > 0

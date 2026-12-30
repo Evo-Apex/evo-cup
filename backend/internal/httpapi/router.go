@@ -363,6 +363,11 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.POST("/elo/imports", elo.confirm)
 	admin.GET("/elo/imports/:id", elo.detail)
 	admin.DELETE("/elo/imports/:id", elo.undo)
+	// 波 P139：删队重排——预览 / 确认 / 版本 / 回滚。
+	admin.GET("/elo/reflow/versions", elo.reflowVersions)
+	admin.POST("/elo/reflow/preview", elo.reflowPreview)
+	admin.POST("/elo/reflow/apply", elo.reflowApply)
+	admin.POST("/elo/reflow/rollback", elo.reflowRollback)
 	admin.GET("/elo/ledger.csv", elo.ledger)
 	admin.GET("/elo/players", elo.players)
 	admin.PATCH("/elo/players/:id", elo.bind)
