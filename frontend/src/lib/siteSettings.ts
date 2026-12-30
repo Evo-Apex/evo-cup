@@ -26,6 +26,11 @@ export interface SiteSettings {
   cupEnabled: boolean;
   /** 杯赛可见角色白名单；空 = 全员可见（开关打开时）。 */
   cupRoles: string[];
+  /**
+   * 新年主题总闸（波 P131 丁未羊年）：后台设计设置控制，只作用于 evo 皮肤；
+   * 缺键 = false（收起）——与杯赛闸同一条「新键缺省最保守」惯例。
+   */
+  newYearEnabled: boolean;
 }
 
 /** 回落值必须永远是「最保守」的那套：不认域名、不锁皮肤、不屏蔽、默认交给前端。 */
@@ -37,6 +42,7 @@ const EMPTY_SETTINGS: SiteSettings = {
   roleAccess: {},
   cupEnabled: false,
   cupRoles: [],
+  newYearEnabled: false,
 };
 
 /**
@@ -51,6 +57,23 @@ export function cupVisible(role?: string | null): boolean {
 
 /** 全站请求都走 /api 前缀（见 lib/api.ts）。这是公开接口，不带登录态。 */
 const SETTINGS_PATH = "/api/public/settings";
+
+/**
+ * 新年主题本地预览闸（波 P131）：localStorage 写 "true" 强制开启，不写库。
+ * 后台还没合入 / 想先目检装饰层时用；放在这里是因为 preferences 与 festival
+ * 两处都要读它，而这两个模块互相 import——挂第三方会绕成环。
+ */
+export const FESTIVAL_PREVIEW_KEY = "apexnexus.festivalPreview";
+
+/** 预览闸是否打开（localStorage 脏 / 隐私模式抛错一律按关）。 */
+export function festivalPreviewForced(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(FESTIVAL_PREVIEW_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * 启动等待上限。设置决定首屏皮肤，值得等一下，但不能无限等：
@@ -154,6 +177,10 @@ interface RawSiteSettings {
   cup_enabled?: unknown;
   cupRoles?: unknown;
   cup_roles?: unknown;
+  newYearEnabled?: unknown;
+  new_year_enabled?: unknown;
+  newYear?: unknown;
+  new_year?: unknown;
   /** 统一响应信封 {data: ...}（见后端 respond.go）。 */
   data?: unknown;
 }
@@ -178,6 +205,7 @@ function readSiteSettings(payload: unknown): SiteSettings {
     roleAccess: readRoleAccess(inner.roleAccess ?? inner.role_access),
     cupEnabled: readBool(inner.cupEnabled ?? inner.cup_enabled),
     cupRoles: readRoleList(inner.cupRoles ?? inner.cup_roles),
+    newYearEnabled: readBool(inner.newYearEnabled ?? inner.new_year_enabled ?? inner.newYear ?? inner.new_year),
   };
 }
 

@@ -156,6 +156,60 @@ func TestAdminSettingsRequiresSettingsManage(t *testing.T) {
 	}
 }
 
+// TestFestivalNewYearSettings 走新年主题总闸（波 P131 丁未羊年）的读写口径：
+// 读路径只认字面 "true"（与杯赛闸同款），写路径「没传 = 不动」与权限闸。
+func TestFestivalNewYearSettings(t *testing.T) {
+	// 读路径：显式 "true" 才亮；大写 TRUE 与杯赛闸同口径按关（row.Value == "true"）。
+	on := settingsFromRows([]model.Setting{setting(SettingFestivalNewYear, "true")})
+	if !on.NewYearEnabled {
+		t.Fatal("festival.newYear=true 应投影为开启")
+	}
+	if off := settingsFromRows([]model.Setting{setting(SettingFestivalNewYear, "TRUE")}); off.NewYearEnabled {
+		t.Fatal("大写 TRUE 应按关处理（与 cup.enabled 同口径）")
+	}
+	if missing := settingsFromRows(nil); missing.NewYearEnabled {
+		t.Fatal("缺键应默认关（新键缺省最保守）")
+	}
+
+	// JSON 形状：公开投影必须带 newYearEnabled。
+	raw, err := json.Marshal(on)
+	if err != nil {
+		t.Fatalf("序列化失败：%v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		t.Fatalf("反序列化失败：%v", err)
+	}
+	if value, ok := decoded["newYearEnabled"]; !ok || value != true {
+		t.Fatalf("响应缺 newYearEnabled 或不为 true：%s", raw)
+	}
+
+	// 写路径：nil actor 401、玩家 403、管理员空输入 400、过闸没接库 503。
+	svc := New(nil, nil, nil, "festival-newyear")
+	admin := &model.User{ID: "u3", Role: model.RoleAdmin}
+
+	if _, err := svc.UpdateThemeSettings(nil, ThemeSettingsInput{NewYearEnabled: boolPtr(true)}); err == nil {
+		t.Fatal("nil actor 应报错")
+	} else if appErr := mustAppError(t, err); appErr.Status != http.StatusUnauthorized {
+		t.Fatalf("nil actor 应回 401，got %d", appErr.Status)
+	}
+	if _, err := svc.UpdateThemeSettings(&model.User{ID: "u1", Role: model.RolePlayer}, ThemeSettingsInput{NewYearEnabled: boolPtr(true)}); err == nil {
+		t.Fatal("玩家应被 theme.manage 闸住")
+	} else if appErr := mustAppError(t, err); appErr.Status != http.StatusForbidden {
+		t.Fatalf("玩家应回 403，got %d", appErr.Status)
+	}
+	if _, err := svc.UpdateThemeSettings(admin, ThemeSettingsInput{}); err == nil {
+		t.Fatal("空输入应回 400")
+	} else if appErr := mustAppError(t, err); appErr.Status != http.StatusBadRequest {
+		t.Fatalf("空输入应回 400，got %d", appErr.Status)
+	}
+	if _, err := svc.UpdateThemeSettings(admin, ThemeSettingsInput{NewYearEnabled: boolPtr(true)}); err == nil {
+		t.Fatal("没接库应报错")
+	} else if appErr := mustAppError(t, err); appErr.Status != http.StatusServiceUnavailable {
+		t.Fatalf("管理员过闸后应回 503（没接库），got %d", appErr.Status)
+	}
+}
+
 // intPtr 造一个 int 指针。
 func intPtr(v int) *int { return &v }
 

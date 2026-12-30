@@ -1,5 +1,16 @@
 # ApexNexus 更新记录
 
+## v35.32.0 — 波 P131：新年主题（丁未羊年）· 设计设置开关 + EVO 节日层（2026-12-30）
+
+MINOR：EVO 皮肤之上叠一层可开关的新年主题——灯笼、喜羊羊与灰太狼双人组、祥云印章、幕布装饰。纯叠加不重构，apex / ember 与世界尽头杯页一点不动。
+
+- **总闸**：设置表 `festival.newYear` → 公开设置 `newYearEnabled`（只有字面 "true" 点亮，与 cupEnabled 同口径）→ 后台设计设置「新年主题 · 丁未羊年」面板。前端 `useNewYear()` + `<html data-festival="new-year">`：preferences 两个调用点写入（applyPreferences 管皮肤切换 / 启动，applySiteSettings 管设置刚落地——皮肤没变也要重挂，否则后台开了闸而用户本来就是 evo 时属性永远挂不上）。
+- **装饰层**：`festival.css` 只认 `data-skin="evo"[data-festival="new-year"]`——顶栏 3px 天头线、两侧灯笼从 header 下沿垂挂（反相摆动；<1024px 只留右盏）、logo 小羊章、首屏「丁未羊年」金框角标 + 平面一右下双人组插画、页脚平面一右下祥云 + 平面三羊年印章、开场幕布两上角灯笼 + 左下福印 + 金字行。5 张 WebP 共 444KB 进 `public/assets/festival/`（gpt-image 生成，process_festival.py 裁边转档）。
+- **杯赛页让位**：AppShell `inCup` 时整层摘除（实测 lanterns / topline / badge / decor 全 0，根属性保留）；EvoFooter 走 `cupPage` 内闸。
+- **预览闸**：localStorage `apexnexus.festivalPreview` = "true" 强制开、不写库。helper 放 siteSettings.ts——festival.ts 与 preferences.ts 都引它，挂任一方都会绕成环。
+- 坑：dev 栈 API 是 GHCR 拉的老镜像没有新键，目检用 `PORT=48881 go run ./cmd/api` 直连容器库（postgres / redis 端口都在宿主机上）；`123` 账号的密码 hash 早被改过，用后端自己的 bcrypt 依赖重置回 .env 的 bootstrap 值。
+- 验证：后端 `TestFestivalNewYearSettings`（读：字面 true 才亮 / "TRUE"→false / 缺键→false；写：nil→401、player→403、admin 空体→400、无库→503）；前端 tsc 零错 + 183 测试全绿 + build 4.9s；dev e2e——面板拨开关 → 保存 → PATCH 落库 → 公开设置回 `newYearEnabled:true`，无预览闸裸访问首页即点亮；目检 10 张截图（幕布 / 首页 / 页脚 / 窄屏 / 后台面板 / 保存 toast / 杯赛页让位）。
+
 ## v35.31.2 — 波 P130.1 修版：奖励 issue 掉进「跳过」复选框（2026-12-30）
 
 - P130.1 给奖励 issue 加了 key=reward_type，但前端按「有没有 key」分流 blocking / waivable——「设为 EP 奖励」按钮没出来，issue 变成「跳过」复选框；勾上也没用：后端 waive 只在 fillRows 的出场问题里消费，第一批 issue（奖励 / 结算 / 导入）不看 waive 集合，预览照旧早退。

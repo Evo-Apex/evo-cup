@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 
 import { cn } from "@/lib/utils";
 import { useBrand } from "@/lib/brand";
+import { FESTIVAL_ASSETS, useNewYear } from "@/lib/festival";
 
 /** 本次会话已播放过 → 标记写进 sessionStorage。 */
 const SESSION_KEY = "apexnexus.curtain.shown";
@@ -74,6 +75,8 @@ function markPlayed() {
 export function WelcomeCurtain() {
   const [visible, setVisible] = useState<boolean>(() => shouldPlayCurtain());
   const profile = useBrand();
+  // 波 P131：新年主题——evo 皮肤 + 总闸开时，幕布加灯笼、福印与金字行；中轴一列不动。
+  const festival = useNewYear();
   const brand = profile.id === "evo-cup"
     ? { ...BRAND, word: profile.name, label: profile.name, bootLine: "initializing " + profile.name, mark: profile.logo }
     : BRAND;
@@ -135,6 +138,19 @@ export function WelcomeCurtain() {
             <div className="scanline absolute inset-0 opacity-60" />
             <div className="absolute inset-x-0 top-1/2 h-px bg-gradient-to-r from-transparent via-ember/50 to-transparent" />
           </div>
+
+          {/* 波 P131：新年主题装饰——两上角灯笼 + 左下角福印，全部 pointer-events: none。 */}
+          {festival ? (
+            <div aria-hidden className="pointer-events-none absolute inset-0">
+              <div className="festival-curtain-lantern festival-curtain-lantern-left">
+                <img src={FESTIVAL_ASSETS.lanternPair} alt="" />
+              </div>
+              <div className="festival-curtain-lantern festival-curtain-lantern-right">
+                <img src={FESTIVAL_ASSETS.lanternPair} alt="" />
+              </div>
+              <img src={FESTIVAL_ASSETS.fuSeal} alt="" className="festival-curtain-seal" />
+            </div>
+          ) : null}
 
           {/* 四角读数 */}
           <div
@@ -199,6 +215,8 @@ export function WelcomeCurtain() {
                 <span className="text-ember">ready</span>
               </div>
             </motion.div>
+
+            {festival ? <div className="festival-curtain-line">丁未羊年 · 新春大吉</div> : null}
           </div>
 
           <button

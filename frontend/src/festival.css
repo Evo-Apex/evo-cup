@@ -1,0 +1,242 @@
+/* ==========================================================================
+ * 波 P131 · 新年主题（丁未羊年）—— EVO 皮肤之上的装饰层
+ * --------------------------------------------------------------------------
+ * 闸：<html data-skin="evo" data-festival="new-year">
+ *   （preferences.applyFestival 写入；总闸是后台设计设置的 festival.newYear，
+ *    组件侧用 lib/festival.ts 的 useNewYear() 拿同一个闸）。
+ *
+ * 原则：叠加不重构。EVO 的三平面、token、斜切、0 圆角一律不动，
+ * 节日层只添两样东西——
+ *   1. 红金两个节日色 token（--festival-*），EVO 蓝保持主 accent 不变；
+ *   2.  handful 张装饰图（灯笼 / 双人组 / 福印 / 羊章 / 祥云）与它们的定位。
+ * 所有选择器都挂在 data-festival 属性下面：属性一摘，整层消失，零残留。
+ * ========================================================================== */
+
+[data-skin="evo"][data-festival="new-year"] {
+  --festival-red: #c8281e;
+  --festival-red-deep: #9e1b14;
+  --festival-gold: #e6b45a;
+  --festival-gold-soft: #f2d398;
+}
+
+/* 选区颜色跟节日走：红底金字的年会感，EVO 蓝选区留给平时。 */
+[data-skin="evo"][data-festival="new-year"] ::selection {
+  background: color-mix(in srgb, var(--festival-red) 68%, transparent);
+}
+
+/* --------------------------------------------------------------------------
+ * 天头线：header 顶端 3px 红金渐变条（AppShell 渲染 .festival-topline）
+ * -------------------------------------------------------------------------- */
+.festival-topline {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 50;
+  height: 3px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    var(--festival-red-deep),
+    var(--festival-red) 28%,
+    var(--festival-gold) 50%,
+    var(--festival-red) 72%,
+    var(--festival-red-deep)
+  );
+}
+
+/* --------------------------------------------------------------------------
+ * 顶栏灯笼：容器 fixed 铺满、垫在 header（z-40）之下；灯笼从 header 下沿
+ * 垂下来，滚动时从毛玻璃后面穿过去。右灯镜像 + 反相摆动，两盏不同步。
+ * -------------------------------------------------------------------------- */
+.festival-decor {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.festival-lantern {
+  position: absolute;
+  top: 58px; /* header 高 64px：吊绳起点压进 header 下沿 6px，像挂在栏杆上 */
+}
+
+.festival-lantern-left {
+  left: 18px;
+  width: 128px;
+}
+
+.festival-lantern-right {
+  right: 18px;
+  width: 100px;
+  transform: scaleX(-1); /* 镜像放在容器上，内层 img 的摆动动画才不会被翻转抵消 */
+}
+
+.festival-lantern img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transform-origin: 50% 0;
+  animation: festival-sway 5.6s ease-in-out infinite;
+}
+
+.festival-lantern-right img {
+  animation-delay: -2.8s;
+}
+
+@keyframes festival-sway {
+  0%,
+  100% {
+    transform: rotate(-1.4deg);
+  }
+  50% {
+    transform: rotate(1.6deg);
+  }
+}
+
+/* 窄屏只留右边一盏，收窄不挡内容。 */
+@media (max-width: 1023px) {
+  .festival-lantern-left {
+    display: none;
+  }
+  .festival-lantern-right {
+    top: 56px;
+    width: 76px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 顶栏字标角标：EVO logo 右下角的小羊章
+ * -------------------------------------------------------------------------- */
+.festival-nav-badge {
+  position: absolute;
+  right: -7px;
+  bottom: -5px;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------------------------
+ * 首屏：平面一右下角双人组 + 「丁未羊年」角标 chip
+ * -------------------------------------------------------------------------- */
+.festival-hero-art {
+  position: absolute;
+  right: -12px;
+  bottom: -10px;
+  width: min(24rem, 46%);
+  pointer-events: none;
+  user-select: none;
+}
+
+@media (max-width: 1023px) {
+  .festival-hero-art {
+    display: none; /* 平面一在 <lg 时全宽变矮，图会压到 CTA 上——小屏让位 */
+  }
+}
+
+.festival-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  border: 1px solid color-mix(in srgb, var(--festival-gold) 55%, transparent);
+  padding: 2px 10px;
+  font-size: 12px;
+  letter-spacing: 0.24em;
+  white-space: nowrap;
+  color: var(--festival-gold);
+}
+
+/* 亮色模式平面一反转成白底：纯金看不清，压深一档并垫一点红底。 */
+[data-skin="evo"][data-festival="new-year"][data-mode="light"] .festival-chip {
+  color: #8a5c10;
+  border-color: color-mix(in srgb, var(--festival-gold) 75%, transparent);
+  background: color-mix(in srgb, var(--festival-gold) 14%, transparent);
+}
+
+/* --------------------------------------------------------------------------
+ * 页脚：平面一（墨面）右下角祥云 + 平面三（蓝面）羊年印章
+ * -------------------------------------------------------------------------- */
+.festival-footer-clouds {
+  position: absolute;
+  right: -30px;
+  bottom: -14px;
+  width: min(26rem, 70%);
+  opacity: 0.4;
+  pointer-events: none;
+  user-select: none;
+}
+
+[data-skin="evo"][data-festival="new-year"][data-mode="light"] .festival-footer-clouds {
+  opacity: 0.55;
+}
+
+/* --------------------------------------------------------------------------
+ * 开场幕布：左右上角灯笼 + 左下角福印（幕布是 fixed 全屏容器，绝对定位即可）
+ * -------------------------------------------------------------------------- */
+.festival-curtain-lantern {
+  position: absolute;
+  top: -6px;
+  width: 118px;
+  pointer-events: none;
+}
+
+.festival-curtain-lantern img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transform-origin: 50% 0;
+  animation: festival-sway 6.4s ease-in-out infinite;
+}
+
+.festival-curtain-lantern-left {
+  left: 4%;
+}
+
+.festival-curtain-lantern-right {
+  right: 4%;
+  transform: scaleX(-1);
+}
+
+.festival-curtain-lantern-right img {
+  animation-delay: -3.2s;
+}
+
+.festival-curtain-seal {
+  position: absolute;
+  left: 5%;
+  bottom: 7%;
+  width: 92px;
+  transform: rotate(-8deg);
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .festival-curtain-lantern {
+    width: 72px;
+  }
+  .festival-curtain-seal {
+    width: 60px;
+  }
+}
+
+/* 幕布金字行：跟在 boot line 下面的「丁未羊年 · 新春大吉」。 */
+.festival-curtain-line {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--festival-gold);
+}
+
+/* --------------------------------------------------------------------------
+ * 减弱动效：灯笼与幕布灯笼全部停摆（全站 reduced-motion 大闸之外的点名兜底）
+ * -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .festival-lantern img,
+  .festival-curtain-lantern img {
+    animation: none !important;
+  }
+}

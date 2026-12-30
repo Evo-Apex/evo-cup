@@ -272,7 +272,7 @@ func (s *Service) PublicSettings() (PublicSettings, error) {
 		return PublicSettings{EVODomains: []string{}}, databaseUnavailable()
 	}
 	var rows []model.Setting
-	if err := s.DB.Where("key IN ?", []string{SettingEVODomains, SettingEVOLock, SettingThemeDefaultSkin, SettingThemeDisabledSkins, SettingThemeRoleAccess, SettingCupEnabled, SettingCupRoles}).
+	if err := s.DB.Where("key IN ?", []string{SettingEVODomains, SettingEVOLock, SettingThemeDefaultSkin, SettingThemeDisabledSkins, SettingThemeRoleAccess, SettingCupEnabled, SettingCupRoles, SettingFestivalNewYear}).
 		Find(&rows).Error; err != nil {
 		return PublicSettings{EVODomains: []string{}}, ErrFromDB(err, "读取站点设置失败")
 	}
@@ -303,6 +303,10 @@ type PublicSettings struct {
 	CupEnabled bool `json:"cupEnabled"`
 	// CupRoles 是杯赛可见角色白名单（与主题矩阵同一份角色键口径）；空 = 全员。
 	CupRoles []string `json:"cupRoles"`
+	// NewYearEnabled 是新年主题总闸（波 P131 丁未羊年）：后台设计设置控制，
+	// 只作用于 evo 皮肤（apex / ember 不挂装饰层）；缺键 = false——
+	// 与杯赛闸同一条「新键缺省最保守」惯例。
+	NewYearEnabled bool `json:"newYearEnabled"`
 }
 
 const (
@@ -322,6 +326,9 @@ const (
 	SettingCupEnabled = "cup.enabled"
 	// SettingCupRoles 是杯赛可见角色白名单（逗号分隔角色键；空 = 全员）。
 	SettingCupRoles = "cup.roles"
+
+	// SettingFestivalNewYear 是新年主题总闸（"true" / "false"，波 P131 丁未羊年）。
+	SettingFestivalNewYear = "festival.newYear"
 
 	// evoDomainMaxCount 是域名列表上限。
 	//
@@ -360,6 +367,8 @@ func settingsFromRows(rows []model.Setting) PublicSettings {
 			out.CupEnabled = row.Value == "true"
 		case SettingCupRoles:
 			out.CupRoles = parseCupRoles(row.Value)
+		case SettingFestivalNewYear:
+			out.NewYearEnabled = row.Value == "true"
 		}
 	}
 	return out
@@ -464,18 +473,21 @@ type ThemeSettingsView struct {
 	// CupEnabled / CupRoles 是世界尽头杯测试闸（波 P118.1）：设计设置页直接编辑。
 	CupEnabled bool     `json:"cupEnabled"`
 	CupRoles   []string `json:"cupRoles"`
+	// NewYearEnabled 是新年主题总闸（波 P131）：设计设置页直接编辑，只对 evo 皮肤生效。
+	NewYearEnabled bool `json:"newYearEnabled"`
 }
 
 // ThemeSettingsInput 是 UpdateThemeSettings 的入参。
 // 全指针语义与 SettingsInput 一致：没传 = 不动，传了零值才是真改。
 type ThemeSettingsInput struct {
-	DefaultSkin   *string
-	DisabledSkins *[]string
-	EVODomains    *[]string
-	EVOLock       *bool
-	RoleAccess    *map[string][]string
-	CupEnabled    *bool
-	CupRoles      *[]string
+	DefaultSkin    *string
+	DisabledSkins  *[]string
+	EVODomains     *[]string
+	EVOLock        *bool
+	RoleAccess     *map[string][]string
+	CupEnabled     *bool
+	CupRoles       *[]string
+	NewYearEnabled *bool
 }
 
 // themeSkins 是皮肤白名单：与前端 preferences.ts 的 ALL_SKINS 同一份口径。
@@ -499,19 +511,20 @@ func (s *Service) themeSettings() (ThemeSettingsView, error) {
 	var rows []model.Setting
 	if err := s.DB.Where("key IN ?", []string{
 		SettingEVODomains, SettingEVOLock, SettingThemeDefaultSkin, SettingThemeDisabledSkins, SettingThemeRoleAccess,
-		SettingCupEnabled, SettingCupRoles,
+		SettingCupEnabled, SettingCupRoles, SettingFestivalNewYear,
 	}).Find(&rows).Error; err != nil {
 		return empty, ErrFromDB(err, "读取设计设置失败")
 	}
 	pub := settingsFromRows(rows)
 	return ThemeSettingsView{
-		DefaultSkin:   pub.DefaultSkin,
-		DisabledSkins: pub.DisabledSkins,
-		EVODomains:    pub.EVODomains,
-		EVOLock:       pub.EVOLock,
-		RoleAccess:    pub.RoleAccess,
-		CupEnabled:    pub.CupEnabled,
-		CupRoles:      pub.CupRoles,
+		DefaultSkin:    pub.DefaultSkin,
+		DisabledSkins:  pub.DisabledSkins,
+		EVODomains:     pub.EVODomains,
+		EVOLock:        pub.EVOLock,
+		RoleAccess:     pub.RoleAccess,
+		CupEnabled:     pub.CupEnabled,
+		CupRoles:       pub.CupRoles,
+		NewYearEnabled: pub.NewYearEnabled,
 	}, nil
 }
 
@@ -522,7 +535,7 @@ func (s *Service) themeSettings() (ThemeSettingsView, error) {
 func (s *Service) UpdateThemeSettings(actor *model.User, in ThemeSettingsInput) (ThemeSettingsView, error) {
 	empty := ThemeSettingsView{DisabledSkins: []string{}, EVODomains: []string{}, RoleAccess: map[string][]string{}}
 	if in.DefaultSkin == nil && in.DisabledSkins == nil && in.EVODomains == nil && in.EVOLock == nil && in.RoleAccess == nil &&
-		in.CupEnabled == nil && in.CupRoles == nil {
+		in.CupEnabled == nil && in.CupRoles == nil && in.NewYearEnabled == nil {
 		return empty, BadRequest("没有要更新的设计设置")
 	}
 	if err := s.RequirePermissionForUser(actor, PermThemeManage); err != nil {
@@ -611,6 +624,11 @@ func (s *Service) UpdateThemeSettings(actor *model.User, in ThemeSettingsInput) 
 		current.CupRoles = list
 		rows = append(rows, &model.Setting{Key: SettingCupRoles, Value: strings.Join(list, ","), UpdatedBy: actor.ID, UpdatedAt: now})
 		detail = append(detail, "cupRoles=["+strings.Join(list, ",")+"]")
+	}
+	if in.NewYearEnabled != nil {
+		current.NewYearEnabled = *in.NewYearEnabled
+		rows = append(rows, &model.Setting{Key: SettingFestivalNewYear, Value: strconv.FormatBool(*in.NewYearEnabled), UpdatedBy: actor.ID, UpdatedAt: now})
+		detail = append(detail, "newYearEnabled="+strconv.FormatBool(*in.NewYearEnabled))
 	}
 
 	if s.DB == nil {

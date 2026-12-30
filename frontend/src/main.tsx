@@ -10,6 +10,9 @@ import { queryClient } from "@/lib/queryClient";
 import { loadSiteSettings } from "@/lib/siteSettings";
 import { applySiteSettings } from "@/store/preferences";
 import "./index.css";
+// 波 P131：新年主题装饰层（EVO 皮肤 + festival.newYear 总闸时生效）。
+// 跟在 index.css 后面：同特异性下后加载者赢，节日色才盖得住 EVO 基底。
+import "./festival.css";
 
 /**
  * 波 P129：modulepreload 也掉沟里的兜底。vite 的 __vitePreload 在预载

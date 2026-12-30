@@ -34,6 +34,7 @@ import {
 } from "@/features/news/NewsCard";
 import { api, qk } from "@/lib/api";
 import { entrySlots } from "@/lib/entry_slots";
+import { FESTIVAL_ASSETS, useNewYear } from "@/lib/festival";
 import {
   countdown,
   formatDateTime,
@@ -204,6 +205,8 @@ const SITE_STAT_ITEMS: { key: keyof SiteStats; unit: string; label: string }[] =
 function EvoHero({ live }: { live: LiveProps }) {
   // EVO 三平面英雄区所有皮肤共用，但大字品牌跟皮肤走：evo 分站念 EVO CUP。
   const skin = usePreferencesStore((state) => state.skin);
+  // 波 P131：新年主题——首屏平面一挂双人组 + 羊年角标。
+  const festival = useNewYear();
   const { t } = useTranslation();
   const { ongoing, open, rows, connected, playingCount, registeringCount, eventCount, nextEventAt } = live;
   /* 「赛事统计」三个大数字；没取到时显示「—」，不拿假数字占位。 */
@@ -222,10 +225,21 @@ function EvoHero({ live }: { live: LiveProps }) {
           {/* 平面一 · 左侧 7 列：超大标题 */}
           <div className="evo-plane-ink evo-slant-right relative col-span-12 overflow-hidden px-5 py-10 sm:px-8 lg:col-span-7 lg:border-r lg:border-line/70 lg:px-10 lg:py-12 [--evo-bevel:22px]">
             <div className="hud-grid absolute inset-0 opacity-20 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
+            {festival ? (
+              <img
+                src={FESTIVAL_ASSETS.heroDuo}
+                alt=""
+                aria-hidden
+                className="festival-hero-art"
+                loading="lazy"
+                decoding="async"
+              />
+            ) : null}
             <div className="relative">
               <div className="flex flex-wrap items-center gap-3 font-mono text-[12px] uppercase tracking-[0.3em] text-ember">
                 <span className="inline-block h-2.5 w-8 skew-x-[-24deg] bg-ember" />
                 01 / EVO CORE
+                {festival ? <span className="festival-chip">丁未羊年</span> : null}
               </div>
 
               <h1 className="mt-6 font-display text-[clamp(2.5rem,8vw,6.8rem)] font-bold uppercase leading-[1.02] tracking-[0.01em]">

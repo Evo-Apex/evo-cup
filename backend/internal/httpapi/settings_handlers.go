@@ -157,13 +157,14 @@ func (h *settingsHandler) theme(c *gin.Context) {
 // themeSettingsInput 是 PATCH /api/admin/settings/theme 的入参。
 // 全指针：没传 = 不动，传了零值才是真改（与备份面同一套语义）。
 type themeSettingsInput struct {
-	DefaultSkin   *string              `json:"defaultSkin"`
-	DisabledSkins *[]string            `json:"disabledSkins"`
-	EVODomains    *[]string            `json:"evoDomains"`
-	EVOLock       *bool                `json:"evoLock"`
-	RoleAccess    *map[string][]string `json:"roleAccess"`
-	CupEnabled    *bool                `json:"cupEnabled"`
-	CupRoles      *[]string            `json:"cupRoles"`
+	DefaultSkin    *string              `json:"defaultSkin"`
+	DisabledSkins  *[]string            `json:"disabledSkins"`
+	EVODomains     *[]string            `json:"evoDomains"`
+	EVOLock        *bool                `json:"evoLock"`
+	RoleAccess     *map[string][]string `json:"roleAccess"`
+	CupEnabled     *bool                `json:"cupEnabled"`
+	CupRoles       *[]string            `json:"cupRoles"`
+	NewYearEnabled *bool                `json:"newYearEnabled"`
 }
 
 // updateTheme 保存设计设置：PATCH /api/admin/settings/theme。
@@ -176,13 +177,14 @@ func (h *settingsHandler) updateTheme(c *gin.Context) {
 		return
 	}
 	out, err := h.svc.UpdateThemeSettings(currentUser(c), service.ThemeSettingsInput{
-		DefaultSkin:   in.DefaultSkin,
-		DisabledSkins: in.DisabledSkins,
-		EVODomains:    in.EVODomains,
-		EVOLock:       in.EVOLock,
-		RoleAccess:    in.RoleAccess,
-		CupEnabled:    in.CupEnabled,
-		CupRoles:      in.CupRoles,
+		DefaultSkin:    in.DefaultSkin,
+		DisabledSkins:  in.DisabledSkins,
+		EVODomains:     in.EVODomains,
+		EVOLock:        in.EVOLock,
+		RoleAccess:     in.RoleAccess,
+		CupEnabled:     in.CupEnabled,
+		CupRoles:       in.CupRoles,
+		NewYearEnabled: in.NewYearEnabled,
 	})
 	if err != nil {
 		respondError(c, err)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Flag, Grid3x3, Loader2, Lock, Palette, Save, ShieldOff } from "lucide-react";
+import { Flag, Grid3x3, Loader2, Lock, Palette, PartyPopper, Save, ShieldOff } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -37,6 +37,8 @@ interface ThemeSettingsPayload {
   cupEnabled: boolean;
   /** 杯赛可见角色白名单；空 = 全员。 */
   cupRoles: string[];
+  /** 新年主题总闸（波 P131 丁未羊年）：关 = EVO 皮肤不挂装饰层。 */
+  newYearEnabled: boolean;
 }
 
 /** 矩阵列：与后端 model.Roles() 同一份口径，顺序按权限从高到低。 */
@@ -60,6 +62,7 @@ const EMPTY: ThemeSettingsPayload = {
   roleAccess: {},
   cupEnabled: false,
   cupRoles: [],
+  newYearEnabled: false,
 };
 
 function isSkin(value: string): value is Skin {
@@ -90,6 +93,7 @@ export default function DesignPage() {
   const [evoLock, setEvoLock] = useState(false);
   const [cupEnabled, setCupEnabled] = useState(false);
   const [cupRoles, setCupRoles] = useState<string[]>([]);
+  const [newYear, setNewYear] = useState(false);
 
   // 回包落表单：默认主题空串按 evo 起步（与前端存储回落同一口径）。
   useEffect(() => {
@@ -102,6 +106,7 @@ export default function DesignPage() {
     setEvoLock(data.evoLock);
     setCupEnabled(data.cupEnabled);
     setCupRoles((data.cupRoles ?? []).filter((role) => ALL_ROLE_KEYS.includes(role)));
+    setNewYear(data.newYearEnabled === true);
   }, [query.data]);
 
   const mutation = useMutation({
@@ -146,6 +151,7 @@ export default function DesignPage() {
       evoLock,
       cupEnabled,
       cupRoles,
+      newYearEnabled: newYear,
     });
   };
 
@@ -360,6 +366,31 @@ export default function DesignPage() {
                 </div>
                 <Meta>一个都不勾 = 全员可见；勾了 = 白名单（未登录一律收起）。只挡前台入口与路由闸，页面本身是纯预览，无数据接口。</Meta>
               </div>
+            </div>
+          </Panel>
+
+          <Panel className="lg:col-span-12">
+            <PanelHead title="新年主题 · 丁未羊年" hint="festival.newYear" icon={PartyPopper} />
+            <div className="space-y-3 px-4 py-3">
+              <label className="flex cursor-pointer items-center gap-3 border border-line px-3 py-2.5 transition-colors hover:border-ember/40">
+                <input
+                  type="checkbox"
+                  checked={newYear}
+                  onChange={(event) => setNewYear(event.target.checked)}
+                  className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13px] font-medium text-ink">显示新年主题</span>
+                  <span className="block font-mono text-[11px] text-muted">
+                    开启后 evo 皮肤挂羊年装饰层：顶栏天头线与两侧灯笼、首屏喜羊羊与灰太狼双人组 + 羊年角标、页脚祥云与羊年印章、开场幕布灯笼福印。
+                  </span>
+                </span>
+              </label>
+              <Meta>
+                只作用于 evo 皮肤——apex / ember 与原样不动，世界尽头杯页整层让位；装饰是叠加层，不重构页面。
+                保存后前台刷新即生效（公开设置 no-store）。本地预览：localStorage 写
+                apexnexus.festivalPreview = "true" 可强制开启（不写库），删掉即恢复。
+              </Meta>
             </div>
           </Panel>
         </div>

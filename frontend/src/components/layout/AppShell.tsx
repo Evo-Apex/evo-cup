@@ -38,6 +38,8 @@ import { isAdmin, useAuthStore } from "@/store/auth";
 import { cupVisible } from "@/lib/siteSettings";
 import { setSkinRole, usePreferencesStore } from "@/store/preferences";
 import { EVO_LOGO, useSkinIcon } from "@/lib/skinIcon";
+import { FESTIVAL_ASSETS, useNewYear } from "@/lib/festival";
+import { NewYearDecor } from "@/components/festival/NewYearDecor";
 import { useBrand } from "@/lib/brand";
 import { PreferencesMenu } from "@/components/preferences/PreferencesMenu";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
@@ -278,12 +280,29 @@ function EmberFooter() {
 function EvoFooter({ cupPage = false }: { cupPage?: boolean }) {
   const cupOn = cupVisible(useAuthStore.getState().user?.role);
   const brand = useBrand();
+  // 波 P131：新年主题——杯赛页自带合作方的天空配色，装饰层整层让位。
+  const festival = useNewYear() && !cupPage;
   return (
     <footer className="relative border-t border-line/70" data-cup={cupPage || undefined}>
       <div className="mx-auto w-full max-w-[1680px] border-x border-line/60">
         <div className="grid grid-cols-12">
           {/* 平面一 · 黑（亮色模式下自动反转为白底黑字） */}
-          <div className="evo-plane-ink col-span-12 border-b border-line/60 px-4 py-10 sm:px-6 lg:col-span-5 lg:border-b-0 lg:border-r lg:px-10">
+          <div
+            className={cn(
+              "evo-plane-ink col-span-12 border-b border-line/60 px-4 py-10 sm:px-6 lg:col-span-5 lg:border-b-0 lg:border-r lg:px-10",
+              festival && "relative overflow-hidden",
+            )}
+          >
+            {festival ? (
+              <img
+                src={FESTIVAL_ASSETS.cloudBand}
+                alt=""
+                aria-hidden
+                className="festival-footer-clouds"
+                loading="lazy"
+                decoding="async"
+              />
+            ) : null}
             <div className="flex items-center gap-3">
               <img src={EVO_LOGO} alt="" className="h-9 w-9" loading="lazy" decoding="async" />
               <div className="font-display text-3xl font-bold uppercase leading-none tracking-[0.08em] sm:text-4xl">
@@ -343,6 +362,24 @@ function EvoFooter({ cupPage = false }: { cupPage?: boolean }) {
             <div className="mt-6 font-mono text-[12px] uppercase tracking-[0.2em] opacity-90">
               © {new Date().getFullYear()} ApexNexus
             </div>
+            {festival ? (
+              <div className="evo-hairline mt-6 flex items-center gap-3 border-t pt-4">
+                <img
+                  src={FESTIVAL_ASSETS.sheepBadge}
+                  alt=""
+                  aria-hidden
+                  className="h-10 w-10 shrink-0"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <div>
+                  <div className="font-display text-sm font-bold uppercase tracking-[0.22em]">丁未 · 羊年</div>
+                  <div className="mt-0.5 font-mono text-[11px] uppercase tracking-[0.2em] opacity-75">
+                    Year of the Sheep · 新春大吉
+                  </div>
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
@@ -423,6 +460,8 @@ export function AppShell() {
   const skin = usePreferencesStore((state) => state.skin);
   useSkinIcon(skin);
   const isEvo = skin === "evo";
+  // 波 P131：新年主题装饰闸——evo 皮肤 + 总闸开；杯赛页让位（合作方天空配色是它自己的门面）。
+  const festival = useNewYear() && !inCup;
 
   useEffect(() => {
     setMenuOpen(false);
@@ -514,6 +553,7 @@ export function AppShell() {
 
       <div>
         <header className="sticky top-0 z-40" data-cup={inCup || undefined}>
+          {festival ? <div className="festival-topline" /> : null}
           <div className="border-b border-line/70 bg-void/80 backdrop-blur-xl supports-[backdrop-filter]:bg-void/70">
             <div className="mx-auto flex h-16 w-full max-w-[1680px] items-center gap-3 px-4 sm:px-6 lg:px-10">
               <Link
@@ -531,6 +571,16 @@ export function AppShell() {
                     loading="lazy"
                     decoding="async"
                   />
+                  {isEvo && festival ? (
+                    <img
+                      src={FESTIVAL_ASSETS.sheepBadge}
+                      alt=""
+                      aria-hidden
+                      className="festival-nav-badge"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  ) : null}
                 </span>
                 <span className="leading-none">
                   <span className="block font-display text-[15px] font-bold uppercase tracking-[0.1em] text-white min-[430px]:text-lg min-[430px]:tracking-[0.18em]">
@@ -750,6 +800,7 @@ export function AppShell() {
           <Outlet />
         </main>
 
+        {festival ? <NewYearDecor /> : null}
         <AnnouncementPopup />
         <InvitePopup />
 

@@ -20,6 +20,7 @@ const RICH_PAYLOAD = {
     default_skin: "evo",
     disabled_skins: ["ember"],
     role_access: { evo: ["admin"] },
+    new_year_enabled: true,
   },
 };
 
@@ -36,7 +37,7 @@ beforeAll(async () => {
 });
 
 describe("信封 + snake_case 解析", () => {
-  it("五字段全认（{data} 信封 + 下划线字段名）；URL 归一化、裸星号当误配丢弃", () => {
+  it("字段全认（{data} 信封 + 下划线字段名）；URL 归一化、裸星号当误配丢弃", () => {
     const settings = getSiteSettings();
     // readDomains 解析期就 normalizePattern：整条 URL 变域名；纯 "*" 是误配直接丢。
     expect(settings.evoDomains).toEqual(["evo.apexcup.xyz", "*.evo.example", "evo2.*"]);
@@ -44,6 +45,8 @@ describe("信封 + snake_case 解析", () => {
     expect(settings.defaultSkin).toBe("evo");
     expect(settings.disabledSkins).toEqual(["ember"]);
     expect(settings.roleAccess).toEqual({ evo: ["admin"] });
+    // 波 P131：新年主题总闸走同一条 snake_case 兼容路。
+    expect(settings.newYearEnabled).toBe(true);
   });
 });
 

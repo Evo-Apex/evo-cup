@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import { getSiteSettings, matchHostTheme } from "@/lib/siteSettings";
+import { festivalPreviewForced, getSiteSettings, matchHostTheme } from "@/lib/siteSettings";
 
 export type Skin = "apex" | "ember" | "evo";
 export type ThemeMode = "system" | "dark" | "light";
@@ -177,6 +177,27 @@ export function applyPreferences(skin: Skin, mode: ThemeMode, language: Language
   root.dataset.modePreference = mode;
   root.lang = language;
   root.style.colorScheme = resolved;
+  applyFestival(skin);
+}
+
+/**
+ * 新年主题闸（波 P131 丁未羊年）：把 data-festival="new-year" 挂到 <html>，
+ * festival.css 的整层装饰只认这个属性 + data-skin="evo"。
+ *
+ * 两个调用点缺一不可：
+ *  - applyPreferences 管「皮肤切换 / 启动」——模块初始化时站点设置可能还没到，
+ *    那时按关处理；
+ *  - applySiteSettings 管「设置刚落地」——皮肤没变也要重挂一次，
+ *    否则后台开了总闸、用户皮肤又本来就是 evo 时属性永远挂不上。
+ */
+function applyFestival(skin: Skin): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  if (skin === "evo" && (getSiteSettings().newYearEnabled || festivalPreviewForced())) {
+    root.dataset.festival = "new-year";
+  } else {
+    delete root.dataset.festival;
+  }
 }
 
 applyPreferences(initial.skin, initial.mode, initial.language);
@@ -230,6 +251,8 @@ export function applySiteSettings(): void {
   if (typeof window === "undefined") return;
 
   const settings = getSiteSettings();
+  // 设置刚落地：不管皮肤变没变，先把新年主题闸重挂一次（见 applyFestival 注释）。
+  applyFestival(usePreferencesStore.getState().skin);
   const disabled = new Set(
     settings.disabledSkins.filter((skin) => ALL_SKINS.some((item) => item.value === skin)),
   );
