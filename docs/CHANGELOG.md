@@ -1,6 +1,6 @@
 # ApexNexus 更新记录
 
-## v35.32.0 — 波 P131：新年主题（丁未羊年）· 设计设置开关 + EVO 节日层（2026-12-30）
+## v35.32.0 — 波 P131 新年主题（丁未羊年）+ 波 P130.2 ELO 并列裁决 / 反馈中心归档（2026-12-30）
 
 MINOR：EVO 皮肤之上叠一层可开关的新年主题——灯笼、喜羊羊与灰太狼双人组、祥云印章、幕布装饰。纯叠加不重构，apex / ember 与世界尽头杯页一点不动。
 
@@ -10,11 +10,8 @@ MINOR：EVO 皮肤之上叠一层可开关的新年主题——灯笼、喜羊�
 - **预览闸**：localStorage `apexnexus.festivalPreview` = "true" 强制开、不写库。helper 放 siteSettings.ts——festival.ts 与 preferences.ts 都引它，挂任一方都会绕成环。
 - 坑：dev 栈 API 是 GHCR 拉的老镜像没有新键，目检用 `PORT=48881 go run ./cmd/api` 直连容器库（postgres / redis 端口都在宿主机上）；`123` 账号的密码 hash 早被改过，用后端自己的 bcrypt 依赖重置回 .env 的 bootstrap 值。
 - 验证：后端 `TestFestivalNewYearSettings`（读：字面 true 才亮 / "TRUE"→false / 缺键→false；写：nil→401、player→403、admin 空体→400、无库→503）；前端 tsc 零错 + 183 测试全绿 + build 4.9s；dev e2e——面板拨开关 → 保存 → PATCH 落库 → 公开设置回 `newYearEnabled:true`，无预览闸裸访问首页即点亮；目检 10 张截图（幕布 / 首页 / 页脚 / 窄屏 / 后台面板 / 保存 toast / 杯赛页让位）。
-
-## v35.32.0 — 波 P130.2：ELO 并列裁决 + 反馈中心归档（2026-12-30）
-
-- **ELO 并列裁决**：生产「EVO金属杯2组」20 队里 14 队总分相同（大量 2400 新分玩家），elo7 的「并列跨越第五名」守卫停整场，导入被拦。`v7TeamRanks` 加确定性 tiebreak——总分相同按队名字典序，序位恒为 1..n，守卫退化成保险丝。金样 23722 无并列不受影响；新增 TestRateLobbyV7TopTie。
-- **反馈中心归档**：用户提交 / 详情 / 回复 / 未读水位 / 后台队列整条线（10 个文件）移到 `archive/feedback-center/`，不删除。路由、导航、命令面板、QR 预设、SEO 条目、Dashboard 反馈面板全部摘线；model、表、analytics 计数、备份、权限常量保留。
+- **ELO 并列裁决（P130.2）**：生产「EVO金属杯2组」20 队里 14 队总分相同（大量 2400 新分玩家），elo7 的「并列跨越第五名」守卫停整场，导入被拦。`v7TeamRanks` 加确定性 tiebreak——总分相同按队名字典序，序位恒为 1..n，守卫退化成保险丝。金样 23722 无并列不受影响；新增 TestRateLobbyV7TopTie。
+- **反馈中心归档（P130.2）**：用户提交 / 详情 / 回复 / 未读水位 / 后台队列整条线（10 个文件）移到 `archive/feedback-center/`，不删除。路由、导航、命令面板、QR 预设、SEO 条目、Dashboard 反馈面板全部摘线；model、表、analytics 计数、备份、权限常量保留。
 
 ## v35.31.2 — 波 P130.1 修版：奖励 issue 掉进「跳过」复选框（2026-12-30）
 
