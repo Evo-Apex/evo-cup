@@ -1,19 +1,6 @@
 # ApexNexus 更新记录
 
-## v35.34.0 — 波 P132：新年主题画风重做——异国破晓单人角色 + 烟花画布（2026-12-30）
-
-MINOR：P131 那对通用 chibi 双人组插画不满意，换成《喜羊羊与灰太狼》二十周年大电影「异国破晓」官方画风——喜羊羊 / 灰太狼按单人透明提取，补灯笼串 / 爆竹 / 梅枝 / 窗花，首屏与幕布垫 canvas 烟花层。
-
-- **参考与生成**：2005 Flash 老参考（stickpng 透明图）与用户预期对不上，转搜新版——Bing 图搜走浏览器指纹（curl 被 fake-IP 代理拒）抓到萌娘存储的异国破晓海报 1080px 当画风圣经，`edit_image` 以海报为参考逐张提取单人（喜羊羊：水手服 + 放大镜 + 金铃；灰太狼：橙红拼帽 + 紫花衬衫 + 补丁帽檐）。共 8 张过 process_festival.py 裁边转 WebP 进 `public/assets/festival/`：pleasant-goat / big-big-wolf / lantern-single / lantern-string / firecrackers / plum-branch / papercut-sheep + 新羊章（电影风羊头徽章，金环红底祥云）。
-- **首屏舞台**：平面一 heroDuo 拆成——烟花画布垫底 → 窗花右上角 90s 慢转 → 梅枝左下角 → 灰太狼（后）→ 喜羊羊（前，bob 浮动）；<1024px 只留羊 + 窗花，羊收 11rem 让开 CTA。
-- **顶栏**：lantern-pair 一对 → 五连灯笼串（左 42%、32rem，微幅摆荡）+ 两侧单灯（lantern-single）。
-- **幕布**：福印左下不动，右下加爆竹串，垫烟花画布（opacity .7），灯笼换单灯。
-- **FireworksCanvas**（新组件）：canvas rAF——1~2.5s 一朵 32~58 粒子爆发（重力 + 阻力 + 三倍半径光晕垫底，lighter 合成），28 粒金尘上飘；闸三层：useNewYear() + prefers-reduced-motion 直接不渲染 + visibilitychange 切后台停帧。
-- **退役**：hero-duo.webp / lantern-pair.webp 下线删除（P131 5 张 444KB → 新 8 张 ~900KB）。
-- 坑：`festival-hero-string` 首版与视口装饰串两层重叠压住标题——删首屏串、装饰串收到 32rem 左移 42%；窗花 z-index 2 压到灯笼串上面；烟花首版粒子 alpha 太低在截图上是一圈暗红——加光晕 pass + 提 alpha。
-- 验证：48773 容器栈四张截图——幕布（`.festival-curtain-line` 选择器轮询抓 hold，HOLD_MS 只有 800ms）、首屏（烟花 canvas 像素探针 lit>900 触发截爆发帧）、页脚（祥云 + 新羊章）、窄屏 430px（羊不压 CTA）；vite build 5.2s 零错。
-
-## v35.32.0 — 波 P131 新年主题（丁未羊年）+ 波 P130.2 ELO 并列裁决 / 反馈中心归档 + 波 P131.1 热部署坑（2026-12-30）
+## v35.32.0 — 波 P131 新年主题（丁未羊年）+ 波 P130.2 ELO 并列裁决 / 反馈中心归档 + 波 P131.1 热部署坑 + 波 P132 画风重做（2026-12-30）
 
 MINOR：EVO 皮肤之上叠一层可开关的新年主题——灯笼、喜羊羊与灰太狼双人组、祥云印章、幕布装饰。纯叠加不重构，apex / ember 与世界尽头杯页一点不动。
 
@@ -29,6 +16,10 @@ MINOR：EVO 皮肤之上叠一层可开关的新年主题——灯笼、喜羊�
 - **brotli sidecar 坑（P131.1）**：cp 完 dist 浏览器仍加载旧壳入口 `index-DcEXocsi.js`——镜像时代的 `index.html.br` 原样留在 html root，nginx brotli_static 对浏览器（带 `Accept-Encoding: br`）优先命中它，curl 不带 br 才露出新 index.html。删容器里 `index.html.br/.gz` 即愈；CI 整镜像构建 sidecar 同批生成，无此坑。
 - **密码（P131.1）**：账号 `123` hash 重置为 `123`（后端自带 x/crypto 现算），方便控制台手测。
 - **P131.1 验证**：前台真闸点亮（lantern 2 + 天头线 + 羊章 + 双人组），后台设计面板「新年主题 · 丁未羊年」可见可拨；48773 截图脚本 `frontend/shoot-48773.mjs`。
+- **P132 画风重做**：P131 那对通用 chibi 双人组换成《喜羊羊与灰太狼》二十周年大电影「异国破晓」官方画风——Bing 图搜抓到萌娘存储的异国破晓海报 1080px 当画风圣经，`edit_image` 逐张提取单人（喜羊羊：水手服 + 放大镜 + 金铃；灰太狼：橙红拼帽 + 紫花衬衫）；8 张裁边转 WebP（pleasant-goat / big-big-wolf / lantern-single / lantern-string / firecrackers / plum-branch / papercut-sheep + 新羊章）。
+- **P132 首屏 / 顶栏 / 幕布**：heroDuo 拆成烟花画布垫底 → 窗花 → 梅枝 → 灰太狼（后）→ 喜羊羊（前，bob），<1024px 只留羊 + 窗花；顶栏 lantern-pair → 五连灯笼串（左 42%、32rem）+ 两侧单灯；幕布右下加爆竹串 + 烟花画布。坑：首屏装饰串与视口串两层重叠压标题——删首屏串；烟花首版粒子 alpha 太低——加光晕 pass。
+- **FireworksCanvas**（新组件）：canvas rAF，1~2.5s 一朵 32~58 粒子爆发（重力 + 阻力 + 三倍半径光晕，lighter 合成），28 粒金尘上飘；闸三层——useNewYear() + prefers-reduced-motion 不渲染 + visibilitychange 切后台停帧。退役 hero-duo.webp / lantern-pair.webp（P131 5 张 444KB → 新 8 张 ~900KB）。
+- **P132 验证**：48773 容器栈四张截图——幕布（选择器轮询抓 hold）、首屏（烟花 canvas 像素探针 lit>900 触发截爆发帧）、页脚、窄屏 430px；vite build 5.2s 零错。
 
 ## v35.31.2 — 波 P130.1 修版：奖励 issue 掉进「跳过」复选框（2026-12-30）
 
