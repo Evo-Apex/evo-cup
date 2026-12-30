@@ -48,6 +48,19 @@ type EloParams struct {
 	StepCap   float64 `json:"stepCap"`
 	Scale     float64 `json:"scale"`
 	InitRating float64 `json:"initRating"`
+	// —— 波 P129.8 · EVO Elo v7.0 动态保底 ——
+	// Engine 选结算引擎："r4" 是旧网站标准版，"v7" 或空是动态保底版（默认）。
+	Engine string `json:"engine"`
+	// Shares8 是八列权重（百分数）：击杀 / KP / 净伤害 / 伤害 / 助攻 / 击倒 / 存活 / 救助。
+	Shares8 [8]float64 `json:"shares8"`
+	// PRelative 是每列「队内对比」占的比例（v6.0.1 的 0.40）。
+	PRelative float64 `json:"pRelative"`
+	// Lam 是表现部分权重；名次部分权重 = 1 − Lam（v6.0.1 的 0.42）。
+	Lam float64 `json:"lam"`
+	// FloorTop 是拿保底的队伍数（赛前序位 r ≤ FloorTop）。
+	FloorTop int `json:"floorTop"`
+	// FloorSlack 是最终序位的放宽量：final_rank ≤ r + FloorSlack 才有底线。
+	FloorSlack int `json:"floorSlack"`
 }
 
 // DefaultEloParams 是 R4 标准 W1 的默认系数。
@@ -65,6 +78,13 @@ func DefaultEloParams() EloParams {
 		StepCap:     700,
 		Scale:       400,
 		InitRating:  2400,
+		// v7.0 动态保底：离线包 EVO_Elo_v7.0 的校准值。
+		Engine:      "v7",
+		Shares8:     [8]float64{24, 18, 22, 12, 8, 6, 8, 2},
+		PRelative:   0.40,
+		Lam:         0.42,
+		FloorTop:    5,
+		FloorSlack:  4,
 	}
 }
 
@@ -107,6 +127,24 @@ func (p EloParams) normalized() EloParams {
 	if p.InitRating <= 0 {
 		p.InitRating = def.InitRating
 	}
+	if p.Shares8[0] == 0 {
+		p.Shares8 = def.Shares8
+	}
+	if p.PRelative <= 0 || p.PRelative > 1 {
+		p.PRelative = def.PRelative
+	}
+	if p.Lam <= 0 || p.Lam >= 1 {
+		p.Lam = def.Lam
+	}
+	if p.FloorTop <= 0 {
+		p.FloorTop = def.FloorTop
+	}
+	if p.FloorSlack < 0 {
+		p.FloorSlack = def.FloorSlack
+	}
+	if p.Engine != "r4" {
+		p.Engine = "v7"
+	}
 	return p
 }
 
@@ -134,11 +172,19 @@ type LobbyPlayer struct {
 	// SHAS / S 是逐局名次分的人均值；没有逐局数据时 SHAS 为 false，按 AvgPlace 折算。
 	SHAS bool
 	S    float64
+	// FinalRank 是队伍最终序位（Match.Teams 按名次排的索引+1）、TotalGames 是全场局数：
+	// v7.0 保底层要的两样。
+	FinalRank  int
+	TotalGames int
 }
 
 // LobbyResult 是一名选手的结算结果；Delta 保留两位小数。
 type LobbyResult struct {
 	Placement, Expected, Performance, K, Delta float64
+	// Floor / Supplement / Cost 是 v7.0 保底层明细；R4 路径恒为 0。
+	Floor      float64
+	Supplement float64
+	Cost       float64
 }
 
 func optional(v *float64) (float64, bool) {

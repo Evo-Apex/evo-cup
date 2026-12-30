@@ -20,6 +20,15 @@ type EloSetting struct {
 	StepCap     float64 `gorm:"not null" json:"stepCap"`
 	Scale       float64 `gorm:"not null" json:"scale"`
 	InitRating  float64 `gorm:"not null" json:"initRating"`
+	// —— 波 P129.8 · EVO Elo v7.0 动态保底 ——
+	// Engine 空串或 "v7" 都走动态保底版；"r4" 回旧网站标准版。
+	Engine string `gorm:"size:8;not null;default:''" json:"engine"`
+	// Shares8 八列权重（百分数，合计 100）：击杀 / KP / 净伤害 / 伤害 / 助攻 / 击倒 / 存活 / 救助。
+	Shares8   []float64 `gorm:"serializer:json;type:jsonb" json:"shares8"`
+	PRelative float64   `gorm:"not null;default:0.40" json:"pRelative"`
+	Lam       float64   `gorm:"not null;default:0.42" json:"lam"`
+	FloorTop   int      `gorm:"not null;default:5" json:"floorTop"`
+	FloorSlack int      `gorm:"not null;default:4" json:"floorSlack"`
 	UpdatedAt   time.Time `json:"updatedAt"`
 	UpdatedBy   string    `gorm:"size:36;default:''" json:"updatedBy"`
 }

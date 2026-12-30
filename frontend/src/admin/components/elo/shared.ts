@@ -87,7 +87,7 @@ export interface EloAdjustmentRow {
   createdAt: string;
 }
 
-/** ELO 引擎参数单行表（波 P127）：R4 标准 W1 的全部系数。 */
+/** ELO 引擎参数单行表（波 P127，v7.0 扩列）：R4 与动态保底版的全部系数。 */
 export interface EloSettingView {
   id: number;
   shares: number[];
@@ -102,11 +102,21 @@ export interface EloSettingView {
   stepCap: number;
   scale: number;
   initRating: number;
+  /** 结算引擎：r4 / v7（空串按 v7）。 */
+  engine: string;
+  shares8: number[];
+  pRelative: number;
+  lam: number;
+  floorTop: number;
+  floorSlack: number;
   updatedAt: string;
   updatedBy: string;
 }
 
 export const ELO_SHARE_FIELDS = ["击杀", "伤害", "击倒", "助攻", "复活", "生存", "KP"] as const;
+
+/** v7.0 的八列权重（core601 口径），顺序和后端 Shares8 一致。 */
+export const ELO_SHARE8_FIELDS = ["击杀", "KP", "净伤害", "伤害", "助攻", "击倒", "存活", "救助"] as const;
 
 /** 「没在网站报名」，和后端 overstatSkipTeam 一致。 */
 export const SKIP_TEAM = "-";

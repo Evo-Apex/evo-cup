@@ -119,6 +119,16 @@ func replayFrom(events []eloEvent, binding map[string]string, start map[string]*
 			continue
 		}
 		players := event.Match.Players
+		// v7.0 保底层要的两样：最终序位 = Match.Teams（按名次排）的索引+1；
+		// 全场局数拿逐局 CSV 的条数，没有逐局数据时回落到 Played。
+		finalRank := make(map[string]int, len(event.Match.Teams))
+		for i, team := range event.Match.Teams {
+			finalRank[team.Name] = i + 1
+		}
+		totalGames := len(event.Match.Games)
+		if totalGames == 0 {
+			totalGames = event.Match.Played
+		}
 		// 大厅只放这场真上场的人：players.csv 是累计名单，没上场的人不该进分位和队均分。
 		idx := make([]int, 0, len(players))
 		lobby := make([]scoring.LobbyPlayer, 0, len(players))
@@ -132,10 +142,20 @@ func replayFrom(events []eloEvent, binding map[string]string, start map[string]*
 			if players[i].Games <= 0 {
 				continue
 			}
-			lobby = append(lobby, lobbyPlayerOf(&players[i], state(key), event.Match.Games))
+			if params.Engine == "r4" {
+				lobby = append(lobby, lobbyPlayerOf(&players[i], state(key), event.Match.Games))
+			} else {
+				lobby = append(lobby, lobbyPlayerV7(&players[i], state(key), finalRank[players[i].Team], totalGames))
+			}
 			idx = append(idx, i)
 		}
-		results, err := scoring.RateLobby(lobby, scoring.EloFullLobby, event.Weight, params)
+		var results []scoring.LobbyResult
+		var err error
+		if params.Engine == "r4" {
+			results, err = scoring.RateLobby(lobby, scoring.EloFullLobby, event.Weight, params)
+		} else {
+			results, err = scoring.RateLobbyV7(lobby, len(event.Match.Teams), event.Weight, params)
+		}
 		if err != nil {
 			return nil, BadRequest("「%s」算不了 ELO：%s", event.Title, err.Error())
 		}
@@ -230,6 +250,34 @@ func lobbyPlayerOf(p *overstat.Player, st *eloState, games []overstat.Game) scor
 		if sGames > 0 {
 			player.SHAS, player.S = true, sSum/float64(sGames)
 		}
+	}
+	return player
+}
+
+// lobbyPlayerV7 把全场合计换成 v7.0 的输入：八列是全场累计值（离线包按累计值
+// 校准，分位对累计口径敏感——缺局的人累计值天然低，那是规则本意），
+// 外加保底层的两样：最终序位与全场局数。
+func lobbyPlayerV7(p *overstat.Player, st *eloState, finalRank, totalGames int) scoring.LobbyPlayer {
+	player := scoring.LobbyPlayer{
+		Team: p.Team, Rating: st.Rating, Games: st.Games,
+		EverTop:  st.Games > 0 && st.Best >= scoring.EloInitRating,
+		AvgPlace: p.Place, LobbyGames: p.Games,
+		Kills: float64(p.Kills), Damage: float64(p.Damage), Assists: float64(p.Assists),
+		Knocks: float64(p.Knocks), Survival: float64(p.Survival), Revives: float64(p.Revives),
+		KPProtectN: float64(p.TeamKills),
+		FinalRank:  finalRank, TotalGames: totalGames,
+	}
+	if p.TeamKills > 0 {
+		rate := math.Min(1, float64(p.Kills+p.Assists)/float64(p.TeamKills))
+		player.Participation = &rate
+	}
+	if p.DamageTaken != nil {
+		taken := float64(*p.DamageTaken)
+		player.DmgTaken = &taken
+	}
+	if p.DmgDiff != nil {
+		diff := float64(*p.DmgDiff)
+		player.DamageDiff = &diff
 	}
 	return player
 }

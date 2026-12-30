@@ -48,6 +48,9 @@ func (h *eloHandler) confirm(c *gin.Context) {
 	h.run(c, http.StatusCreated, h.svc.ConfirmOverstatImport)
 }
 
+// rebuild 把全部 ELO 从头重算：切引擎或改参数之后点一下。
+func (h *eloHandler) rebuild(c *gin.Context) { h.done(c, h.svc.EloRebuild(currentUser(c))) }
+
 func (h *eloHandler) run(c *gin.Context, status int, do func(*model.User, service.OverstatImportInput) (*service.OverstatPreview, error)) {
 	var in service.OverstatImportInput
 	if !bindJSON(c, &in) {

@@ -38,6 +38,21 @@ func eloParamsFrom(row model.EloSetting) scoring.EloParams {
 	if row.NewGames > 0 {
 		p.NewGames = row.NewGames
 	}
+	// v7.0 段：Shares8 / PRelative / Lam / FloorTop / FloorSlack / Engine。
+	if len(row.Shares8) == 8 {
+		for i, v := range row.Shares8 {
+			p.Shares8[i] = v
+		}
+	}
+	apply(&p.PRelative, row.PRelative)
+	apply(&p.Lam, row.Lam)
+	if row.FloorTop > 0 {
+		p.FloorTop = row.FloorTop
+	}
+	if row.FloorSlack > 0 {
+		p.FloorSlack = row.FloorSlack
+	}
+	p.Engine = row.Engine
 	return p
 }
 
@@ -59,9 +74,15 @@ func (s *Service) EloSettings() model.EloSetting {
 		for i, v := range def.Shares {
 			shares[i] = v
 		}
+		shares8 := make([]float64, 8)
+		for i, v := range def.Shares8 {
+			shares8[i] = v
+		}
 		return model.EloSetting{ID: 1, Shares: shares, GlobalShare: def.GlobalShare, IndShare: def.IndShare,
 			KpProtect: def.KpProtect, KNew: def.KNew, KMid: def.KMid, KTop: def.KTop, NewGames: def.NewGames,
-			TopRating: def.TopRating, StepCap: def.StepCap, Scale: def.Scale, InitRating: def.InitRating}
+			TopRating: def.TopRating, StepCap: def.StepCap, Scale: def.Scale, InitRating: def.InitRating,
+			Engine: def.Engine, Shares8: shares8, PRelative: def.PRelative, Lam: def.Lam,
+			FloorTop: def.FloorTop, FloorSlack: def.FloorSlack}
 	}
 	return row
 }
@@ -85,6 +106,13 @@ type EloSettingsInput struct {
 	StepCap     float64   `json:"stepCap"`
 	Scale       float64   `json:"scale"`
 	InitRating  float64   `json:"initRating"`
+	// v7.0 段。
+	Engine     string    `json:"engine"`
+	Shares8    []float64 `json:"shares8"`
+	PRelative  float64   `json:"pRelative"`
+	Lam        float64   `json:"lam"`
+	FloorTop   int       `json:"floorTop"`
+	FloorSlack int       `json:"floorSlack"`
 }
 
 // SaveEloSettings 校验后 upsert 单行表。权重合计必须 100（允许 0.01 浮点误差），
@@ -137,17 +165,63 @@ func (s *Service) SaveEloSettings(actor *model.User, in EloSettingsInput) (model
 	if in.NewGames <= 0 || in.NewGames > 10000 {
 		return model.EloSetting{}, BadRequest("新选手局数阈值需为 1 到 10000 的整数")
 	}
+	// v7.0 段校验。
+	if in.Engine != "" && in.Engine != "r4" && in.Engine != "v7" {
+		return model.EloSetting{}, BadRequest("结算引擎需为 r4 或 v7")
+	}
+	if len(in.Shares8) != 8 {
+		return model.EloSetting{}, BadRequest("八列数据权重要正好八项：击杀 / KP / 净伤害 / 伤害 / 助攻 / 击倒 / 存活 / 救助")
+	}
+	sum8 := 0.0
+	for _, v := range in.Shares8 {
+		if math.IsNaN(v) || v < 0 || v > 100 {
+			return model.EloSetting{}, BadRequest("八列数据权重需为 0 到 100 的百分数")
+		}
+		sum8 += v
+	}
+	if math.Abs(sum8-100) > 0.01 {
+		return model.EloSetting{}, BadRequest("八列数据权重合计须为 100，当前 %s", ftoa(sum8))
+	}
+	if err := ratio(in.PRelative, "队内对比占比"); err != nil {
+		return model.EloSetting{}, err
+	}
+	if err := ratio(in.Lam, "表现部分权重"); err != nil {
+		return model.EloSetting{}, err
+	}
+	if in.FloorTop < 1 || in.FloorTop > 20 {
+		return model.EloSetting{}, BadRequest("保底队伍数需为 1 到 20 的整数")
+	}
+	if in.FloorSlack < 0 || in.FloorSlack > 19 {
+		return model.EloSetting{}, BadRequest("最终序位放宽量需为 0 到 19 的整数")
+	}
 	row := model.EloSetting{ID: 1, Shares: in.Shares, GlobalShare: in.GlobalShare, IndShare: in.IndShare,
 		KpProtect: in.KpProtect, KNew: in.KNew, KMid: in.KMid, KTop: in.KTop, NewGames: in.NewGames,
 		TopRating: in.TopRating, StepCap: in.StepCap, Scale: in.Scale, InitRating: in.InitRating,
+		Engine: in.Engine, Shares8: in.Shares8, PRelative: in.PRelative, Lam: in.Lam,
+		FloorTop: in.FloorTop, FloorSlack: in.FloorSlack,
 		UpdatedAt: time.Now().UTC(), UpdatedBy: idOf(actor)}
 	if err := s.DB.Save(&row).Error; err != nil {
 		return model.EloSetting{}, ErrFromDB(err, "保存 ELO 参数失败")
 	}
-	s.RecordAudit(actor, "elo.settings", "elo", "", "ELO 参数：权重 "+floatList(in.Shares)+"，全场分位 "+ftoa(in.GlobalShare)+
+	s.RecordAudit(actor, "elo.settings", "elo", "", "ELO 参数：引擎 "+in.Engine+"，权重 "+floatList(in.Shares)+
+		"，八列 "+floatList(in.Shares8)+"，全场分位 "+ftoa(in.GlobalShare)+
 		"，个人项 "+ftoa(in.IndShare)+"，K "+ftoa(in.KNew)+"/"+ftoa(in.KMid)+"/"+ftoa(in.KTop)+
 		"，步长上限 "+ftoa(in.StepCap)+"，量表 "+ftoa(in.Scale))
 	return row, nil
+}
+
+// EloRebuild 把全部 ELO 从头重算一遍：切引擎、改参数、怀疑分数不对的时候用。
+// 引擎是「从头算到尾」的，重算一次就是全量换血，已落库的流水跟着重建。
+func (s *Service) EloRebuild(actor *model.User) error {
+	if err := s.RequirePermissionForUser(actor, PermEloManage); err != nil {
+		return err
+	}
+	if err := s.DB.Transaction(rebuildElo); err != nil {
+		return ErrFromDB(err, "重算 ELO 失败")
+	}
+	s.InvalidatePoints()
+	s.RecordAudit(actor, "elo.rebuild", "elo", "", "重算全部 ELO（引擎 "+s.EloParams().Engine+"）")
+	return nil
 }
 
 func floatList(v []float64) string {

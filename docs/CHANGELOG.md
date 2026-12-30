@@ -1,5 +1,14 @@
 # ApexNexus 更新记录
 
+## v35.31.0 — 波 P130：ELO v7.0 动态保底引擎（2026-12-30）
+
+- 离线包 EVO_Elo_v7.0 移植进 Go：core601 v6.0.1 核心（八列击杀/KP/净伤害/伤害/助攻/击倒/存活/救助，队内残差分位 0.40，S 58% / P 42%，KP 一律由击杀助攻反算）+ elo7 结算层（赛前序位 r≤5 且最终序位 ≤ r+4 设底线 F=实到÷全场×(1+2P)，达标者补足、全员按 room 占比分摊、池不足即停、零和校验）。
+- replayFrom 引擎切换：默认 v7，`engine=r4` 回旧标准版。lobbyPlayerV7 取全场累计值（离线包按累计校准），final_rank = Match.Teams（按名次排）索引+1，全场局数缺逐局数据回落 Played。
+- elo_settings 扩六列（engine / shares8 / pRelative / lam / floorTop / floorSlack，AutoMigrate 加列）；新路由 POST /admin/elo/rebuild 全量重算；参数页「v7.0 动态保底」面板：引擎切换 + 八列权重 + 四系数 + 重算按钮。
+- 并列守卫：序位 ≤ 5 的队伍多于名额即停（elo7.py 同款）；全场初始分（网站第一场）不拦——赛前排序没有评分信息。
+- 坑：columnPercentile 的 10 位取整把浮点噪声拆成并列，金样差到 0.4 分——v7 走 core601 的裸浮点比较；start map 键是裸编号（replayFrom 自己套 eloKeyOf），传带前缀键全员 miss 回 2400。
+- 验证：23722 金样 60/60 在 1e-7 内对上离线包（change / 零和 / 3 人补分 / 保底队 {BHG CRG} / 边界 rank+4 有、rank+5 无）；dev e2e 导 62 人 Σ=0.0000；后端全绿 + 前端 183 测试全绿。
+
 ## v35.30.1 — 波 P129.7 修二：EP 下拉入选条件改看结算信号，reward_type=custom 的赛也能进（2026-12-29）
 
 PATCH：v35.30.0 补了括号，可 prod 实查 evo-1-3718 的 reward_type 是 **custom**——`reward=evo_points` 罩住全分支之后它照样进不来。括号修的是优先级，谓词本身选错了：EP 结算面板的入选条件不该看奖励类型设置。
