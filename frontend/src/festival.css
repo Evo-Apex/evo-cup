@@ -86,24 +86,14 @@
   display: block;
   width: 100%;
   height: auto;
+  /* 摆动归 anime.js（P136）：钟摆 ±12~15°、每盏错相错周期——CSS
+     keyframes ±8/9° 在 60px 的灯上只有几个 px 位移，肉眼等于没动。
+     transform-origin 留在这，JS 只写 transform。 */
   transform-origin: 50% 0;
-  animation: festival-sway-lamp 5.2s ease-in-out infinite;
-  animation-delay: var(--festival-lamp-delay, 0s);
 }
 
-@keyframes festival-sway-lamp {
-  0%,
-  100% {
-    transform: rotate(-8deg);
-  }
-  50% {
-    transform: rotate(9deg);
-  }
-}
-
-/* 全页烟花层（P135）：fixed 全屏、screen 混合压暗底，低密度稀疏炸。
-   z-2 压在平面之上、header（40）与装饰层（30）之下。
-   P135.4：0.6 → 0.85 透明度、炸得更密——之前稀疏+低透明度在用户屏上近乎隐形。 */
+/* 全页烟花层（P135 起，P136 换 three.js）：fixed 全屏、screen 混合压暗底。
+   z-2 压在平面之上、header（40）与装饰层（30）之下。 */
 .festival-fireworks-page {
   position: fixed;
   inset: 0;
@@ -129,16 +119,12 @@
   transform: scaleX(-1); /* 镜像放在容器上，内层 img 的摆动动画才不会被翻转抵消 */
 }
 
+/* 侧灯摆动同样归 anime.js（P136，±9~10°）；幕布灯 / 爆竹仍走下面的 CSS。 */
 .festival-lantern img {
   display: block;
   width: 100%;
   height: auto;
   transform-origin: 50% 0;
-  animation: festival-sway 5.6s ease-in-out infinite;
-}
-
-.festival-lantern-right img {
-  animation-delay: -2.8s;
 }
 
 /* 侧灯 / 幕布灯的大摆幅（整只灯一起晃）与串灯摆幅分开。 */

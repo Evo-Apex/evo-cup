@@ -1,5 +1,17 @@
 # ApexNexus 更新记录
 
+## v35.37.0 — 波 P136：摆动与烟花换 anime.js + three.js（2026-12-30）
+
+MINOR：用户二轮点名——灯笼要看得见的摇摆、背景要看得见的烟花，且要用框架（threejs / animejs 或同类，自行搜索定夺）。P133 那套「CSS keyframes + 手搓 canvas 2D」技术上都活着，但肉眼等于没做：±8/9° 打在 60px 的灯上只有几个 px 位移，烟花每朵 22-38 粒、无光晕垫底。这波两个引擎全换。
+
+- **摆动 → anime.js 3.2.2**：六盏灯（串 4 + 侧 2）各挂一个钟摆 `rotate: [-amp, amp]`，easeInOutSine 往返循环；幅串 ±12/15°、侧 ±9/10°（旧 CSS 的 2-3 倍），周期 1800-2600ms 错开、起摆相位 0-1140ms 错开。CSS `festival-sway-lamp` keyframes 退役（幕布灯 / 爆竹仍走 CSS 版）；`transform-origin` 留在 CSS，JS 只写 transform。
+- **烟花 → three.js 0.180**（FireworksCanvas 全重写，canvas 2D 退役）：火箭从屏底升空、横摆爬升，到屏高 8%-52% 炸开；每朵 90-210 粒球形散开（z 向压扁 0.4 出纵深），重力 + 阻力 + 闪烁衰减；LineSegments 拖尾（A 端染黑，additive 下即渐隐光迹）；中心闪光粒（40px / 0.2s）；26 粒金尘慢飘；35% 概率 2-3 发齐射；sparse 间隔 0.65-1.95s。
+- **辉光层（伪 bloom）**：同一份几何挂第二个 ShaderMaterial（uMul 3.4 点径 / uA 0.22 透明度），additive 叠加——旧 canvas2D 版「三倍半径光晕垫底」的 three 版。没这层时细火星在大暗屏上单看等于隐形（像素探针 maxLit 0 → 1356）。
+- **three 按需加载**：`import("three")` 动态导入，vite 拆独立 chunk `three.module-*.js`，节日层开着才拉；三个挂载点（首屏 hero / 全页层 / 开场幕布）共用一个组件、各一个 WebGL 上下文。
+- **金丝雀升级**：`[festival] build=p136 sway=anime.js fireworks=three.js garland=4`，每实例另报 `[festival] fireworks=three.js r180 mode=full|sparse pool=4200`。
+- **类型账**：three r150+ 不带类型 → `@types/three`；animejs 3.2.2 不带类型 → `@types/animejs`。P135.3 金丝雀那行 `querySelector('meta[name=build]')` 的 TS2339（Element 无 .content）一并补 `HTMLMetaElement` 泛型。
+- 验证：946@2x + 1955 双视口——摆矩阵 750ms 内 15°→-9.2°（双视口都动）；烟花探针 wide maxLit 1356 抓住爆开帧，946 截图爆心 + 拖尾余烬上屏（@2x 探针被 toDataURL 主线程饿死是量尺问题，非渲染问题）；three chunk 独立命中；tsc 零错 + build 5.3s。
+
 ## v35.36.1 — 波 P135.2：自毁 service worker + 构建戳 + 容器清账（2026-12-30）
 
 PATCH：用户端连续三波「看不到新素材」的终局排查——服务器侧全链路验明正身（容器 = dist = curl 入口 `index-D7GhTpfw.js`，交付字节里 `94%` 四盏灯确认），用户浏览器拿到的还是 P133-P135 时代的五盏 bundle。变量只剩浏览器持久状态。
