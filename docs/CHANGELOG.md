@@ -1,5 +1,12 @@
 # ApexNexus 更新记录
 
+## v35.31.1 — 波 P130.1：EP 默认开启 + 结算页就地改奖励（2026-12-30）
+
+- **EP 默认开启**：新建大逃杀赛事没填奖励方式时默认 evo_points（defaultRewardType 只管创建路径；娱乐 / 竞技场不支持 EP 保持老默认；老赛事展示兜底仍走 rewardTypeOrDefault 互不影响）。前端建场表单同步默认，?? 只对新建生效。
+- **结算页就地改奖励**：预览出「这场比赛未配置 EP 奖励」且 revision=0 时，issue 旁边出「设为 EP 奖励」按钮——走赛事 PATCH 现成通路（EP guard / 审计 / 锁都在那条路上），已结算的由 guardEPEventUpdate 409 拦。issue 加 key=reward_type 定位。
+- **手动结算确认**：ConfirmEP 是唯一结算入口，要预览 token + 管理员 + 原因；没有 ticker / 扫尾自动调它。tournament_captain 的「自动结算」是单场冠军录分，不是 EP。
+- 验证：dev e2e——建场不填奖励落 evo_points、PATCH custom → evo_points、preview 奖励 issue 消失只剩结算 + 导入两条；TestDefaultRewardType 七组合；后端全绿 + 前端 tsc / 183 测试全绿。
+
 ## v35.31.0 — 波 P130：ELO v7.0 动态保底引擎（2026-12-30）
 
 - 离线包 EVO_Elo_v7.0 移植进 Go：core601 v6.0.1 核心（八列击杀/KP/净伤害/伤害/助攻/击倒/存活/救助，队内残差分位 0.40，S 58% / P 42%，KP 一律由击杀助攻反算）+ elo7 结算层（赛前序位 r≤5 且最终序位 ≤ r+4 设底线 F=实到÷全场×(1+2P)，达标者补足、全员按 room 占比分摊、池不足即停、零和校验）。

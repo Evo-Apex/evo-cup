@@ -1419,7 +1419,12 @@ function EditTournamentDialog({
     // 只在「打开 / 换成另一场」时重置，避免后台刷新把正在填的表单冲掉。
     if (!open) return;
     reset(buildEditDefaults(tournament));
-    rewardsForm.reset(tournament?.rewardType, tournament?.rewards);
+    // 波 P130.1：EP 默认开启——新建大逃杀赛事默认 evo_points（结算仍人工确认）。
+    // 老赛事 rewardType 必有值（列表接口兜底过 none），?? 只对新建生效。
+    rewardsForm.reset(
+      tournament?.rewardType ?? (defaults.mode === "battle_royale" ? "evo_points" : "none"),
+      tournament?.rewards,
+    );
   }, [open, tournament?.id, reset]);
 
   const landingOpen = landingSettingsOpen(tournament);

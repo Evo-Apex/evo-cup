@@ -516,7 +516,7 @@ func (s *Service) CreateTournament(adminID string, in CreateTournamentInput) (*T
 		}
 		custom = model.IntList(in.CustomPoints)
 	}
-	rewardType, rewards, err := normalizeRewards(in.RewardType, in.Rewards, maxTeams)
+	rewardType, rewards, err := normalizeRewards(defaultRewardType(in.RewardType, mode), in.Rewards, maxTeams)
 	if err != nil {
 		return nil, err
 	}

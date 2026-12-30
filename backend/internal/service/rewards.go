@@ -27,6 +27,16 @@ func rewardTypeOrDefault(t model.RewardType) model.RewardType {
 	return t
 }
 
+// defaultRewardType 波 P130.1：EP 默认开启——新建大逃杀赛事没填奖励方式时默认
+// evo_points（结算仍然人工确认，只是建场不用再勾一次）。娱乐 / 竞技场不支持 EP，
+// 保持老默认。只管创建路径；老赛事的展示兜底走 rewardTypeOrDefault，互不影响。
+func defaultRewardType(rawType string, mode model.TournamentMode) string {
+	if strings.TrimSpace(rawType) == "" && mode == model.ModeBattleRoyale {
+		return string(model.RewardTypeEvoPoints)
+	}
+	return rawType
+}
+
 // 只有大逃杀能使用逐局 Overstat 赛果结算 EP，不能先承诺无法发放的奖励。
 func validateRewardMode(mode model.TournamentMode, reward model.RewardType) error {
 	if reward == model.RewardTypeEvoPoints && mode != model.ModeBattleRoyale {

@@ -223,3 +223,26 @@ func TestCloneKeepsRewards(t *testing.T) {
 		t.Fatal("改副本动到了原赛事")
 	}
 }
+
+// TestDefaultRewardType：波 P130.1 EP 默认开启——新建大逃杀没填奖励方式默认
+// evo_points；显式填了不覆盖；娱乐 / 竞技场不支持 EP，保持空（落库走 none）。
+func TestDefaultRewardType(t *testing.T) {
+	cases := []struct {
+		raw  string
+		mode model.TournamentMode
+		want string
+	}{
+		{"", model.ModeBattleRoyale, "evo_points"},
+		{"   ", model.ModeBattleRoyale, "evo_points"},
+		{"", model.ModeCasual, ""},
+		{"", model.ModeArena, ""},
+		{"custom", model.ModeBattleRoyale, "custom"},
+		{"none", model.ModeBattleRoyale, "none"},
+		{"evo_points", model.ModeCasual, "evo_points"},
+	}
+	for _, c := range cases {
+		if got := defaultRewardType(c.raw, c.mode); got != c.want {
+			t.Fatalf("defaultRewardType(%q, %s) = %q，想要 %q", c.raw, c.mode, got, c.want)
+		}
+	}
+}

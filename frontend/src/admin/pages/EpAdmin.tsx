@@ -158,6 +158,18 @@ function Settlement() {
       void preview.refetch();
     },
   });
+  // P130.1：预览说「未配置 EP 奖励」且还没结算过，直接在这页把奖励方式改成 evo_points——
+  // 走赛事 PATCH 现成通路，EP guard、审计、锁都在那条路上。已结算的由后端 409 拦。
+  const rewardIssue = issues.find((i) => i.key === "reward_type" || i.text === "这场比赛未配置 EP 奖励");
+  const fixableReward = !!p && p.revision === 0 && !!rewardIssue;
+  const fixReward = useShopMutation({
+    mutationFn: () => api.patch(`/admin/tournaments/${p?.tournamentId}`, { rewardType: "evo_points" }),
+    onSuccess: () => {
+      toast.success("已设为 EP 奖励，正在重新预览");
+      void query.invalidateQueries({ queryKey: ["admin", "ep"] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
   return (
     <>
       <div className="flex flex-wrap items-end gap-4 p-5">
@@ -231,7 +243,18 @@ function Settlement() {
           {p.issues?.length > 0 && (
             <div className="mx-5 mb-4 space-y-2 border-l-2 border-warning bg-panel-2 px-5 py-3 text-sm">
               {blocking.map((i, n) => (
-                <p key={"block:" + n}>{i.text}</p>
+                <p key={"block:" + n} className="flex flex-wrap items-center gap-3">
+                  {i.text}
+                  {fixableReward && i === rewardIssue && (
+                    <button
+                      className={btn}
+                      disabled={fixReward.isPending}
+                      onClick={() => fixReward.mutate()}
+                    >
+                      设为 EP 奖励
+                    </button>
+                  )}
+                </p>
               ))}
               {waivable.map((i) => {
                 const off = waived.includes(i.key ?? "");

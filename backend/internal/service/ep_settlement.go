@@ -217,7 +217,8 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool, waived []
 		p.Notes = append(p.Notes, fmt.Sprintf("标题看着是金属杯，但「金属杯免审」开关没开，profile 命中了 %s——要在赛事上开开关或单场覆盖倍率", profile))
 	}
 	if event.RewardType != model.RewardTypeEvoPoints {
-		p.Issues = append(p.Issues, EPIssue{Text: "这场比赛未配置 EP 奖励"})
+		// key 给结算页的「设为 EP 奖励」按钮定位用（波 P130.1）。
+		p.Issues = append(p.Issues, EPIssue{Key: "reward_type", Text: "这场比赛未配置 EP 奖励"})
 	}
 	if event.Status != model.TStatusFinished {
 		p.Issues = append(p.Issues, EPIssue{Text: "请先完成赛事结算"})
