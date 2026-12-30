@@ -152,14 +152,21 @@
   }
 }
 
-/* 窄屏：串收窄，左灯让位。 */
+/* 窄屏：串收窄 + 真居中 + 两侧灯都留。
+   P135.4 之前两条坑叠一起：左边灯 display:none，串又只收窄不挪位
+   （还挂在 left:42%）——用户 ~900px 视口（200% 缩放）里四盏串偏在
+   左半边，右缘孤一盏，屏上永远「四盏+右一盏=五盏」，看着像中灯没删。
+   P135.5：left:50% 真居中，左灯缩小不藏——屏上读作「两边各一盏 +
+   中间四盏串、正中空一档」，删中灯一眼可见。 */
 @media (max-width: 1023px) {
   .festival-decor-string {
     top: 20px;
-    width: min(22rem, 64vw);
+    left: 50%;
+    width: min(26rem, 72vw);
   }
   .festival-lantern-left {
-    display: none;
+    top: 48px;
+    width: 56px;
   }
   .festival-lantern-right {
     top: 56px;
