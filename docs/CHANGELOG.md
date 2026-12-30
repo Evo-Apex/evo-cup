@@ -13,7 +13,7 @@ MINOR：P131 那对通用 chibi 双人组插画不满意，换成《喜羊羊与
 - 坑：`festival-hero-string` 首版与视口装饰串两层重叠压住标题——删首屏串、装饰串收到 32rem 左移 42%；窗花 z-index 2 压到灯笼串上面；烟花首版粒子 alpha 太低在截图上是一圈暗红——加光晕 pass + 提 alpha。
 - 验证：48773 容器栈四张截图——幕布（`.festival-curtain-line` 选择器轮询抓 hold，HOLD_MS 只有 800ms）、首屏（烟花 canvas 像素探针 lit>900 触发截爆发帧）、页脚（祥云 + 新羊章）、窄屏 430px（羊不压 CTA）；vite build 5.2s 零错。
 
-## v35.33.0 — 波 P131 新年主题（丁未羊年）+ 波 P130.2 ELO 并列裁决 / 反馈中心归档（2026-12-30）
+## v35.32.0 — 波 P131 新年主题（丁未羊年）+ 波 P130.2 ELO 并列裁决 / 反馈中心归档 + 波 P131.1 热部署坑（2026-12-30）
 
 MINOR：EVO 皮肤之上叠一层可开关的新年主题——灯笼、喜羊羊与灰太狼双人组、祥云印章、幕布装饰。纯叠加不重构，apex / ember 与世界尽头杯页一点不动。
 
@@ -25,15 +25,10 @@ MINOR：EVO 皮肤之上叠一层可开关的新年主题——灯笼、喜羊�
 - 验证：后端 `TestFestivalNewYearSettings`（读：字面 true 才亮 / "TRUE"→false / 缺键→false；写：nil→401、player→403、admin 空体→400、无库→503）；前端 tsc 零错 + 183 测试全绿 + build 4.9s；dev e2e——面板拨开关 → 保存 → PATCH 落库 → 公开设置回 `newYearEnabled:true`，无预览闸裸访问首页即点亮；目检 10 张截图（幕布 / 首页 / 页脚 / 窄屏 / 后台面板 / 保存 toast / 杯赛页让位）。
 - **ELO 并列裁决（P130.2）**：生产「EVO金属杯2组」20 队里 14 队总分相同（大量 2400 新分玩家），elo7 的「并列跨越第五名」守卫停整场，导入被拦。`v7TeamRanks` 加确定性 tiebreak——总分相同按队名字典序，序位恒为 1..n，守卫退化成保险丝。金样 23722 无并列不受影响；新增 TestRateLobbyV7TopTie。
 - **反馈中心归档（P130.2）**：用户提交 / 详情 / 回复 / 未读水位 / 后台队列整条线（10 个文件）移到 `archive/feedback-center/`，不删除。路由、导航、命令面板、QR 预设、SEO 条目、Dashboard 反馈面板全部摘线；model、表、analytics 计数、备份、权限常量保留。
-
-## v35.32.1 — 波 P131.1：48773 容器热部署与 brotli sidecar 坑（2026-12-30）
-
-PATCH：把 P131 节日层送上本地 docker dev 栈（48773）——不动 CI 镜像，容器热补，顺带钉死「cp 完文件浏览器仍跑旧 JS」的坑。
-
-- **热部署**：`GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./cmd/api` → `docker cp` 进 `apexnexus-api:/app/apexnexus-api` + 重启；`frontend/dist/.` → `docker cp` 进 `apexnexus-web:/usr/share/nginx/html/`。公开设置立即回 `newYearEnabled`。
-- **brotli sidecar 坑**：cp 完 dist 浏览器仍加载旧壳入口 `index-DcEXocsi.js`——镜像时代的 `index.html.br` 原样留在 html root，nginx brotli_static 对浏览器（带 `Accept-Encoding: br`）优先命中它，curl 不带 br 才露出新 index.html。删容器里 `index.html.br/.gz` 即愈；CI 整镜像构建 sidecar 同批生成，无此坑。
-- **密码**：账号 `123` hash 重置为 `123`（后端自带 x/crypto 现算），方便控制台手测。
-- **验证**：前台真闸点亮（lantern 2 + 天头线 + 羊章 + 双人组），后台设计面板「新年主题 · 丁未羊年」可见可拨；48773 截图脚本 `frontend/shoot-48773.mjs`。
+- **P131.1 热部署**：`GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./cmd/api` → `docker cp` 进 `apexnexus-api:/app/apexnexus-api` + 重启；`frontend/dist/.` → `docker cp` 进 `apexnexus-web:/usr/share/nginx/html/`。公开设置立即回 `newYearEnabled`。
+- **brotli sidecar 坑（P131.1）**：cp 完 dist 浏览器仍加载旧壳入口 `index-DcEXocsi.js`——镜像时代的 `index.html.br` 原样留在 html root，nginx brotli_static 对浏览器（带 `Accept-Encoding: br`）优先命中它，curl 不带 br 才露出新 index.html。删容器里 `index.html.br/.gz` 即愈；CI 整镜像构建 sidecar 同批生成，无此坑。
+- **密码（P131.1）**：账号 `123` hash 重置为 `123`（后端自带 x/crypto 现算），方便控制台手测。
+- **P131.1 验证**：前台真闸点亮（lantern 2 + 天头线 + 羊章 + 双人组），后台设计面板「新年主题 · 丁未羊年」可见可拨；48773 截图脚本 `frontend/shoot-48773.mjs`。
 
 ## v35.31.2 — 波 P130.1 修版：奖励 issue 掉进「跳过」复选框（2026-12-30）
 
