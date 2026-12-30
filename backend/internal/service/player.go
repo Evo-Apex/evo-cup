@@ -112,6 +112,8 @@ type PlayerProfile struct {
 	EloGames  int     `json:"eloGames"`
 	// MatchLegends 是比赛里用得最多的传奇（裁判录分时记的，最多 3 个，按局数从多到少）。
 	MatchLegends []PlayerLegendStat `json:"matchLegends"`
+	// 只用具备逐局明细的比赛，样本数可能小于生涯局数。
+	ProMatch *ProMatch `json:"proMatch,omitempty"`
 }
 
 // playerTeamRow 是选手卡片用的「在队记录」行：team_members JOIN teams。
@@ -233,11 +235,10 @@ func (s *Service) PlayerProfile(userID string) (*PlayerProfile, error) {
 			return nil, err
 		}
 	}
-	stats, err := s.loadPlayerStats(user.ID)
+	profile.Stats, profile.ProMatch, err = s.loadProfileStats(user.ID)
 	if err != nil {
 		return nil, err
 	}
-	profile.Stats = stats[user.ID]
 	profile.RecentMatches = buildRecentMatches(rows, recentMatchesLimit)
 	if err := s.fillRecentMatches(user.ID, profile.RecentMatches); err != nil {
 		return nil, err

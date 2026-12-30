@@ -16,8 +16,8 @@ type PlayerStats struct {
 	BestKills int `json:"bestKills"` // 单局最高击杀；没有每一局的 CSV 时是 0
 }
 
-// loadPlayerStats 按账号加总个人数据；userID 为空就是所有人。
-func (s *Service) loadPlayerStats(userID string) (map[string]PlayerStats, error) {
+// loadPlayerTotals 按账号加总个人数据；userID 为空就是所有人。
+func (s *Service) loadPlayerTotals(userID string) (map[string]PlayerStats, error) {
 	var totals []struct {
 		UserID                                string
 		Events, Games, Kills, Assists, Damage int
@@ -32,23 +32,32 @@ func (s *Service) loadPlayerStats(userID string) (map[string]PlayerStats, error)
 		GROUP BY op.user_id`, userID, userID).Scan(&totals).Error; err != nil {
 		return nil, ErrFromDB(err, "读取个人数据失败")
 	}
+	out := make(map[string]PlayerStats, len(totals))
+	for _, row := range totals {
+		out[row.UserID] = PlayerStats{Events: row.Events, Games: row.Games, Kills: row.Kills, Assists: row.Assists, Damage: row.Damage}
+	}
+	return out, nil
+}
+
+const playerRounds = `
+		FROM overstat_imports i
+		CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(i.data->'games') = 'array' THEN i.data->'games' ELSE '[]' END) g
+		CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(g->'players') = 'array' THEN g->'players' ELSE '[]' END) p
+		JOIN overstat_players op ON op.overstat_id = p->>'id'`
+
+func (s *Service) loadPlayerStats(userID string) (map[string]PlayerStats, error) {
+	out, err := s.loadPlayerTotals(userID)
+	if err != nil {
+		return nil, err
+	}
 	var best []struct {
 		UserID string
 		Kills  int
 	}
-	if err := s.DB.Raw(`
-		SELECT op.user_id, MAX((p->>'kills')::int) AS kills
-		FROM overstat_imports i
-		CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(i.data->'games') = 'array' THEN i.data->'games' ELSE '[]' END) g
-		CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(g->'players') = 'array' THEN g->'players' ELSE '[]' END) p
-		JOIN overstat_players op ON op.overstat_id = p->>'id'
+	if err := s.DB.Raw(`SELECT op.user_id, MAX((p->>'kills')::int) AS kills`+playerRounds+`
 		WHERE op.user_id IS NOT NULL AND (? = '' OR op.user_id::text = ?)
 		GROUP BY op.user_id`, userID, userID).Scan(&best).Error; err != nil {
 		return nil, ErrFromDB(err, "读取单局数据失败")
-	}
-	out := make(map[string]PlayerStats, len(totals))
-	for _, row := range totals {
-		out[row.UserID] = PlayerStats{Events: row.Events, Games: row.Games, Kills: row.Kills, Assists: row.Assists, Damage: row.Damage}
 	}
 	for _, row := range best {
 		if stats, ok := out[row.UserID]; ok {

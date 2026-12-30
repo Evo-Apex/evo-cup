@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { MemberAvatar, RoleBadge } from "@/features/team/shared";
 import { AstraMedal } from "@/features/medals/AstraMedal";
+import { ProMatchCard } from "./ProMatchCard";
 import { LegendIcon } from "@/components/LegendIcon";
 import { ApiError } from "@/lib/api";
 import { formatFullDateTime } from "@/lib/format";
@@ -283,6 +284,9 @@ function PlayerCardBody({ data, degradedReason, retry, isFetching, onNavigate }:
 
   return (
     <div className="space-y-5">
+      {data.proMatch?.candidates?.length ? (
+        <ProMatchCard key={data.userId} data={data} match={data.proMatch} />
+      ) : null}
       {/* 头部：头像 / 用户名 / EA ID / 简介 */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <MemberAvatar name={data.username} avatarUrl={data.avatarUrl} className="h-16 w-16 text-base" />
@@ -319,7 +323,7 @@ function PlayerCardBody({ data, degradedReason, retry, isFetching, onNavigate }:
             {data.bio || (data.degraded ? "选手资料接口恢复后可查看简介。" : "这位选手还没有写简介。")}
           </p>
         </div>
-        <AstraMedal userId={data.userId} compact />
+        {!data.proMatch && <AstraMedal userId={data.userId} compact />}
       </div>
 
       {/* 降级说明：接口 404 / 未上线时，这里给出原因与重试入口 */}
@@ -360,7 +364,12 @@ function PlayerCardBody({ data, degradedReason, retry, isFetching, onNavigate }:
       </section>
 
       {/* 当前战队 + 队伍历史 */}
-      <section>
+      <section className="clear-right">
+        {data.proMatch && (
+          <div className="mb-4 empty:hidden">
+            <AstraMedal userId={data.userId} compact />
+          </div>
+        )}
         <SectionHeading
           index="02"
           label="战队归属"

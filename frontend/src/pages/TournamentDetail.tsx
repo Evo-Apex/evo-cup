@@ -54,6 +54,7 @@ import RegistrationPanel from "@/features/tournament/RegistrationPanel";
 import { CaptainQqGroup } from "@/features/tournament/CaptainQqGroup";
 import { RewardsCard } from "@/features/tournament/RewardsCard";
 import StandingsTable from "@/features/tournament/StandingsTable";
+import { TeamCheckin } from "@/features/tournament/TeamCheckin";
 import { useSecondTick, useTournamentStream } from "@/features/tournament/useTournamentStream";
 import { ApiError, api, qk } from "@/lib/api";
 import { entrySlots } from "@/lib/entry_slots";
@@ -691,6 +692,7 @@ export default function TournamentDetail() {
                 <TabsTrigger value="schedule">赛程</TabsTrigger>
                 <TabsTrigger value="matches">对局战绩</TabsTrigger>
                 <TabsTrigger value="teams">报名队伍</TabsTrigger>
+                <TabsTrigger value="checkin">队伍签到</TabsTrigger>
                 <TabsTrigger value="rules">规则说明</TabsTrigger>
               </TabsList>
               <StreamHint
@@ -801,6 +803,17 @@ export default function TournamentDetail() {
                   published={tournament.rosterPublished}
                   revealed={entrySlots(tournament).revealed}
                 />
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="checkin" className="mt-3">
+              <Card className="p-3.5 sm:p-4">
+                <SectionTitle
+                  index="CHECK-IN"
+                  title="队伍签到"
+                  hint="报名后到场签到——队员签自己队，管理员签任何队；名单跟着已确认报名走"
+                />
+                <TeamCheckin tournamentId={tournamentId} />
               </Card>
             </TabsContent>
 
