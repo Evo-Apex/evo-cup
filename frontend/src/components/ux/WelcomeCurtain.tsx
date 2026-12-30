@@ -154,6 +154,23 @@ export function WelcomeCurtain() {
               <div className="festival-curtain-crackers">
                 <img src={FESTIVAL_ASSETS.firecrackers} alt="" />
               </div>
+              {/* P133 传说阵容：四位融合角色一字排开，错峰浮动。 */}
+              <div className="festival-curtain-lineup">
+                {[
+                  FESTIVAL_ASSETS.legendBoilingGoat,
+                  FESTIVAL_ASSETS.legendLazyGoat,
+                  FESTIVAL_ASSETS.legendWarmGoat,
+                  FESTIVAL_ASSETS.legendRedWolf,
+                ].map((src, i) => (
+                  <img
+                    key={src}
+                    src={src}
+                    alt=""
+                    loading="lazy"
+                    style={{ ["--festival-lineup-delay" as string]: `${i * -1.4}s` }}
+                  />
+                ))}
+              </div>
             </div>
           ) : null}
 

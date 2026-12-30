@@ -63,18 +63,42 @@
 
 .festival-decor-string {
   position: absolute;
-  top: 26px; /* 吊绳起点埋进 header 下沿，像挂在门楣上 */
+  top: 44px; /* 绳在 header（64px）下沿露出一条，五盏灯整只垂在 header 之下 */
   left: 42%; /* 略偏左：标题在左边，串别压到右侧数据面板 */
-  width: min(32rem, 54vw);
+  width: min(30rem, 50vw);
   transform: translateX(-50%);
 }
 
-.festival-decor-string img {
+/* 垂绳 SVG：抛物线 + 吊线 + 金珠，随容器等比拉伸。 */
+.festival-decor-rope {
+  display: block;
+  width: 100%;
+  height: 40px;
+}
+
+/* 每盏灯独立挂点：各自摆动、负延迟错拍（delay 走 --festival-lamp-delay）。 */
+.festival-decor-lantern {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.festival-decor-lantern img {
   display: block;
   width: 100%;
   height: auto;
   transform-origin: 50% 0;
-  animation: festival-sway-soft 8.5s ease-in-out infinite;
+  animation: festival-sway-lamp 5.2s ease-in-out infinite;
+  animation-delay: var(--festival-lamp-delay, 0s);
+}
+
+@keyframes festival-sway-lamp {
+  0%,
+  100% {
+    transform: rotate(-2.2deg);
+  }
+  50% {
+    transform: rotate(2.4deg);
+  }
 }
 
 .festival-lantern {
@@ -105,6 +129,7 @@
   animation-delay: -2.8s;
 }
 
+/* 侧灯 / 幕布灯的大摆幅（整只灯一起晃）与串灯小摆幅分开。 */
 @keyframes festival-sway {
   0%,
   100% {
@@ -115,22 +140,11 @@
   }
 }
 
-/* 灯笼串用更缓的摆幅：五盏灯一起晃太闹。 */
-@keyframes festival-sway-soft {
-  0%,
-  100% {
-    transform: rotate(-0.45deg);
-  }
-  50% {
-    transform: rotate(0.55deg);
-  }
-}
-
 /* 窄屏：串收窄，左灯让位。 */
 @media (max-width: 1023px) {
   .festival-decor-string {
-    top: 28px;
-    width: min(24rem, 62vw);
+    top: 20px;
+    width: min(22rem, 64vw);
   }
   .festival-lantern-left {
     display: none;
@@ -339,6 +353,36 @@
   animation-delay: -1.2s;
 }
 
+/* 传说阵容（P133）：四位融合角色一字排开在幕布底边，错峰浮动。 */
+.festival-curtain-lineup {
+  position: absolute;
+  bottom: 2.5%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.festival-curtain-lineup img {
+  width: 104px;
+  height: auto;
+  transform-origin: 50% 100%;
+  animation: festival-lineup-bob 4.4s ease-in-out infinite;
+  animation-delay: var(--festival-lineup-delay, 0s);
+  filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.45));
+}
+
+@keyframes festival-lineup-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
 @media (max-width: 640px) {
   .festival-curtain-lantern {
     width: 68px;
@@ -347,6 +391,12 @@
     width: 60px;
   }
   .festival-curtain-crackers {
+    width: 64px;
+  }
+  .festival-curtain-lineup {
+    gap: 8px;
+  }
+  .festival-curtain-lineup img {
     width: 64px;
   }
 }
@@ -367,9 +417,10 @@
  * -------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   .festival-lantern img,
-  .festival-decor-string img,
+  .festival-decor-lantern img,
   .festival-curtain-lantern img,
-  .festival-curtain-crackers img {
+  .festival-curtain-crackers img,
+  .festival-curtain-lineup img {
     animation: none !important;
   }
   .festival-hero-papercut,
