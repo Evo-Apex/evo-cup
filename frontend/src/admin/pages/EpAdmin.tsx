@@ -84,11 +84,13 @@ function Settlement() {
   const custom = !!p && p.defaultMultiplier != null && p.multiplier !== p.defaultMultiplier;
   const reasonNeeded = !!p?.revision || custom || waived.length > 0 || ranksParam !== "";
   const issues = p?.issues ?? [];
-  const blocking = issues.filter((i) => !i.key);
+  // reward_type 带 key 只是为了按钮定位，不是 waive 的凭据（后端 waive 只在
+  // fillRows 的出场问题里消费）——分流时归 blocking，别掉进「跳过」复选框。
+  const blocking = issues.filter((i) => !i.key || i.key === "reward_type");
   const waivable = useMemo(() => {
     const seen = new Map<string, EPIssue & { n: number }>();
     for (const i of issues) {
-      if (!i.key) continue;
+      if (!i.key || i.key === "reward_type") continue;
       const cur = seen.get(i.key);
       if (cur) cur.n += 1;
       else seen.set(i.key, { ...i, n: 1 });

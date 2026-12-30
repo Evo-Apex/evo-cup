@@ -1,5 +1,10 @@
 # ApexNexus 更新记录
 
+## v35.31.2 — 波 P130.1 修版：奖励 issue 掉进「跳过」复选框（2026-12-30）
+
+- P130.1 给奖励 issue 加了 key=reward_type，但前端按「有没有 key」分流 blocking / waivable——「设为 EP 奖励」按钮没出来，issue 变成「跳过」复选框；勾上也没用：后端 waive 只在 fillRows 的出场问题里消费，第一批 issue（奖励 / 结算 / 导入）不看 waive 集合，预览照旧早退。
+- 分流修正：reward_type 的 key 只当按钮定位用，分流归 blocking；waivable 排除它。
+
 ## v35.31.1 — 波 P130.1：EP 默认开启 + 结算页就地改奖励（2026-12-30）
 
 - **EP 默认开启**：新建大逃杀赛事没填奖励方式时默认 evo_points（defaultRewardType 只管创建路径；娱乐 / 竞技场不支持 EP 保持老默认；老赛事展示兜底仍走 rewardTypeOrDefault 互不影响）。前端建场表单同步默认，?? 只对新建生效。
