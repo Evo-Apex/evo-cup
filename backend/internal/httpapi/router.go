@@ -62,7 +62,6 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	applications := &applicationHandler{svc: svc}
 	notices := &notificationHandler{svc: svc}
 	hall := &hallHandler{svc: svc}
-	feedback := &feedbackHandler{svc: svc}
 	analytics := &analyticsHandler{svc: svc}
 	spectators := &spectatorHandler{svc: svc}
 	landing := &landingHandler{svc: svc}
@@ -176,13 +175,8 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	// 社区办赛申请：提交需登录，个人列表在 /me 下，审核在 /admin 下
 	api.POST("/tournament-applications", authRequired(svc), applications.create)
 
-	// 反馈：登录可选（支持匿名）；埋点：无需登录
-	api.POST("/feedback", authOptional(svc), feedback.create)
-	// 用户侧反馈主线（体检修补）：详情 + 提交人补充回复，需登录、
-	// 服务层校验提交人归属；后台详情另有 /admin/feedback/:id。
-	// handler 设计表里写着的这两条一直没接线——E-2 轮做了水位与角标、没做主线。
-	api.GET("/feedback/:id", authRequired(svc), feedback.detail)
-	api.POST("/feedback/:id/replies", authRequired(svc), feedback.reply)
+	// 反馈中心（波 P130.2 归档）：用户提交 / 详情 / 回复 / 未读水位 / 后台队列
+	// 的路由与 handler 整体移到 archive/feedback-center/，表和数据保留。
 	api.POST("/analytics/track", authOptional(svc), analytics.track)
 
 	// 跳点板：查看公开，选点需队长登录，重置属管理员写操作（挂在下方 /admin 组）
@@ -226,9 +220,6 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	me.GET("/appeals", appeals.mine)
 	me.GET("/permissions", permissions.me)
 	me.GET("/penalties", penaltyView.mine)
-	// 反馈已读水位（v33 · E-2）：角标读未读数，反馈页把运营回复刷成已读
-	me.GET("/feedback/unread", feedback.unread)
-	me.POST("/feedback/seen", feedback.markSeen)
 	me.GET("/tournament-applications", applications.mine) // 社区办赛申请（大版本功能）；入队申请 2026-12-15 已删
 
 	// 战队
@@ -466,8 +457,6 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.PATCH("/appeals/:id", appeals.review)
 	admin.GET("/audit/summary", adminBulk.auditSummary)
 	admin.GET("/audit/export.csv", adminBulk.auditExportCSV)
-	admin.GET("/feedback/:id", feedback.adminDetail)
-	admin.POST("/feedback/:id/replies", feedback.adminReply)
 	admin.GET("/backup/estimate", backups.estimate)
 	admin.GET("/backup", backups.export)
 	admin.POST("/restore", backups.restore)
@@ -522,9 +511,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.PATCH("/announcements/:id", announcements.update)
 	admin.DELETE("/announcements/:id", announcements.remove)
 
-	// 管理员：反馈处理与流量看板
-	admin.GET("/feedback", feedback.adminList)
-	admin.PATCH("/feedback/:id", feedback.adminUpdateStatus)
+	// 管理员：流量看板（反馈处理队列随波 P130.2 归档）
 	admin.GET("/analytics", analytics.report)
 
 	// 管理员：社区办赛申请审核（通过即自动建 draft 赛事）

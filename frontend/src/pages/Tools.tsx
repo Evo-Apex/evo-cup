@@ -168,16 +168,6 @@ export default function Tools() {
             本页与 EA / Respawn 无隶属关系；封禁判定、服务器状态与地图轮换均由官方决定。
           </p>
         </div>
-        <div className="border-l border-line/70 pl-3">
-          <div className="font-mono text-[11px] uppercase tracking-[0.24em] text-muted">反馈</div>
-          <p className="mt-1 text-xs leading-relaxed text-ink">
-            发现数值过时或链接失效，可在
-            <Link to="/feedback" className="mx-1 text-ember underline-offset-4 hover:underline">
-              反馈建议
-            </Link>
-            提交。
-          </p>
-        </div>
       </section>
     </div>
   );

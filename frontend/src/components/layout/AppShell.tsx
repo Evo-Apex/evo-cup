@@ -86,7 +86,6 @@ const NAV: NavEntry[] = [
   { to: "/teams", labelKey: "nav.teams", icon: Users },
   { to: "/transfers", labelKey: "nav.transfers", icon: ArrowLeftRight },
   { to: "/hall", labelKey: "nav.hall", icon: UsersRound },
-  { to: "/feedback", labelKey: "nav.feedback", icon: MessageSquare },
 ];
 
 const ADMIN_HREF = "/admin";
@@ -99,7 +98,6 @@ const FOOTER_LINKS: { title: string; links: { to: string; label: string }[] }[] 
       { to: "/my-tournaments", label: "参与的赛事" },
       { to: cupPath, label: cupTitle },
       { to: "/hall?type=lfg", label: "组队大厅" },
-      { to: "/feedback", label: "反馈建议" },
     ],
   },
   {

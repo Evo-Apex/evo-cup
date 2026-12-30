@@ -153,7 +153,11 @@ func v7TeamRanks(players []LobbyPlayer, order []string) map[string]int {
 	for _, team := range order {
 		r := 1
 		for _, other := range order {
-			if sums[other] > sums[team] {
+			// 并列裁决（波 P130.2）：总分相同按队名字典序定先后。网站大量 2400
+			// 新分玩家会让十几支队伍并列序位 1，elo7 的「并列跨越第五名」守卫
+			// 会停整场——网站没有人工裁定界面，用确定的 tiebreak 代替停：
+			// 序位恒为 1..n，守卫退化成保险丝。金样 23722 无并列，不受影响。
+			if sums[other] > sums[team] || (sums[other] == sums[team] && other < team) {
 				r++
 			}
 		}

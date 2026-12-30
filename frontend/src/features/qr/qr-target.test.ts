@@ -29,11 +29,10 @@ describe("buildQrTarget 预设拼装", () => {
     expect(buildQrTarget({ preset: "home", base: BASE + "/" })).toEqual({ url: BASE + "/" });
   });
 
-  it("反馈页 / 组队页在地图里（爸爸点名的两个）", () => {
+  it("组队页在地图里（反馈页随波 P130.2 归档移除）", () => {
     const keys = QR_PRESETS.map((p) => p.key);
-    expect(keys).toContain("feedback");
     expect(keys).toContain("teams");
-    expect(buildQrTarget({ preset: "feedback", base: BASE })).toEqual({ url: BASE + "/feedback" });
+    expect(keys).not.toContain("feedback");
     expect(buildQrTarget({ preset: "teams", base: BASE })).toEqual({ url: BASE + "/teams" });
   });
 });
@@ -82,8 +81,8 @@ describe("buildQrTarget utm", () => {
   });
 
   it("无 slug 的预设 campaign 落预设 key", () => {
-    const r = buildQrTarget({ preset: "feedback", base: BASE, utm: true });
-    expect(new URL(r.url!).searchParams.get("utm_campaign")).toBe("feedback");
+    const r = buildQrTarget({ preset: "news", base: BASE, utm: true });
+    expect(new URL(r.url!).searchParams.get("utm_campaign")).toBe("news");
   });
 
   it("已有 utm_source 的自定义 URL 不覆盖", () => {

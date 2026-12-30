@@ -26,7 +26,6 @@ import { cupPreview } from "@/features/worlds-edge/preview";
 
 const AdminApp = lazyPage(() => import("@/admin/AdminApp"));
 const AuthPage = lazyPage(() => import("@/pages/Auth"));
-const Feedback = lazyPage(() => import("@/pages/Feedback"));
 const Hall = lazyPage(() => import("@/pages/Hall"));
 const Home = lazyPage(() => import("@/pages/Home"));
 const News = lazyPage(() => import("@/pages/News"));
@@ -63,7 +62,6 @@ export const NAV_PREFETCH: Record<string, () => Promise<unknown>> = {
   "/teams": () => import("@/pages/Teams"),
   "/transfers": () => import("@/pages/Transfers"),
   "/hall": () => import("@/pages/Hall"),
-  "/feedback": () => import("@/pages/Feedback"),
   "/my-tournaments": () => import("@/pages/MyTournaments"),
   "/news": () => import("@/pages/News"),
 };
@@ -134,7 +132,6 @@ export default function App() {
             <Route path="transfers" element={<Transfers />} />
             <Route path="lft" element={<Navigate to="/hall?type=lfg" replace />} />
             <Route path="hall" element={<Hall />} />
-            <Route path="feedback" element={<Feedback />} />
             <Route path="tools" element={<Tools />} />
             <Route
               path="profile"

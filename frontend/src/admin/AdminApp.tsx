@@ -53,7 +53,6 @@ const ShopAdmin = lazyPage(() => import("./shop/ShopAdmin"));
 const BrandHall = lazyPage(() => import("./shop/BrandHall"));
 const QrCodePage = lazyPage(() => import("./pages/QrCode"));
 const EpAdmin = lazyPage(() => import("./pages/EpAdmin"));
-const FeedbackQueue = lazyPage(() => import("./pages/Feedback"));
 const Appeals = lazyPage(() => import("./pages/Appeals"));
 const Backup = lazyPage(() => import("./pages/Backup"));
 const Update = lazyPage(() => import("./pages/Update"));
@@ -179,7 +178,6 @@ const NAV_GROUPS: NavGroup[] = [
   {
     label: "社区",
     items: [
-      { to: "/admin/feedback", label: "反馈队列", hint: "inbox", icon: Inbox, perms: ["feedback.read", "feedback.manage"] },
       { to: "/admin/appeals", label: "申诉队列", hint: "appeal", icon: Gavel, perms: ["appeals.read", "appeals.review", "appeals.manage"] },
     ],
   },
@@ -658,7 +656,6 @@ export function AdminApp() {
             <Route path="preaudit" element={gate("/admin/preaudit", <Preaudit />)} />
             <Route path="analytics" element={gate("/admin/analytics", <Analytics />)} />
             <Route path="audit" element={gate("/admin/audit", <Audit />)} />
-            <Route path="feedback" element={gate("/admin/feedback", <FeedbackQueue />)} />
             <Route path="appeals" element={gate("/admin/appeals", <Appeals />)} />
             <Route path="backup" element={gate("/admin/backup", <Backup />)} />
             <Route path="update" element={gate("/admin/update", <Update />)} />

@@ -33,7 +33,6 @@ import type {
   AdminStats,
   AnalyticsSummary,
   AuditLog,
-  FeedbackItem,
   TournamentView,
   FavoriteRankRow,
 } from "@/lib/types";
@@ -66,10 +65,6 @@ type AdminTournamentRow = TournamentView & { division?: string };
 
 interface TournamentListPayload {
   items?: AdminTournamentRow[];
-}
-
-interface FeedbackListPayload {
-  items?: FeedbackItem[];
 }
 
 interface AuditListPayload {
@@ -106,18 +101,6 @@ const RANGE_LABEL: Record<RangeDays, string> = {
   7: "近 7 天",
   14: "近 14 天",
   30: "近 30 天",
-};
-
-const FEEDBACK_TYPE_LABELS: Record<FeedbackItem["type"], string> = {
-  bug: "缺陷",
-  feature: "需求",
-  other: "其他",
-};
-
-const FEEDBACK_TYPE_TONES: Record<FeedbackItem["type"], "ember" | "flare" | "muted"> = {
-  bug: "ember",
-  feature: "flare",
-  other: "muted",
 };
 
 /** 审计动作中文名；未登记的动作原样展示，避免新写入点被藏起来。 */
@@ -287,12 +270,6 @@ export default function Dashboard({ canPostReview }: { canPostReview: boolean })
     staleTime: 60_000,
   });
 
-  const feedbackQuery = useQuery({
-    queryKey: qk.admin("feedback", "new"),
-    queryFn: () => api.get<FeedbackListPayload>("/admin/feedback?status=new&limit=50"),
-    retry: false,
-  });
-
   const tournamentsQuery = useQuery({
     queryKey: qk.admin("tournaments"),
     queryFn: async () => {
@@ -379,7 +356,6 @@ export default function Dashboard({ canPostReview }: { canPostReview: boolean })
   const analytics = analyticsQuery.data;
   const daily = analytics?.daily ?? [];
   const totals = analytics?.totals;
-  const feedback = feedbackQuery.data?.items ?? [];
   const tournaments = tournamentsQuery.data ?? [];
   const auditLogs = auditQuery.data?.items ?? [];
   const todos = todosQuery.data;
@@ -389,15 +365,6 @@ export default function Dashboard({ canPostReview }: { canPostReview: boolean })
   const pendingRegs = breakdown.find((row) => row.status === "pending")?.count ?? 0;
   const confirmedRegs = breakdown.find((row) => row.status === "confirmed")?.count ?? 0;
   const recent = stats?.recentRegistrations ?? [];
-
-  const feedbackByType = useMemo(
-    () => ({
-      bug: feedback.filter((item) => item.type === "bug").length,
-      feature: feedback.filter((item) => item.type === "feature").length,
-      other: feedback.filter((item) => item.type === "other").length,
-    }),
-    [feedback],
-  );
 
   const todayEvents = useMemo(() => {
     const now = new Date();
@@ -475,30 +442,9 @@ export default function Dashboard({ canPostReview }: { canPostReview: boolean })
         { value: Math.max(0, (stats?.tournaments ?? 0) - (stats?.ongoing ?? 0)), tone: "bg-line" },
       ],
     },
-    {
-      key: "feedback",
-      label: "待处理反馈",
-      value: feedback.length,
-      unit: "条",
-      icon: MessageSquareWarning,
-      aux: `缺陷 ${feedbackByType.bug} · 需求 ${feedbackByType.feature}`,
-      delta: { text: `${feedback.length} NEW`, tone: feedback.length > 0 ? "warn" : "up" },
-      split: [
-        { value: feedbackByType.bug, tone: "bg-ember" },
-        { value: feedbackByType.feature, tone: "bg-flare" },
-        { value: feedbackByType.other, tone: "bg-muted/50" },
-      ],
-    },
   ];
 
   const todoItems = [
-    {
-      key: "feedback",
-      label: "反馈分诊",
-      count: feedback.length,
-      hint: feedback[0]?.title || "收件箱已清空",
-      to: "/admin/feedback",
-    },
     {
       key: "pending",
       label: "报名审核",
@@ -573,7 +519,6 @@ export default function Dashboard({ canPostReview }: { canPostReview: boolean })
   const probes = [
     statsQuery,
     analyticsQuery,
-    feedbackQuery,
     tournamentsQuery,
     auditQuery,
   ];
@@ -657,7 +602,6 @@ export default function Dashboard({ canPostReview }: { canPostReview: boolean })
   const lastSyncAt = Math.max(
     statsQuery.dataUpdatedAt,
     analyticsQuery.dataUpdatedAt,
-    feedbackQuery.dataUpdatedAt,
     tournamentsQuery.dataUpdatedAt,
     auditQuery.dataUpdatedAt,
   );
@@ -665,7 +609,6 @@ export default function Dashboard({ canPostReview }: { canPostReview: boolean })
   const refreshAll = () => {
     void statsQuery.refetch();
     void analyticsQuery.refetch();
-    void feedbackQuery.refetch();
     void tournamentsQuery.refetch();
     void auditQuery.refetch();
     void todosQuery.refetch();
@@ -1394,66 +1337,6 @@ export default function Dashboard({ canPostReview }: { canPostReview: boolean })
           )}
           <div className="mt-auto flex items-center justify-between gap-2 border-t border-line px-4 py-2.5">
             <Meta>席位 = 已确认 / 上限 · 右侧为报名总数</Meta>
-          </div>
-        </Panel>
-
-        <Panel className="flex min-w-0 flex-col xl:col-span-4">
-          <PanelHead
-            title="反馈队列"
-            hint="status = new"
-            icon={MessageSquareWarning}
-            actions={
-              <>
-                <Meta>
-                  <span className="text-ink">{feedback.length}</span> 待处理
-                </Meta>
-                <Link
-                  to="/admin/analytics"
-                  className="font-mono text-[12px] uppercase tracking-[0.14em] text-muted transition-colors hover:text-ember"
-                >
-                  去分诊 →
-                </Link>
-              </>
-            }
-          />
-          {feedbackQuery.isLoading ? (
-            <SkeletonRows rows={5} />
-          ) : feedbackQuery.isError ? (
-            <div className="p-3">
-              <ErrorBlock
-                title="反馈队列加载失败"
-                message={(feedbackQuery.error as Error)?.message ?? "未知错误"}
-                onRetry={() => void feedbackQuery.refetch()}
-              />
-            </div>
-          ) : feedback.length === 0 ? (
-            <div className="p-3">
-              <EmptyBlock title="收件箱已清空" hint="用户提交的反馈会先落在这里等待分诊。" />
-            </div>
-          ) : (
-            <ul className="divide-y divide-line/50">
-              {feedback.slice(0, 5).map((item) => (
-                <li key={item.id} className="flex items-start gap-2 px-4 py-2.5">
-                  <Badge tone={FEEDBACK_TYPE_TONES[item.type] ?? "muted"} className="mt-0.5 shrink-0">
-                    {FEEDBACK_TYPE_LABELS[item.type] ?? item.type}
-                  </Badge>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[12px] text-ink" title={item.title}>
-                      {item.title || "（无标题）"}
-                    </span>
-                    <span className="mt-0.5 block truncate font-mono text-[11px] tracking-[0.04em] text-muted">
-                      {item.page || item.contact || "——"}
-                    </span>
-                  </span>
-                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted">
-                    {fromNow(item.createdAt)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="mt-auto flex items-center justify-between gap-2 border-t border-line px-4 py-2.5">
-            <Meta>共 {feedback.length} 条</Meta>
           </div>
         </Panel>
 

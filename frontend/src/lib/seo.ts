@@ -147,11 +147,6 @@ const ROUTE_META: Record<string, RouteMeta> = {
     title: "集结大厅 · 招募 / 求组 / 素材",
     description: "战队招募、自由人求组与高光素材集中发布的大厅，按位置与类型筛选，找到下一支战队。",
   },
-  "/feedback": {
-    title: "反馈中心 · SIGNAL CHANNEL",
-    description:
-      "ApexNexus 反馈中心：功能建议、Bug 与体验问题都收，无需登录即可提交，页面路径自动带入，按「提交 → 分诊 → 处理」推进。",
-  },
   "/login": {
     title: "登录 · 接入指挥网",
     description: "登录 ApexNexus，管理战队、赛事报名与积分战绩。",

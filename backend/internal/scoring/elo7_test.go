@@ -2,6 +2,7 @@ package scoring
 
 import (
 	"encoding/csv"
+	"fmt"
 	"math"
 	"os"
 	"strconv"
@@ -187,4 +188,48 @@ func teamOrder(players []LobbyPlayer) []string {
 		}
 	}
 	return order
+}
+
+// TestRateLobbyV7TopTie：波 P130.2——生产「EVO金属杯2组」20 队里 14 队总分相同
+//（大量 2400 新分玩家），elo7 的「并列跨越第五名」守卫会停整场；网站没有人工
+// 裁定界面，按队名字典序确定裁决序位。6 队 2500（总分 7500）占 1-6，
+// 14 队 2400（总分 7200）并列 → 队名裁决 7-20，守卫放行，全场零和。
+func TestRateLobbyV7TopTie(t *testing.T) {
+	players := []LobbyPlayer{}
+	for ti := 1; ti <= 20; ti++ {
+		team := fmt.Sprintf("T%02d", ti)
+		rating := 2400.0
+		if ti <= 6 {
+			rating = 2500.0
+		}
+		for pi := 1; pi <= 3; pi++ {
+			players = append(players, LobbyPlayer{
+				Team: team, Rating: rating, Games: 10,
+				AvgPlace: 10.0, LobbyGames: 6,
+				Kills: 10, Damage: 1000, Assists: 5, Knocks: 6, Survival: 900, Revives: 1,
+				FinalRank: 21 - ti, TotalGames: 6,
+			})
+		}
+	}
+	ranks := v7TeamRanks(players, teamOrder(players))
+	for ti := 1; ti <= 20; ti++ {
+		team := fmt.Sprintf("T%02d", ti)
+		if ranks[team] != ti {
+			t.Errorf("%s 应序位 %d，实际 %d", team, ti, ranks[team])
+		}
+	}
+	res, err := RateLobbyV7(players, 20, 1.0, DefaultEloParams())
+	if err != nil {
+		t.Fatalf("14 队并列顶部不应停场：%v", err)
+	}
+	if len(res) != 60 {
+		t.Fatalf("应结算 60 人，实际 %d", len(res))
+	}
+	sum := 0.0
+	for _, r := range res {
+		sum += r.Delta
+	}
+	if math.Abs(sum) > 1e-6 {
+		t.Fatalf("全场零和被破坏：%g", sum)
+	}
 }

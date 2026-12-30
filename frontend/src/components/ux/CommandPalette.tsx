@@ -52,7 +52,6 @@ const PAGES: PageEntry[] = [
   { to: "/news", labelKey: "nav.news", icon: Newspaper, extra: "news posts 资讯 新闻 公告" },
   { to: "/points", labelKey: "nav.points", icon: BarChart3, extra: "points standings ranking 积分 排名 榜单" },
   { to: "/teams", labelKey: "nav.teams", icon: Users, extra: "teams squad 战队 小队 队伍" },
-  { to: "/feedback", labelKey: "nav.feedback", icon: MessageSquare, extra: "feedback bug feature 反馈 建议 bug" },
   { to: "/admin", labelKey: "nav.admin", icon: ShieldHalf, extra: "admin dashboard backend 后台 管理 运营" },
 ];
 
