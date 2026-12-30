@@ -551,21 +551,7 @@ async function main() {
   check("分析含设备分布", Array.isArray(analytics.data?.data?.devices), true);
   check("分析含转化漏斗", typeof analytics.data?.data?.funnel, "object");
 
-  section("9.77 v25 反馈详情 / 审计汇总 / 备份");
-  const fb = await call("POST", "/feedback", { type: "bug", title: "E2E 反馈详情", body: "E2E 正文" });
-  check("提交反馈", fb.status, 201);
-  const fbId = fb.data?.data?.id ?? "";
-  const fbList = await call("GET", "/admin/feedback?limit=20", undefined, adminToken);
-  check("后台反馈列表", fbList.status, 200);
-  const noteSaved = await call("PATCH", `/admin/feedback/${fbId}`, {
-    adminNote: "请补充截图",
-  }, adminToken);
-  check("保存反馈备注", noteSaved.status, 200);
-  const detail = await call("GET", `/admin/feedback/${fbId}`, undefined, adminToken);
-  check("反馈详情", detail.status, 200);
-  check("反馈详情含备注", detail.data?.data?.adminNote, "请补充截图");
-  const reply = await call("POST", `/admin/feedback/${fbId}/replies`, { body: "请补图后回复本贴" }, adminToken);
-  check("后台回复反馈", reply.status, 201);
+  section("9.77 v25 审计汇总 / 备份（反馈详情随波 P130.2 归档）");
   const templates = await call("GET", "/admin/role-templates", undefined, adminToken);
   check("角色模板", templates.status, 200);
   check("模板三套", (templates.data?.data?.items ?? []).length >= 3, true);
@@ -787,7 +773,6 @@ async function main() {
     "/admin/transfers?limit=5",
     "/admin/tournament-applications?limit=5",
     "/admin/news",
-    "/admin/feedback?limit=5",
     "/admin/analytics?days=7",
   ];
   for (const path of adminPaths) {
