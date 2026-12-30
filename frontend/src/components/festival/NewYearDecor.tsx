@@ -34,10 +34,10 @@ const HANGS = [
   { x: 451, y: 12 },
 ];
 
-/** 两侧单灯：摆幅比串灯大一档（灯 bigger、挂点高），周期错开。 */
+/** 两侧单灯：窄屏只有 56/64px，±9° 摆起来还是小——P136.1 提到 ±12°。 */
 const SIDE_LAMPS = [
-  { sel: ".festival-lantern-left img", amp: 9, dur: 2600, delay: 190 },
-  { sel: ".festival-lantern-right img", amp: 10, dur: 2400, delay: 570 },
+  { sel: ".festival-lantern-left img", amp: 12, dur: 2400, delay: 190 },
+  { sel: ".festival-lantern-right img", amp: 12, dur: 2200, delay: 570 },
 ] as const;
 
 export function NewYearDecor() {
@@ -79,6 +79,8 @@ export function NewYearDecor() {
     SIDE_LAMPS.forEach((cfg) => {
       sway(root.querySelector<HTMLImageElement>(cfg.sel), cfg.amp, cfg.dur, cfg.delay);
     });
+    // 用户侧铁证：控制台看这行——lamps 该是 6（串 4 + 侧 2）。
+    console.info(`[festival] sway=anime.js lamps=${anims.length}/6`);
     return () => {
       anims.forEach((a) => a.pause());
     };

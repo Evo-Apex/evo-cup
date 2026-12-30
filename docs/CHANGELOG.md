@@ -11,6 +11,7 @@ MINOR：用户二轮点名——灯笼要看得见的摇摆、背景要看得见
 - **金丝雀升级**：`[festival] build=p136 sway=anime.js fireworks=three.js garland=4`，每实例另报 `[festival] fireworks=three.js r180 mode=full|sparse pool=4200`。
 - **类型账**：three r150+ 不带类型 → `@types/three`；animejs 3.2.2 不带类型 → `@types/animejs`。P135.3 金丝雀那行 `querySelector('meta[name=build]')` 的 TS2339（Element 无 .content）一并补 `HTMLMetaElement` 泛型。
 - 验证：946@2x + 1955 双视口——摆矩阵 750ms 内 15°→-9.2°（双视口都动）；烟花探针 wide maxLit 1356 抓住爆开帧，946 截图爆心 + 拖尾余烬上屏（@2x 探针被 toDataURL 主线程饿死是量尺问题，非渲染问题）；three chunk 独立命中；tsc 零错 + build 5.3s。
+- **P136.1（用户复检两案）**：① 窄屏串挂 `top:20px`，header（64px、z-40）把外两盏（6%/94%）的灯身整只压进毛玻璃后面，屏上只剩两截穗子吊着——用户 200% 缩放下的「中间顶部的错误灯笼」，P132 起一路带到现在，宽屏 top:44 恰好露出所以没人发现。改 `top:46px`：吊环压进 header 下沿、灯身露出，跟宽屏一个口径。② 侧灯 ±9/10° 在 56px 小灯上还是小，提到 **±12°**；金丝雀加第二行 `[festival] sway=anime.js lamps=6/6`——控制台数对就是 anime 在跑，戳不对就是浏览器拿的旧包。验证：946@2x 外两盏 y 18→44、灯身与垂绳全露；双视口 6/6 盏全动；侧灯矩阵 0.2077 ≈ sin 12°；served 戳 p136.1。
 
 ## v35.36.1 — 波 P135.2：自毁 service worker + 构建戳 + 容器清账（2026-12-30）
 
