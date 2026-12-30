@@ -176,7 +176,7 @@ func TestNormalizeLanding(t *testing.T) {
 	}
 }
 
-// TestLandingPatch：报名截止前能改，之后不能。
+// TestLandingPatch：波 P137 后任何状态都能改——截止前后都放行，没改到落点不拦。
 func TestLandingPatch(t *testing.T) {
 	mode, maps := "random", []string{"olympus"}
 	patch := TournamentPatch{LandingMode: &mode, LandingMaps: &maps}
@@ -184,8 +184,8 @@ func TestLandingPatch(t *testing.T) {
 	if got, err := landingPatch(tour, patch, landingT0); err != nil || got["landing_mode"] != "random" {
 		t.Errorf("报名中应该能改，got %v %v", got, err)
 	}
-	if _, err := landingPatch(tour, patch, landingT0.Add(2*time.Hour)); err == nil {
-		t.Error("报名截止后不能改")
+	if got, err := landingPatch(tour, patch, landingT0.Add(2*time.Hour)); err != nil || got["landing_mode"] != "random" {
+		t.Errorf("报名截止后也应能改（P137 拆锁），got %v %v", got, err)
 	}
 	if got, err := landingPatch(tour, TournamentPatch{}, landingT0.Add(2*time.Hour)); got != nil || err != nil {
 		t.Error("没改到落点时不该拦")

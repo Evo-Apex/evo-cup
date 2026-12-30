@@ -5,6 +5,8 @@ export interface ShopBrand {
   logoUrl: string;
   website: string;
   coverUrl: string;
+  /** 波 P137：品牌轮播附加图——封面 + 附加每 6 秒自动轮换；空数组 = 只有封面。 */
+  galleryUrls?: string[];
   storeUrl: string;
   eventIds: string[];
   events: { id: string; title: string; startsAt: string; slug: string }[];

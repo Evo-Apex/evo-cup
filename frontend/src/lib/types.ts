@@ -870,7 +870,30 @@ export interface MatchLegendsView {
   picks: { teamId: string; userId: string; legend: string }[];
 }
 
+/** 固定顺序：局均伤害、前五率、局均击杀、局均助攻、击杀参与率。 */
+export type ProValues = [number, number, number, number, number];
+
+export interface ProCandidate {
+  athlete: number;
+  hasPortrait: boolean;
+  name: string;
+  tag: string;
+  city: "SAPPORO" | "PARIS" | "LAS VEGAS";
+  games: number;
+  values: ProValues;
+  yours: ProValues;
+  percentiles: ProValues;
+  score: number;
+}
+
+export interface PlayerProMatch {
+  games: number;
+  values: ProValues;
+  candidates: ProCandidate[];
+}
+
 export interface PlayerProfile {
+  proMatch?: PlayerProMatch;
   userId: string;
   username: string;
   avatarUrl: string;
@@ -1331,4 +1354,26 @@ export interface RecentMatch {
 export interface RegistrationHistory {
   teams: Record<string, RecentMatch[]>;
   users: Record<string, RecentMatch[]>;
+}
+
+/** 波 P137 队伍签到：名单从已确认报名现算，签到行落库。 */
+export interface TournamentCheckinRow {
+  teamId: string;
+  name: string;
+  tag: string;
+  logoUrl: string;
+  roster: number;
+  checkedIn: boolean;
+  checkedInAt: string | null;
+  checkedInBy?: string;
+}
+
+export interface TournamentCheckinView {
+  tournamentId: string;
+  title: string;
+  status: string;
+  rows: TournamentCheckinRow[];
+  checkedIn: number;
+  total: number;
+  serverTime: string;
 }

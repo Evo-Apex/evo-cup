@@ -61,6 +61,15 @@ func (s *Service) SaveShopBrand(actor *model.User, in model.ShopBrand) (*model.S
 	if !shopURL(in.LogoURL, true) || !shopURL(in.CoverURL, true) || !shopURL(in.Website, false) || !shopURL(in.StoreURL, false) {
 		return nil, BadRequest("请检查品牌图片、官网和旗舰店 HTTPS 链接")
 	}
+	// 波 P137 轮播：附加图最多 8 张，逐张过 URL 校验。
+	if len(in.GalleryURLs) > 8 {
+		return nil, BadRequest("品牌轮播图最多 8 张")
+	}
+	for _, u := range in.GalleryURLs {
+		if !shopURL(u, true) {
+			return nil, BadRequest("请检查品牌轮播图链接")
+		}
+	}
 	// 波 P107：品牌合约期——结束需晚于开始（check 约束之外的友好提示）。
 	if in.StartsAt != nil && in.EndsAt != nil && !in.EndsAt.After(*in.StartsAt) {
 		return nil, BadRequest("品牌合约的结束时间需晚于开始时间")

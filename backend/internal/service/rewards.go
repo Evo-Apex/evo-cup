@@ -16,9 +16,6 @@ const (
 	maxRewardAmount   = 1_000_000
 )
 
-// rewardsLockedMessage 开赛后不能再改奖励（2026-12-16 维护者定的）。
-const rewardsLockedMessage = "比赛已经开始，奖励不能再改"
-
 // rewardTypeOrDefault 老赛事没有这一列，空值按「没有奖励」算。
 func rewardTypeOrDefault(t model.RewardType) model.RewardType {
 	if t == "" {
@@ -133,29 +130,16 @@ func normalizeRewardItem(item model.RewardItem, maxTeams int) (model.RewardItem,
 	return out, nil
 }
 
-// rewardsLocked 开赛以后奖励锁定：看状态，也看时间（状态由定时任务推进，可能晚一会儿）。
-func rewardsLocked(t *model.Tournament, now time.Time) bool {
-	switch t.Status {
-	case model.TStatusDraft:
-		// 还没开放过报名，过了原定时间也不算开赛，改完时间照样能用。
-		return false
-	case model.TStatusOngoing, model.TStatusFinished, model.TStatusCancelled:
-		return true
-	}
-	return !now.Before(t.StartsAt)
-}
-
 // rewardUpdates 算出修改赛事时奖励两列要写什么；nextMaxTeams 是这次修改之后的队伍上限。
-// 没有实际变化就不写，所以开赛后改别的字段不受影响。
+// 没有实际变化就不写。
+// 波 P137：开赛后管理字段不再硬锁——2026-12-16 那把「开赛后不能再改」的锁拆了
+// （EP 结算在赛后发放，锁堵过结算页「设为 EP 奖励」的路；P130.3 开过类型豁免，
+// 维护者最终裁定：都应该能改）。校验照旧：奖励名次不超队伍上限、normalizeRewards
+// 管名次段 / 数量 / 金额；没有实际变化照样不写。
 func rewardUpdates(t *model.Tournament, patch TournamentPatch, nextMaxTeams int, now time.Time) (map[string]any, error) {
-	locked := rewardsLocked(t, now)
-	// P130.3：已结束的赛事只改奖励方式（不动名次奖励表）时放行——EP 结算在赛后发放，
-	// custom 类型的赛事要在结算页「设为 EP 奖励」改成 evo_points，旧锁把这条路堵死
-	// （生产 evo-1-3718 实拍 409）。名次表照旧冻结，进行中 / 已取消照旧全锁。
-	epRewardFix := locked && t.Status == model.TStatusFinished && patch.Rewards == nil
 	if patch.RewardType == nil && patch.Rewards == nil {
 		// 只调小了队伍上限：奖励里写到的名次不能落到上限外面。
-		if !locked && nextMaxTeams < t.MaxTeams {
+		if nextMaxTeams < t.MaxTeams {
 			for _, item := range t.Rewards {
 				if item.RankTo > nextMaxTeams {
 					return nil, BadRequest("奖励写到了第 %d 名，请先改奖励，再把队伍上限改成 %d", item.RankTo, nextMaxTeams)
@@ -177,9 +161,6 @@ func rewardUpdates(t *model.Tournament, patch TournamentPatch, nextMaxTeams int,
 	}
 	if rewardType == rewardTypeOrDefault(t.RewardType) && slices.Equal(rewards, t.Rewards) {
 		return nil, nil
-	}
-	if locked && !epRewardFix {
-		return nil, Conflict(rewardsLockedMessage)
 	}
 	return map[string]any{"reward_type": rewardType, "rewards": rewards}, nil
 }

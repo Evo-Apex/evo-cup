@@ -4,6 +4,7 @@ import { ArrowUpRight, ChevronDown, SlidersHorizontal, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { TiltCard } from "@/components/fx/TiltCard";
 import { BrandMark, Empty, Price, ProductImage, ProductProgress, stockText, WishButton } from "./elements";
+import { BrandCarousel } from "./BrandCarousel";
 import { dateOf, shortName, type Storefront } from "./data";
 import type { ShopBrand, ShopProduct } from "./types";
 import { brandBeacon } from "./beacon";
@@ -234,7 +235,7 @@ export function BrandPage({ s, brand }: { s: Storefront; brand: ShopBrand }) {
   return (
     <>
       <section className="brand-panel">
-        {brand.coverUrl && <img className="brand-cover" alt="" src={brand.coverUrl} referrerPolicy="no-referrer" />}
+        <BrandCarousel cover={brand.coverUrl} gallery={brand.galleryUrls} className="brand-cover" dots />
         <h2>
           <BrandMark brand={brand} />
         </h2>

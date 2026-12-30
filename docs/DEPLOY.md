@@ -32,6 +32,14 @@ curl -s localhost:48880/api/health
 - 反向代理 / HTTPS：Web 容器里的 nginx 负责 `/api/` 与 `/uploads/` 反代；
   前面再挂一层 HTTPS 反代时，把 `TRUSTED_PROXIES` 设成上游网段（默认已包含内网段）。
 
+### 职业模板（内置素材）
+
+素材随仓库走：`backend/internal/service/assets/pro-match/` 用 `go:embed` 编进 API 二进制——不挂宿主目录、没有 `PRO_MATCH_DIR`、不改 Compose。没有有效模板时自动隐藏入口，无需建表或配置后台。
+
+- `profiles.json` 最多 4 MiB，内容为赛事数组。每站包含 `city`（`PARIS`、`SAPPORO` 或 `LAS VEGAS`）和至少两人的 `players`。每人提供跨站一致的正整数编号 `athlete`、名称 `name`、队标简称 `tag`、局数 `games` 和 [五项指标 values](API.md#410-选手卡片)。
+- 城市背景为 `paris.webp`、`sapporo.webp`、`vegas.webp`。可选头像放在 `portraits/<编号>.webp`，缺图显示剪影。只放可公开展示的图片。API 直接提供这些图片（`/api/pro-cards/`，短缓存 5 分钟），不提供整份 JSON 下载。
+- 更新模板或增减头像 = 改素材目录 → 重新构建 API 镜像 → 走正常发布（tag + deploy）。没有「重启读盘」这一步——素材是编译进去的。
+
 ## 2. 演示 / 端到端测试环境
 
 ```bash

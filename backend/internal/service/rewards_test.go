@@ -177,21 +177,22 @@ func TestRewardUpdates(t *testing.T) {
 		"已结束":       build(model.TStatusFinished, -time.Hour),
 		"到点但状态还没推进": build(model.TStatusRegistering, -time.Minute),
 	} {
-		if _, err := rewardUpdates(started, TournamentPatch{Rewards: &next}, 20, now); err == nil || !strings.Contains(err.Error(), "不能再改") {
-			t.Errorf("%s：应锁定，got %v", name, err)
+		// 波 P137：开赛后的锁拆了——进行中 / 已结束 / 到点未推进都还能改奖励表。
+		if _, err := rewardUpdates(started, TournamentPatch{Rewards: &next}, 20, now); err != nil {
+			t.Errorf("%s：开赛后也应能改，got %v", name, err)
 		}
 		if got, err := rewardUpdates(started, TournamentPatch{RewardType: &custom, Rewards: &same}, 20, now); err != nil || got != nil {
 			t.Errorf("%s：没有变化不该报错，got %v err=%v", name, got, err)
 		}
-		if _, err := rewardUpdates(started, TournamentPatch{}, 4, now); err != nil {
+		if _, err := rewardUpdates(started, TournamentPatch{}, 20, now); err != nil {
 			t.Errorf("%s：改别的字段不该被奖励拦住，got %v", name, err)
 		}
 	}
 }
 
-// TestRewardUpdatesFinishedEPRewardFix：P130.3——已结束的赛事只改奖励方式要放行
-// （EP 结算在赛后发放），名次表跟着改、或比赛进行中时照旧锁定。
-func TestRewardUpdatesFinishedEPRewardFix(t *testing.T) {
+// TestRewardUpdatesUnlockedAfterStart：P130.3 开过类型豁免、P137 把锁整把拆掉——
+// 已结束 / 进行中的赛事改类型、连名次表一起改都放行，没有实际变化照样不写。
+func TestRewardUpdatesUnlockedAfterStart(t *testing.T) {
 	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	evo, custom := "evo_points", "custom"
 	next := []model.RewardItem{rankCash(1, 1, 800)}
@@ -204,11 +205,11 @@ func TestRewardUpdatesFinishedEPRewardFix(t *testing.T) {
 	if err != nil || got["reward_type"] != model.RewardTypeEvoPoints {
 		t.Fatalf("已结束只改类型应放行，got %v err=%v", got, err)
 	}
-	if _, err := rewardUpdates(build(model.TStatusFinished), TournamentPatch{RewardType: &evo, Rewards: &next}, 20, now); err == nil || !strings.Contains(err.Error(), "不能再改") {
-		t.Fatalf("已结束连名次表一起改应锁定，got %v", err)
+	if _, err := rewardUpdates(build(model.TStatusFinished), TournamentPatch{RewardType: &evo, Rewards: &next}, 20, now); err != nil {
+		t.Fatalf("已结束连名次表一起改也应放行，got %v", err)
 	}
-	if _, err := rewardUpdates(build(model.TStatusOngoing), TournamentPatch{RewardType: &evo}, 20, now); err == nil || !strings.Contains(err.Error(), "不能再改") {
-		t.Fatalf("进行中进行只改类型也应锁定，got %v", err)
+	if _, err := rewardUpdates(build(model.TStatusOngoing), TournamentPatch{RewardType: &evo}, 20, now); err != nil {
+		t.Fatalf("进行中只改类型也应放行，got %v", err)
 	}
 	if got, err := rewardUpdates(build(model.TStatusFinished), TournamentPatch{RewardType: &custom}, 20, now); err != nil || got != nil {
 		t.Fatalf("没有实际变化不该报错，got %v err=%v", got, err)

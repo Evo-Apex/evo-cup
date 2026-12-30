@@ -117,6 +117,10 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	api.GET("/tournaments", tournaments.list)
 	api.GET("/tournaments/:id", authOptional(svc), tournaments.detail)
 	api.GET("/tournaments/:id/registrations", tournaments.registrations)
+	// 波 P137 队伍签到：签到墙公开读；写要登录（队员签自己队 / 管理员签任何队）；清空是管理员。
+	api.GET("/tournaments/:id/checkin", authOptional(svc), tournaments.tournamentCheckin)
+	api.POST("/tournaments/:id/checkin", authRequired(svc), tournaments.teamCheckin)
+	api.DELETE("/tournaments/:id/checkin", authRequired(svc), tournaments.clearTeamCheckins)
 	api.GET("/tournaments/:id/standings", tournaments.standings)
 	api.GET("/tournaments/:id/matches", tournaments.matches)
 	// 波 P89：公开单局传奇（赛程卡展开面板用）；handler 与 admin 录分面板共用，路径参数 matchId。
@@ -136,6 +140,7 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	api.GET("/tournaments/:id/mercenaries", tournaments.mercenaries)
 	api.GET("/tournaments/:id/elo-standings", tournaments.eloStandings)
 	api.GET("/players/:id", players.profile)
+	api.GET("/pro-cards/:image", proCardImage)
 	api.GET("/players/:id/laurels", players.laurels)
 	api.GET("/players/:id/metal-medal", players.metalMedal)
 	api.GET("/players/:id/community-medals", players.communityMedals)

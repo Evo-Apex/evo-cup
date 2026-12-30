@@ -375,6 +375,18 @@ func (b *TeamBan) ActiveBan(now time.Time) bool {
 	return b.Kind == TeamBanBanned && b.RevokedAt == nil && (b.Until == nil || b.Until.After(now))
 }
 
+// TournamentCheckin 队伍签到（波 P137，合并自独立签到页）：比赛报名后战队到场签到。
+// 名单不快照——读的时候从「已确认报名」现算，行只在签到时落；(tournament, team) 唯一。
+type TournamentCheckin struct {
+	ID           string    `gorm:"primaryKey" json:"id"`
+	TournamentID string    `gorm:"index:idx_checkins_tournament_team,unique;not null" json:"tournamentId"`
+	TeamID       string    `gorm:"index:idx_checkins_tournament_team,unique;not null" json:"teamId"`
+	CheckedInAt  time.Time `json:"checkedInAt"`
+	CheckedInBy  string    `json:"checkedInBy"`
+}
+
+func (TournamentCheckin) TableName() string { return "tournament_checkins" }
+
 type InviteStatus string
 
 const (

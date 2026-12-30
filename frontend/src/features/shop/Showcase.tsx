@@ -121,11 +121,30 @@ export function Showcase({
     if (slideBrand) brandBeacon(slideBrand, "click");
   }, [slideBrand]);
 
+  // 波 P137：品牌 slide 的图片轮换——封面 + 轮播图每 6 秒一帧，
+  // 跟大轮播同闸（在播 + 在屏 + 没 hover）。换 slide 归零。
+  const brandFrames = slide && !slide.product
+    ? [slide.brand.coverUrl, ...(slide.brand.galleryUrls ?? [])].filter((u) => u && u.trim())
+    : [];
+  const frameCount = brandFrames.length;
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    setFrame(0);
+  }, [slide?.id]);
+  useEffect(() => {
+    if (frameCount <= 1 || !playing || !onScreen || hover) return;
+    const id = window.setInterval(() => {
+      if (!document.hidden) setFrame((f) => (f + 1) % frameCount);
+    }, 6000);
+    return () => window.clearInterval(id);
+  }, [frameCount, playing, onScreen, hover]);
+
   if (!slide) return null;
   const { brand, product, banner } = slide;
   const title = banner?.title || product?.name || brand.name;
   const subtitle = banner?.subtitle || product?.subtitle;
-  const art = banner?.imageUrl || (!product ? brand.coverUrl : undefined);
+  const art = banner?.imageUrl
+    || (frameCount ? brandFrames[frame % frameCount] : (!product ? brand.coverUrl : undefined));
   const logoUrl = "/store/brands/" + brand.id;
   const target = {
     to: product ? "/store/products/" + product.id : logoUrl,

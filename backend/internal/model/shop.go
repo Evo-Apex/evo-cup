@@ -20,6 +20,9 @@ type ShopBrand struct {
 	Description string      `gorm:"size:2000;not null" json:"description"`
 	Website     string      `gorm:"size:512;not null" json:"website"`
 	CoverURL    string      `gorm:"size:512;not null;default:''" json:"coverUrl"`
+	// GalleryURLs 品牌轮播附加图（波 P137）：封面之外再放几张，前端 cover + 附加
+	// 每 6 秒自动轮换；空数组 = 只有封面。
+	GalleryURLs StringList  `gorm:"type:jsonb;not null;default:'[]'" json:"galleryUrls"`
 	StoreURL    string      `gorm:"size:512;not null;default:''" json:"storeUrl"`
 	EventIDs    StringList  `gorm:"type:jsonb;not null;default:'[]'" json:"eventIds"`
 	Events      []ShopEvent `gorm:"-" json:"events"`

@@ -97,13 +97,11 @@ func landingOf(t *model.Tournament) landingInput {
 }
 
 // landingPatch 把编辑里改到的几项合进现有设置，返回要写的列；没改到落点时返回 nil。
+// 波 P137：报名截止后管理字段不再硬锁——落点方式 / 地图 / 顺序 / 提前量任何状态都能改，
+// normalizeLanding 的取值校验照旧。
 func landingPatch(t *model.Tournament, patch TournamentPatch, now time.Time) (map[string]any, error) {
 	if patch.LandingMode == nil && patch.LandingMaps == nil && patch.LandingOrder == nil && patch.LandingLead == nil && patch.LandingSeconds == nil {
 		return nil, nil
-	}
-	open := t.Status == model.TStatusDraft || (t.Status == model.TStatusRegistering && now.Before(effectiveRegistrationClose(t)))
-	if !open {
-		return nil, Conflict("报名已经截止，落点方式不能再改")
 	}
 	next := landingOf(t)
 	if patch.LandingMode != nil {
@@ -781,9 +779,7 @@ func (b *landingBoard) redrawStart(now time.Time) (time.Time, error) {
 	if b.draft == nil || now.Before(effectiveRegistrationClose(t)) {
 		return time.Time{}, Conflict("还没抽签，报名截止后才会抽")
 	}
-	if t.Status != model.TStatusRegistering && t.Status != model.TStatusCheckin {
-		return time.Time{}, Conflict("比赛已经开始，落点不能再改")
-	}
+	// 波 P137：重新抽签不再限报名 / 截止期——开赛后的管理动作也放行。
 	if len(b.confirmed) == 0 {
 		return time.Time{}, Conflict("暂无正选队伍，不能重新抽签")
 	}

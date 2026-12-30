@@ -938,9 +938,7 @@ func (s *Service) UpdateTournament(adminID, tournamentID string, patch Tournamen
 			}
 		}
 		if enabled != t.EloEnabled || weight != eloWeightOrDefault(t.EloWeight) {
-			if rewardsLocked(&t, time.Now().UTC()) {
-				return nil, Conflict("比赛已经开始，ELO 设置不能再改")
-			}
+			// 波 P137：ELO 设置不再锁死——开赛后的系数改动走下面的导入同步。
 			updates["elo_enabled"], updates["elo_weight"] = enabled, weight
 			if patch.EloWeight != nil && weight != eloWeightOrDefault(t.EloWeight) {
 				// 波 P5：赛事级系数改动同步已导的单局——系数住在 Overstat 导入

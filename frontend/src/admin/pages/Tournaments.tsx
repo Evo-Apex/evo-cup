@@ -55,11 +55,10 @@ import {
   LandingSettingField,
   landingChanges,
   landingError,
-  landingSettingsOpen,
   landingSettingOf,
   type LandingSetting,
 } from "@/features/landing/LandingSettingField";
-import { EP_MODE_HINT, rewardsLocked, supportsEP } from "@/features/tournament/rewards";
+import { EP_MODE_HINT, supportsEP } from "@/features/tournament/rewards";
 import { api, qk } from "@/lib/api";
 import { formatDateTime, statusLabel } from "@/lib/format";
 import { mapOptionsForMode } from "@/lib/maps";
@@ -1413,7 +1412,9 @@ function EditTournamentDialog({
   const rewardsForm = useRewardsForm(
     tournament && nextMode === tournament.mode ? tournament.maxTeams : tournamentModeDefaultTeams(nextMode),
   );
-  const rewardLocked = tournament ? rewardsLocked(tournament) : false;
+  // 波 P137：开赛后管理字段不再硬锁——后端落点 / 奖励 / ELO 三把锁都拆了，
+  // 编辑弹窗不再置灰。helper 留在原处（landing.test 还在测）。
+  const rewardLocked = false;
 
   useEffect(() => {
     // 只在「打开 / 换成另一场」时重置，避免后台刷新把正在填的表单冲掉。
@@ -1427,7 +1428,7 @@ function EditTournamentDialog({
     );
   }, [open, tournament?.id, reset]);
 
-  const landingOpen = landingSettingsOpen(tournament);
+  const landingOpen = true;
 
   const mutation = useMutation({
     mutationFn: (vars: { id: string; payload: Record<string, unknown> }) =>

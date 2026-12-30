@@ -66,6 +66,7 @@ import { TeamManagementAccess } from "./components/team-management-access";
 const Tournaments = lazyPage(() => import("./pages/Tournaments"));
 const LiveAPI = lazyPage(() => import("./liveapi/LiveAPI"));
 const TournamentTeams = lazyPage(() => import("./pages/TournamentTeams"));
+const Checkins = lazyPage(() => import("./pages/Checkins"));
 import { postReviewUrl } from "./components/tournamentSelection";
 const PlayerStats = lazyPage(() => import("./pages/PlayerStats"));
 import { Seo } from "@/components/Seo";
@@ -142,6 +143,7 @@ const NAV_GROUPS: NavGroup[] = [
       // 只是重定向入口，落地 URL 是规范路径——NavLink 高亮按 to 前缀匹配，
       // 写旧路径永远亮不起来，红着的是父级「赛事」）。
       { to: "/admin/tournaments/teams", label: "赛事战队管理", hint: "teams", icon: UserRound, perms: ["registrations.manage", "tournaments.manage"] },
+      { to: "/admin/checkins", label: "队伍签到", hint: "checkin", icon: UserCheck, perms: ["tournaments.manage"] },
       // 波 P119：杯赛名单管线——甲方名单导入 / 批量开通 / 分发导出。
       { to: "/admin/cup-entries", label: "杯赛名单", hint: "cup", icon: ClipboardList, perms: ["registrations.manage", "tournaments.manage"] },
       { to: "/admin/cup-standings", label: "杯赛积分榜", hint: "cup", icon: Trophy, perms: ["registrations.manage", "tournaments.manage"] },
@@ -638,6 +640,9 @@ export function AdminApp() {
               permissions === null || canManageTeams ? <TournamentTeams canEditGroup={permissions?.has("tournaments.update") === true} canPostReview={canPostReview} /> : <Navigate to="/admin/tournaments" replace />
             )} />
             <Route path="tournament-teams" element={<Navigate to={`/admin/tournaments/teams${location.search}`} replace />} />
+            <Route path="checkins" element={gate("/admin/checkins",
+              permissions === null || canManageTeams ? <Checkins /> : <Navigate to="/admin/tournaments" replace />
+            )} />
             <Route path="cup-entries" element={gate("/admin/cup-entries", <CupEntries />)} />
             <Route path="cup-standings" element={gate("/admin/cup-standings", <CupStandings />)} />
             <Route path="player-stats" element={gate("/admin/player-stats",

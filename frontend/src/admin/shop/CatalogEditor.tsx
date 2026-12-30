@@ -126,6 +126,7 @@ export function CatalogEditor({ action, catalog, ...controls }: DialogControls &
           const body: Omit<ShopBrand, "events"> = {
             id, name: field(data, "name"), logoUrl: field(data, "art"), website: field(data, "website"),
             coverUrl, storeUrl: field(data, "storeUrl"), eventIds: data.getAll("eventIds").map(String),
+            galleryUrls: data.getAll("galleryUrls").map(String).map((u) => u.trim()).filter(Boolean),
             description: field(data, "description"), sort: Number(data.get("sort")), active: data.has("active"),
             startsAt: readTime(data, "startsAt", brand?.startsAt),
             endsAt: readTime(data, "endsAt", brand?.endsAt),
@@ -143,6 +144,20 @@ export function CatalogEditor({ action, catalog, ...controls }: DialogControls &
           <Artwork label="品牌封面" name="coverUrl" value={brand?.coverUrl} />
           <WebLink name="website" label="官网链接" value={brand?.website} />
           <WebLink name="storeUrl" label="旗舰店链接" value={brand?.storeUrl} />
+        </Options>
+        <Options title="品牌轮播（可选）">
+          <p className="text-[12px] leading-relaxed text-muted">
+            封面之外最多再放 8 张——品牌大图每 6 秒自动轮换一张，留空的跳过。
+          </p>
+          {Array.from({ length: 8 }, (_, i) => (
+            <Input
+              key={i}
+              name="galleryUrls"
+              maxLength={512}
+              placeholder={`轮播图 ${i + 1}（https://… 或 /assets/…）`}
+              defaultValue={brand?.galleryUrls?.[i] ?? ""}
+            />
+          ))}
         </Options>
         <BrandEvents item={brand} />
         <Options title="合约期（可选）">

@@ -519,3 +519,24 @@
     right: 56px;
   }
 }
+
+/* 波 P137 品牌轮播指示点 */
+.brand-dots {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 2;
+  display: inline-flex;
+  gap: 0.4rem;
+}
+.brand-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #fff6;
+  transition: background 0.25s ease, transform 0.25s ease;
+}
+.brand-dot.on {
+  background: #fff;
+  transform: scale(1.25);
+}
