@@ -14,34 +14,41 @@ import { usePreferencesStore, type Skin } from "@/store/preferences";
  * 用 useNewYear() 拿同一个闸，两处永远同进同退。
  */
 
-/** 新年主题的全部装饰素材（public/assets/festival/，WebP 带 alpha）。 */
+/**
+ * 新年主题的全部装饰素材（public/assets/festival/，WebP 带 alpha）。
+ *
+ * 文件名带内容哈希后缀（P135 起）：nginx 对静态素材发
+ * `Cache-Control: public, max-age=604800`（7 天），稳定 URL 会让浏览器
+ * 直接吃磁盘缓存不回源——波 P133/P134 换素材后用户端一直看旧图就是这个。
+ * 哈希名让每次内容变更都换新 URL，旧缓存自然过期。
+ */
 export const FESTIVAL_ASSETS = {
-  /** 喜羊羊 × Wraith（P134 传家宝版）：Hope's Dusk 苦无 + 相位残影。首屏主角色。 */
-  pleasantGoat: "/assets/festival/pleasant-goat.webp",
+  /** 喜羊羊 × Wraith（P135 传家宝版）：Hope's Dusk 苦无 + 相位残影。首屏主角色。 */
+  pleasantGoat: "/assets/festival/pleasant-goat.017116cd.webp",
   /** 灰太狼 × Revenant（P134，Bloodhound 底子融合）：Dead Man's Curve 能量镰 + 背幡。 */
-  bigBigWolf: "/assets/festival/big-big-wolf.webp",
-  /** 单只灯笼（带吊环 + 中国结流苏）：顶栏两侧 + 灯笼串的挂件（P133 起串用五张单灯 HTML 排布）。 */
-  lanternSingle: "/assets/festival/lantern-single.webp",
+  bigBigWolf: "/assets/festival/big-big-wolf.938c0702.webp",
+  /** 单只灯笼（带吊环 + 中国结流苏）：顶栏两侧 + 灯笼串的挂件。 */
+  lanternSingle: "/assets/festival/lantern-single.2e5076cf.webp",
   /** 爆竹串：开场幕布右下角。 */
-  firecrackers: "/assets/festival/firecrackers.webp",
+  firecrackers: "/assets/festival/firecrackers.0db736d3.webp",
   /** 红梅枝：首屏平面一左下角。 */
-  plumBranch: "/assets/festival/plum-branch.webp",
+  plumBranch: "/assets/festival/plum-branch.60576bc8.webp",
   /** 羊头窗花（圆形剪纸）：首屏平面一右上角，慢速自转。 */
-  papercutSheep: "/assets/festival/papercut-sheep.webp",
+  papercutSheep: "/assets/festival/papercut-sheep.bca5a929.webp",
   /** 福字斗方印：开场幕布左下角。 */
-  fuSeal: "/assets/festival/fu-seal.webp",
+  fuSeal: "/assets/festival/fu-seal.5d568473.webp",
   /** 羊头圆章（金环红底）：页脚羊年印章 + 顶栏字标角标。 */
-  sheepBadge: "/assets/festival/sheep-badge.webp",
+  sheepBadge: "/assets/festival/sheep-badge.862bb37d.webp",
   /** 祥云横带：页脚平面一装饰。 */
-  cloudBand: "/assets/festival/cloud-band.webp",
-  /** 沸羊羊 × Valkyrie（P134）：Suzaku 朱雀长枪 + VTOL 流翼。幕布传说阵容。 */
-  legendBoilingGoat: "/assets/festival/legend-boiling-goat.webp",
+  cloudBand: "/assets/festival/cloud-band.823f2a46.webp",
+  /** 沸羊羊 × Valkyrie（P135）：Suzaku 朱雀枪 + VTOL 流翼。幕布传说阵容。 */
+  legendBoilingGoat: "/assets/festival/legend-boiling-goat.0a4226a9.webp",
   /** 懒羊羊 × Lifeline（P133）：玉符无人机。幕布传说阵容。 */
-  legendLazyGoat: "/assets/festival/legend-lazy-goat.webp",
+  legendLazyGoat: "/assets/festival/legend-lazy-goat.df33b35d.webp",
   /** 暖羊羊 × Gibraltar（P134 重生成）：War Club 战棍 + 祥云盾。幕布传说阵容。 */
-  legendWarmGoat: "/assets/festival/legend-warm-goat.webp",
-  /** 红太狼 × Loba（P134）：Garra de Alanza 折扇 + 金蝶。幕布传说阵容。 */
-  legendRedWolf: "/assets/festival/legend-red-wolf.webp",
+  legendWarmGoat: "/assets/festival/legend-warm-goat.fdf88e68.webp",
+  /** 美羊羊 × Loba（P135）：Garra de Alanza 折扇 + 金蝶 + 粉蝴蝶结。幕布传说阵容。 */
+  legendBeautyGoat: "/assets/festival/legend-beauty-goat.a05e1cd9.webp",
 } as const;
 
 /**

@@ -1,5 +1,14 @@
 # ApexNexus 更新记录
 
+## v35.35.0 — 波 P135：美羊羊顶上 + 喜沸重生成 + 素材内容哈希防缓存（2026-12-30）
+
+MINOR：传说阵容第四人红太狼→美羊羊；喜羊羊/沸羊羊两版重生成；素材文件名全量加内容哈希后缀——根治「换素材用户端看旧图」。
+
+- **缓存根因**：nginx 对静态素材发 `Cache-Control: public, max-age=604800`（7 天），`assets/festival/*.webp` 是稳定 URL 无内容哈希——index.html 有 no-cache 会回源，但素材 URL 不变浏览器直接吃磁盘缓存不回源，P133/P134 两波换图用户端一直看旧字节。无头 Chrome 每次新 profile 所以截图永远「看着是对的」。**修法：13 个素材全部重命名为 `name.<sha256前8位>.webp`**，festival.ts 路径全换，旧缓存自然过期。以后每波素材变更文件名即变。
+- **花名册**：红太狼×Loba → **美羊羊×Loba**（粉蝴蝶结 + 金折扇 Garra de Alanza + 金蝶 + 绯红战袍，`legendBeautyGoat` 顶掉 `legendRedWolf`）；喜羊羊×Wraith 从 P133 原图重 edit（只加 Hope's Dusk 苦无，其余细节全保）；沸羊羊×Valkyrie 从 sheet 重生成（六喷口流翼 + 火焰枪刃 Suzaku）。
+- 红太狼×Loba（`legend-red-wolf.webp`）退役删除。
+- 验证：容器 13 个哈希文件 + 14 个旧名清账；hash URL 200；构建产物 JS 引用 `legend-beauty-goat.a05e1cd9` 命中、旧名 0 次；幕布阵容 DOM 断言四张哈希 URL 全对（冻结截图法两次撞在 opacity 0 帧，改 DOM 断言收工）。
+
 ## v35.34.0 — 波 P134：传家宝版角色——花名册修正 + Revenant 镰刀融合 + 棋盘格 keying（2026-12-30）
 
 MINOR：六只融合角色按用户花名册重配 Apex 本体并各持专属传家宝；灰太狼从 Bloodhound 改投 Revenant（与镰刀版融合）；沸羊羊 Octane→Valkyrie、红太狼 Bangalore→Loba、暖羊羊重生成。

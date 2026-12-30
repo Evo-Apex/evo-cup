@@ -160,7 +160,7 @@ export function WelcomeCurtain() {
                   FESTIVAL_ASSETS.legendBoilingGoat,
                   FESTIVAL_ASSETS.legendLazyGoat,
                   FESTIVAL_ASSETS.legendWarmGoat,
-                  FESTIVAL_ASSETS.legendRedWolf,
+                  FESTIVAL_ASSETS.legendBeautyGoat,
                 ].map((src, i) => (
                   <img
                     key={src}
