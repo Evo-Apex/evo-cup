@@ -94,22 +94,23 @@
 @keyframes festival-sway-lamp {
   0%,
   100% {
-    transform: rotate(-4.6deg);
+    transform: rotate(-8deg);
   }
   50% {
-    transform: rotate(5.2deg);
+    transform: rotate(9deg);
   }
 }
 
 /* 全页烟花层（P135）：fixed 全屏、screen 混合压暗底，低密度稀疏炸。
-   z-2 压在平面之上、header（40）与装饰层（30）之下。 */
+   z-2 压在平面之上、header（40）与装饰层（30）之下。
+   P135.4：0.6 → 0.85 透明度、炸得更密——之前稀疏+低透明度在用户屏上近乎隐形。 */
 .festival-fireworks-page {
   position: fixed;
   inset: 0;
   z-index: 2;
   pointer-events: none;
   mix-blend-mode: screen;
-  opacity: 0.6;
+  opacity: 0.85;
 }
 
 .festival-lantern {
@@ -144,10 +145,10 @@
 @keyframes festival-sway {
   0%,
   100% {
-    transform: rotate(-2.6deg);
+    transform: rotate(-4deg);
   }
   50% {
-    transform: rotate(3deg);
+    transform: rotate(4.4deg);
   }
 }
 

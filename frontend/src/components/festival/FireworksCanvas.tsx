@@ -119,7 +119,7 @@ export function FireworksCanvas({ className, sparse }: { className?: string; spa
       last = now;
       if (now >= nextBurst && sparks.length < 420) {
         burst();
-        nextBurst = now + (sparse ? 2400 + Math.random() * 2600 : 1000 + Math.random() * 1500);
+        nextBurst = now + (sparse ? 1600 + Math.random() * 1800 : 1000 + Math.random() * 1500);
       }
 
       ctx.clearRect(0, 0, width, height);

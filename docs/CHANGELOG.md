@@ -9,6 +9,7 @@ PATCH：用户端连续三波「看不到新素材」的终局排查——服务
 - **构建戳**：index.html 加 `<meta name="build" content="p135.2">`，控制台一行 `document.querySelector('meta[name=build]')?.content` 验明浏览器手里是哪版。
 - **容器清账**：50x.html + 两个 .br sidecar 退役（docker cp 只加不删的历史堆积）；index.html 7909 → 8110 字节，ETag 必变。
 - **P135.3 追补（部署竞态结案）**：nginx log 时间线还原——用户隐私模式 05:29:07 GET / 拿 2447B（P135.0 html 的 gzip，五盏灯**在 P135.0 里本来就是对的**），P135.1/P135.2 在 05:30:38-05:31 才落盘，用户 05:31:56 发截图——**拍的是换防中的构建，不是缓存坏了**。三个字节数 2447/2395/2383 = P135.0 gzip / P135.2 gzip / P135.2 brotli。另：`/static/` 与 `/assets/` 两个 location 都是 `access_log off`，js/css 请求从不上 log（BLlFkKA7 全是字体 referrer）。保险：NewYearDecor 加控制台金丝雀 `[festival] build=<戳> garland=<盏数>`，戳升 p135.3。
+- **P135.4（可见度）**：用户金丝雀回 `p135.3 garland=4`——DOM 已是四盏，「界面没变」= 摆幅与烟花太收敛。串灯 ±4.6/5.2° → **±8/9°**（实测 1.1s 内 3.1°→9.0°），侧灯 ±4/4.4°；全页烟花 opacity 0.6 → 0.85、间隔 2.4-5s → 1.6-3.4s。戳 p135.4。
 
 ## v35.36.0 — 波 P135.1：灯笼串删中灯 + 摆幅加大 + 全页烟花层（2026-12-30）
 
