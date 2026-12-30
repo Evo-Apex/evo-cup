@@ -31,6 +31,11 @@ const HANGS = [
 ];
 
 export function NewYearDecor() {
+  // 诊断金丝雀（P135.3）：控制台直接读「html 戳 + 跑着的 GARLAND 盏数」，
+  // 缓存/部署竞态排查不用再翻 nginx log（/static/ 是 access_log off）。
+  console.info(
+    `[festival] build=${document.querySelector('meta[name=build]')?.content ?? "?"} garland=${GARLAND.length}`,
+  );
   return (
     <>
       <FireworksCanvas sparse className="festival-fireworks-page" />
