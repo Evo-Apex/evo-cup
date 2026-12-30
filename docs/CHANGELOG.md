@@ -1,5 +1,14 @@
 # ApexNexus 更新记录
 
+## v35.32.1 — 波 P131.1：48773 容器热部署与 brotli sidecar 坑（2026-12-30）
+
+PATCH：把 P131 节日层送上本地 docker dev 栈（48773）——不动 CI 镜像，容器热补，顺带钉死「cp 完文件浏览器仍跑旧 JS」的坑。
+
+- **热部署**：`GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./cmd/api` → `docker cp` 进 `apexnexus-api:/app/apexnexus-api` + 重启；`frontend/dist/.` → `docker cp` 进 `apexnexus-web:/usr/share/nginx/html/`。公开设置立即回 `newYearEnabled`。
+- **brotli sidecar 坑**：cp 完 dist 浏览器仍加载旧壳入口 `index-DcEXocsi.js`——镜像时代的 `index.html.br` 原样留在 html root，nginx brotli_static 对浏览器（带 `Accept-Encoding: br`）优先命中它，curl 不带 br 才露出新 index.html。删容器里 `index.html.br/.gz` 即愈；CI 整镜像构建 sidecar 同批生成，无此坑。
+- **密码**：账号 `123` hash 重置为 `123`（后端自带 x/crypto 现算），方便控制台手测。
+- **验证**：前台真闸点亮（lantern 2 + 天头线 + 羊章 + 双人组），后台设计面板「新年主题 · 丁未羊年」可见可拨；48773 截图脚本 `frontend/shoot-48773.mjs`。
+
 ## v35.32.0 — 波 P131 新年主题（丁未羊年）+ 波 P130.2 ELO 并列裁决 / 反馈中心归档（2026-12-30）
 
 MINOR：EVO 皮肤之上叠一层可开关的新年主题——灯笼、喜羊羊与灰太狼双人组、祥云印章、幕布装饰。纯叠加不重构，apex / ember 与世界尽头杯页一点不动。
