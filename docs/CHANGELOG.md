@@ -1,5 +1,16 @@
 # ApexNexus 更新记录
 
+## v35.33.0 — 波 P133：机甲武侠 × Apex 角色融合 + 灯笼串 HTML 化（2026-12-30）
+
+MINOR：角色素材从异国破晓单人提取升级成三画风融合——《决战次时代》机甲 × 《奇侠大营救》武侠金线 × Apex Legends 角色魂；灯笼串从整图换 HTML 排布（五盏独立摆动）；顶部串抬高不压内容。
+
+- **画风参考**：决战次时代（羊村守护者 4，科幻机甲线）+ 奇侠大营救（第 30 季，武侠江湖线）。Bing 图搜浏览器指纹抓取（第一路「奇侠」查询被玛卡药材图污染，换词 + 萌娘 `Special:FilePath` 直取 2.8MB 官方海报），两张 contact sheet 当生成参考。
+- **角色融合 6 只**（edit_image 双 sheet 参考锁画风，透明底）：喜羊羊 × **Wraith**（白瓷机甲兜帽 + 金云冠 + 饕餮胸甲 + 玉带 + Wraith 骷髅柄长剑 + 相位残影）、灰太狼 × **Bloodhound**（骨白狼颅面具 + 金翎 + 黑金狼铠橙缝 + 发光补丁披风 + 月牙铲）、沸羊羊 × **Octane**（爆竹注射器 + 速度环 + 冲刺残影）、懒羊羊 × **Lifeline**（玉符无人机 + 药葫芦）、暖羊羊 × **Gibraltar**（饕餮护心镜 + 祥云盾）、红太狼 × **Bangalore**（月牙额饰 + 双响炮 + 火铳）。前两只直接顶掉 pleasant-goat / big-big-wolf 文件名——首屏零代码改动；后四只进开场幕布「传说阵容」一字排开错峰浮动。
+- **灯笼串 HTML 化**：lantern-string 整图（五盏一起晃太假）退役删除 → SVG 垂绳（抛物线 + 吊线 + 金珠）+ 五张 lantern-single，每盏负延迟错拍独立摆动（`--festival-lamp-delay`），中间福灯最大。串 top 44px 垂在 header 下沿、收到 30rem、左移 42%——标题与数据面板全清，滚动时从 header 毛玻璃后面穿过。
+- **动效选型**（搜了再定）：灯笼摆 = CSS keyframes（0 KB，transform-only）；烟花 = 自研 canvas 2D（tsParticles 20-100KB / three.js 503KB 只有上千粒子才值）；不引 anime.js / GSAP——motion 已在包里，灯笼错拍用负延迟就够。
+- 素材：6 张新 WebP 共 1.44MB；lantern-string.webp（197KB）退役。
+- 验证：48773 四张截图——幕布用 `document.getAnimations()` 冻结抓取（HOLD 800ms + fade 420ms 比截图往返还快，v3/v4 两连 miss 后 v5 冻结法一次中）；首屏烟花 canvas 探针 lit 7266；窄屏 430px 串 22rem 五盏全挂；tsc 零错 + build 5s。
+
 ## v35.32.1 — 波 P130.3：已结束的赛事放行 EP 奖励类型设置（2026-12-30）
 
 PATCH：EP 结算页「设为 EP 奖励」对已结束的赛事报 409——奖励锁把 TStatusFinished 也算「开赛后冻结」，可 EP 恰恰在赛后发放。
