@@ -14,13 +14,23 @@ import (
 func TestTournamentAccessPassword(t *testing.T) {
 	f := epDeletionFixture(t)
 	id := uuid.NewString()
+	published := time.Now().UTC()
 	tour := model.Tournament{
 		ID: id, Slug: "community-gate", Title: "社区专属测试赛", CreatedBy: f.admin.ID,
 		Format: model.FormatPoints, Mode: model.ModeBattleRoyale, Status: model.TStatusRegistering,
 		StartsAt: time.Now().Add(72 * time.Hour), MaxTeams: 20,
+		// P23 名单公布闸：不公布时公开详情 views 恒 nil——解锁测试拿它当锚。
+		RosterPublishedAt: &published,
 	}
 	f.must(f.DB.Create(&tour).Error)
 	f.must(f.DB.Model(&tour).Update("access_password", "apex2026").Error)
+	// 一支已确认报名的队——解锁后的「完整详情」拿它当锚：regs 非空，
+	// 锁桩的 regs 恒 nil，两个形态不会混。
+	captain := f.user(0)
+	team := model.Team{ID: uuid.NewString(), Name: "专属测试队", Tag: "GATE", CaptainID: captain.ID}
+	f.must(f.DB.Create(&team).Error)
+	f.must(f.DB.Create(&model.Registration{ID: uuid.NewString(), TournamentID: id, TeamID: team.ID,
+		Roster: []model.RosterEntry{{UserID: captain.ID}}, Status: model.RegConfirmed}).Error)
 
 	// ① 无 token：锁桩——Locked + regs nil + 冠军 / 奖励 / 房间码抹掉。
 	view, regs, err := f.TournamentDetailFor(id, "", "")
@@ -58,18 +68,18 @@ func TestTournamentAccessPassword(t *testing.T) {
 		t.Fatalf("没设密码应 400，got %v", err)
 	}
 
-	// ④ 对密码：token + 完整详情。
-	token, unlocked, unregs, err := f.UnlockTournament(id, " apex2026 ")
+	// ④ 对密码：token + 完整详情（regs 带着那支已确认的队）。
+token, unlocked, unregs, err := f.UnlockTournament(id, " apex2026 ")
 	f.must(err)
-	if token == "" || unlocked.Locked != true || unregs == nil {
+	if token == "" || unlocked.Locked != true || len(unregs) != 1 {
 		t.Fatalf("解锁应回 token + 完整详情：token=%q regs=%v", token, unregs)
 	}
 
 	// ⑤ token 读详情 / 读端点放行。
 	view2, regs2, err := f.TournamentDetailFor(id, "", token)
 	f.must(err)
-	if regs2 == nil {
-		t.Fatal("token 详情应带名单")
+	if len(regs2) != 1 {
+		t.Fatal("token 详情应带那支已确认的队")
 	}
 	if _, err := f.TournamentStandingsFor(id, "", token); err != nil {
 		t.Fatalf("token 积分榜应放行：%v", err)

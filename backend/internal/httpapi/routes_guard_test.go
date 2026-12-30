@@ -33,6 +33,9 @@ var publicWriteRoutes = map[string]bool{
 	// 就是设计成匿名的（队标即门禁，重复提交覆盖更新；上传限 2MB 图片）。
 	"POST /api/cup/checkin":         true,
 	"POST /api/cup/checkin/upload": true,
+	// 波 P138：社区专属赛事解锁——社区成员拿密码进赛场，设计上匿名
+	//（密码本身就是闸；错密码 403，服务层无状态 token 天然限频）。
+	"POST /api/tournaments/:id/unlock": true,
 }
 
 func TestAllAdminRoutesRequireLogin(t *testing.T) {
