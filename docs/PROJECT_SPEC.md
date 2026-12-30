@@ -3,7 +3,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 项目名称 | ApexNexus（EVO CUP · Apex 枢纽） |
-| 文档版本 | v35.32.0 / 随代码同步（P131 新年主题 + P130.2 ELO 并列裁决 / 反馈中心归档 + P131.1 热部署坑） |
+| 文档版本 | v35.32.1 / 随代码同步（P130.3 已结束赛事放行 EP 奖励类型 + P131/P130.2/P131.1/P132 同版带） |
 | 状态 | 生产运行（evo.apexcup.xyz，v35.17.19）；277 路由 · 71 张 AutoMigrate 表 · 33 权限键 · 47 个 SQL 迁移 · 25 个后台页 |
 | 技术栈 | React 19 + TypeScript + Vite 6 + Tailwind CSS 4 / Go 1.26 + Gin + GORM / PostgreSQL 16 + Redis 7 |
 | 部署形态 | Docker Compose（web + api + postgres + redis）+ Updater 自更新守护进程，冷门高位端口 |
@@ -231,6 +231,7 @@ ApexNexus 是面向 Apex 玩家的**社区赛报名、小队集结与自动化�
 156. EP 奖励 issue 复选框修版（波 P130.1 修 · v35.31.2 · PATCH）：P130.1 给 previewEP 的奖励 issue 挂 key=reward_type，但 EpAdmin 按「有没有 key」分流 blocking / waivable（key 是出场问题的 waive 凭据惯例 games:<编号>）——issue 掉进 waivable 渲染成「跳过」复选框，「设为 EP 奖励」按钮不出来；勾选后前端带 waive=reward_type 重预览，后端 waive 只在 fillRows:385 逐人出场问题消费，第一批 issue（奖励 / 结算 / 导入）不看它，248 行早退照旧——勾了没反应（生产实拍）。修：前端分流 `!i.key || i.key === "reward_type"` 归 blocking，waivable 排除。教训：第一批 issue 要带 key 定位，必须同时在 waivable 分流里显式排除。
 157. ELO 并列裁决 tiebreak（波 P130.2 · v35.32.0 · MINOR）：生产「EVO金属杯2组」20 队里 14 队赛前总分相同（大量 2400 新分玩家），elo7 的「并列跨越第五名（序位 ≤ 5）」守卫停整场——导入预览硬拦「需人工裁定」，网站没有裁定界面。`v7TeamRanks`（elo7.go:152）加确定性 tiebreak：总分相同按队名字典序定先后，序位恒为 1..n，守卫退化成保险丝。离线 elo7.py 的停场语义保留为文档口径，网站用 tiebreak 代替停。金样 23722 无并列队不受影响；新增 TestRateLobbyV7TopTie（14 队并列顶部 → 队名裁决 7-20、不停场、零和）。
 158. 反馈中心归档（波 P130.2 · v35.32.0）：整条线 10 个文件 git mv 到 `archive/feedback-center/`（backend service/feedback.go + feedback_test.go、httpapi/feedback_handlers.go、frontend pages/Feedback.tsx、admin/pages/Feedback.tsx、features/feedback/ ×5），不删除。摘线：router.go 10 条路由 + handler 实例、App.tsx 3 处、AdminApp.tsx 3 处（导航「反馈队列」+ 路由 + lazyPage）、AppShell 导航/页脚 2 处、CommandPalette 1 处、Tools 反馈块、qr-target 预设 + 测试 2 处、seo.ts 条目、Dashboard 反馈面板/统计卡/收件箱项/query/probes/refreshAll。保留：model.Feedback + feedbacks 表、analytics.go 计数、backup.go 备份、permission.go 常量、admin.go 用户删除级联、types.ts 类型。
+159. 已结束的赛事放行 EP 奖励类型设置（波 P130.3 · v35.32.1）：`rewardUpdates`（rewards.go）加 `epRewardFix` 豁免——`locked && t.Status == TStatusFinished && patch.Rewards == nil` 时不抛「比赛已经开始，奖励不能再改」。语义：名次奖励表（rewards）开赛后照旧冻结，奖励方式（reward_type）在已结束赛事上只许纯类型改动——EP 结算在赛后发放，结算页「设为 EP 奖励」按钮（EpAdmin.tsx fixReward → PATCH /admin/tournaments/:id {rewardType}）走的就是这条路。进行中 / 已取消 / 类型+名次表同改：照旧 409。单测 TestRewardUpdatesFinishedEPRewardFix；全链：dev 库种演示场 → custom → issue → PATCH 200 → 预览 7 行 → confirm revision 1 → ep_entries 360 EP。
 
 
 

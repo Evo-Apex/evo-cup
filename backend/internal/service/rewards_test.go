@@ -189,6 +189,32 @@ func TestRewardUpdates(t *testing.T) {
 	}
 }
 
+// TestRewardUpdatesFinishedEPRewardFix：P130.3——已结束的赛事只改奖励方式要放行
+// （EP 结算在赛后发放），名次表跟着改、或比赛进行中时照旧锁定。
+func TestRewardUpdatesFinishedEPRewardFix(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	evo, custom := "evo_points", "custom"
+	next := []model.RewardItem{rankCash(1, 1, 800)}
+	build := func(status model.TournamentStatus) *model.Tournament {
+		return &model.Tournament{Status: status, StartsAt: now.Add(-time.Hour), MaxTeams: 20, RewardType: model.RewardTypeCustom,
+			Rewards: model.RewardList{rankCash(1, 1, 500)}}
+	}
+
+	got, err := rewardUpdates(build(model.TStatusFinished), TournamentPatch{RewardType: &evo}, 20, now)
+	if err != nil || got["reward_type"] != model.RewardTypeEvoPoints {
+		t.Fatalf("已结束只改类型应放行，got %v err=%v", got, err)
+	}
+	if _, err := rewardUpdates(build(model.TStatusFinished), TournamentPatch{RewardType: &evo, Rewards: &next}, 20, now); err == nil || !strings.Contains(err.Error(), "不能再改") {
+		t.Fatalf("已结束连名次表一起改应锁定，got %v", err)
+	}
+	if _, err := rewardUpdates(build(model.TStatusOngoing), TournamentPatch{RewardType: &evo}, 20, now); err == nil || !strings.Contains(err.Error(), "不能再改") {
+		t.Fatalf("进行中进行只改类型也应锁定，got %v", err)
+	}
+	if got, err := rewardUpdates(build(model.TStatusFinished), TournamentPatch{RewardType: &custom}, 20, now); err != nil || got != nil {
+		t.Fatalf("没有实际变化不该报错，got %v err=%v", got, err)
+	}
+}
+
 // TestCheckOpenRegistration：筹备中的赛事要在报名截止前才能开放；别的状态切换不受影响。
 func TestCheckOpenRegistration(t *testing.T) {
 	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)

@@ -149,6 +149,10 @@ func rewardsLocked(t *model.Tournament, now time.Time) bool {
 // 没有实际变化就不写，所以开赛后改别的字段不受影响。
 func rewardUpdates(t *model.Tournament, patch TournamentPatch, nextMaxTeams int, now time.Time) (map[string]any, error) {
 	locked := rewardsLocked(t, now)
+	// P130.3：已结束的赛事只改奖励方式（不动名次奖励表）时放行——EP 结算在赛后发放，
+	// custom 类型的赛事要在结算页「设为 EP 奖励」改成 evo_points，旧锁把这条路堵死
+	// （生产 evo-1-3718 实拍 409）。名次表照旧冻结，进行中 / 已取消照旧全锁。
+	epRewardFix := locked && t.Status == model.TStatusFinished && patch.Rewards == nil
 	if patch.RewardType == nil && patch.Rewards == nil {
 		// 只调小了队伍上限：奖励里写到的名次不能落到上限外面。
 		if !locked && nextMaxTeams < t.MaxTeams {
@@ -174,7 +178,7 @@ func rewardUpdates(t *model.Tournament, patch TournamentPatch, nextMaxTeams int,
 	if rewardType == rewardTypeOrDefault(t.RewardType) && slices.Equal(rewards, t.Rewards) {
 		return nil, nil
 	}
-	if locked {
+	if locked && !epRewardFix {
 		return nil, Conflict(rewardsLockedMessage)
 	}
 	return map[string]any{"reward_type": rewardType, "rewards": rewards}, nil
