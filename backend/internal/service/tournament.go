@@ -2013,6 +2013,10 @@ func (s *Service) RegisterForTournamentWithDetails(user *model.User, tournamentI
 	if err := AuthorizeTournamentRegistration(&team, user); err != nil {
 		return nil, err
 	}
+	// 波 P130.4 战队禁赛：禁赛期内队报不了名（警告只展示不拦，后台手动添加不经过这里）。
+	if err := s.guardTeamBan(&team); err != nil {
+		return nil, err
+	}
 	// 2026-12-15 起雇佣兵算进报名人数（维护者定的）：赛事允许雇佣兵时，
 	// 本队雇佣兵（见 mercenary_contract.go）最多算 2 人，队员加雇佣兵凑够 3 人就能报名。
 	var mercenaries map[string]*model.User

@@ -480,6 +480,11 @@ func NewRouter(svc *service.Service, cfg config.Config, uploadStore *upload.Stor
 	admin.GET("/registrations", adminMgr.registrations)
 	admin.GET("/registrations/history", adminMgr.registrationHistory) // 波 P129：审核页「近 3 场」
 	admin.POST("/tournaments/:id/registrations", adminMgr.adminRegisterTeam)
+	// 波 P130.4：战队禁赛——开处罚、查历史、提前解除，选手信息的处罚记录。
+	admin.POST("/teams/:id/bans", adminMgr.issueTeamBan)
+	admin.GET("/teams/:id/bans", adminMgr.teamBans)
+	admin.POST("/bans/:id/revoke", adminMgr.revokeTeamBan)
+	admin.GET("/users/:id/bans", adminMgr.userTeamBans)
 	// 波 P23：圈完名单按「公布名单」，名单 + 候补对外可见；撤回回到只露摘要。
 	admin.POST("/tournaments/:id/roster-publish", adminMgr.rosterPublish)
 	admin.GET("/tournaments/:id/team-roster", adminMgr.teamRoster)

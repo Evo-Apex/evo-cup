@@ -216,6 +216,11 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool, waived []
 	if strings.Contains(event.Title, "金属杯") && (profile == "regular" || profile == "match_point") {
 		p.Notes = append(p.Notes, fmt.Sprintf("标题看着是金属杯，但「金属杯免审」开关没开，profile 命中了 %s——要在赛事上开开关或单场覆盖倍率", profile))
 	}
+	if (profile == "metal" || profile == "metal_match_point") && !strings.Contains(event.Title, "金属杯") {
+		// 波 P130.4：反向情况——标题是常规赛但免审开关开着，基础分表整个换成金属杯口径
+		//（约为常规赛制的 8 折），管理员以为「倍率被按 0.8 算」。明说这不是倍率的锅。
+		p.Notes = append(p.Notes, fmt.Sprintf("标题没有「金属杯」，但赛事的「金属杯免审」开着，profile 命中了 %s——基础分表按金属杯口径取（约为常规赛制的 8 折），不是倍率算错；要改就在赛事上关掉免审，或单场覆盖倍率补回", profile))
+	}
 	if event.RewardType != model.RewardTypeEvoPoints {
 		// key 给结算页的「设为 EP 奖励」按钮定位用（波 P130.1）。
 		p.Issues = append(p.Issues, EPIssue{Key: "reward_type", Text: "这场比赛未配置 EP 奖励"})
@@ -283,8 +288,19 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool, waived []
 	if err != nil {
 		return nil, err
 	}
+	// 波 P130.4：四个条件原来挤成一句「请先核实站内最终排名、冠军和实际局数」，
+	// 管理员对着已结束、冠军也设了的赛事干瞪眼。拆开说清是哪一种。
 	if view.RoundsPlayed != p.Played || view.Champion == nil || len(view.Rows) == 0 || !view.Rows[0].Champion {
-		p.Issues = append(p.Issues, EPIssue{Text: "请先核实站内最终排名、冠军和实际局数"})
+		switch {
+		case view.RoundsPlayed != p.Played:
+			p.Issues = append(p.Issues, EPIssue{Text: fmt.Sprintf("站内积分局数 %d 与 Overstat 总局数 %d 不一致——核对逐局记录或重新导入赛果", view.RoundsPlayed, p.Played)})
+		case view.Champion == nil:
+			p.Issues = append(p.Issues, EPIssue{Text: "积分榜里没有冠军——在赛事编辑里设置冠军队伍，或确认积分第一就是冠军"})
+		case len(view.Rows) == 0:
+			p.Issues = append(p.Issues, EPIssue{Text: "积分榜没有任何队伍——冠军队和其它战队都要是「已确认」报名才计入（候补 / 退赛 / 取消资格不计）"})
+		default:
+			p.Issues = append(p.Issues, EPIssue{Text: fmt.Sprintf("冠军「%s」不在积分榜的已确认队伍里——检查它的报名状态（候补 / 退赛 / 取消资格 / 报名被删？）", view.Champion.Name)})
+		}
 		return p, nil
 	}
 	ids := make([]string, 0, len(imp.Data.Players))

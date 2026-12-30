@@ -317,6 +317,57 @@ function buildUserDefaults(user: AdminUserRow | null): EditUserValues {
   };
 }
 
+/** 波 P130.4 选手信息里的战队处罚记录：所在 + 曾任队长战队的警告 / 禁赛，新到旧。 */
+function UserTeamBans({ userId }: { userId: string }) {
+  const bansQuery = useQuery({
+    queryKey: ["admin", "users", userId, "team-bans"],
+    queryFn: () => api.get<{ items: (TeamBanRecord & { teamName: string })[] }>(`/admin/users/${userId}/bans`),
+    staleTime: 30_000,
+  });
+  const items = bansQuery.data?.items ?? [];
+  if (items.length === 0) return null;
+  return (
+    <div className="border border-warning/40 bg-warning/[0.06] p-3">
+      <div className="mb-2 flex items-center gap-1.5 text-[12px] font-medium text-warning">
+        <ShieldAlert className="h-3.5 w-3.5" />
+        战队处罚记录
+        <span className="font-mono text-[11px] text-muted">{items.length} 条</span>
+      </div>
+      <ul className="space-y-1.5">
+        {items.map((ban) => (
+          <li key={ban.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[12px]">
+            <Badge tone={ban.kind === "ban" ? "danger" : "ion"}>
+              {ban.kind === "ban" ? (ban.until ? "禁赛" : "永久禁赛") : "警告"}
+            </Badge>
+            <span className="text-ink">{ban.teamName}</span>
+            <span className="min-w-0 flex-1 truncate text-muted" title={ban.reason}>
+              {ban.reason}
+            </span>
+            <span className="shrink-0 font-mono text-[11px] text-muted">
+              {ban.revokedAt
+                ? `解除 ${formatDateTime(ban.revokedAt)}`
+                : ban.until
+                  ? `至 ${formatDateTime(ban.until)}`
+                  : ban.kind === "ban"
+                    ? "永久"
+                    : formatDateTime(ban.createdAt)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+interface TeamBanRecord {
+  id: string;
+  kind: string;
+  reason: string;
+  until: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
 function EditUserDialog({
   user,
   open,
@@ -469,6 +520,7 @@ function EditUserDialog({
             </dl>
           </div>
         ) : null}
+        {user ? <UserTeamBans userId={user.id} /> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field>
             <Label htmlFor="eu-username">

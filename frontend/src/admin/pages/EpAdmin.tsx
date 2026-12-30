@@ -141,7 +141,9 @@ function Settlement() {
   const submit = useShopMutation({
     mutationFn: (snapshot: EPPreview) =>
       api.post<EPPreview>(`/admin/ep/tournaments/${snapshot.tournamentId}/confirm`, {
-        multiplier: snapshot.multiplier,
+        // 输入框有值就发原始输入——snapshot 是上一次预览的快照，输入刚改完
+        // 预览还没回时拿它会发出旧倍率（波 P130.4 修的就是这个竞态）。
+        multiplier: multiplier ? Number(multiplier) : snapshot.multiplier,
         token: snapshot.token,
         reason: reason.trim(),
         waived,

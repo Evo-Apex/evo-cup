@@ -90,6 +90,8 @@ export interface ReviewRegRow {
   /** 审核材料源（波 L2）：后端随报名行摊平好验证资料快照。 */
   rosterVerifications?: RosterVerifyBrief[];
   team: { id: string; name: string; tag: string; logoUrl: string } | null;
+  /** 波 P130.4：战队生效中的处罚（警告 / 禁赛），随报名行摊平。 */
+  activeBan?: { id: string; kind: string; reason: string; until: string | null } | null;
 }
 
 // 是否已通过以报名记录为准。选手今天持有免审资格，不能推断当时报名已通过。

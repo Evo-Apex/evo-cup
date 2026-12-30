@@ -77,6 +77,8 @@ type AdminRegistrationView struct {
 	// TeamAvgElo 是队均 ELO（波 P23）：报名阵容上场队员的平均分（0 分回落 2400），
 	// 后台圈名单时按它防炸鱼——分高得离谱的队先按住，别让公开摘要的平均分被一支鱼队拉爆。
 	TeamAvgElo int `json:"teamAvgElo"`
+	// ActiveBan 是战队生效中的处罚（波 P130.4）：警告 / 禁赛，审核员圈名单时一眼看见。
+	ActiveBan *TeamBanBrief `json:"activeBan,omitempty"`
 }
 
 // RosterVerifyBrief 是审核材料源的单人快照：资料面字段 + 两张截图 + 缺项。
@@ -839,6 +841,9 @@ func (s *Service) AdminRegistrations(tournamentID string) ([]*AdminRegistrationV
 			out = append(out, view)
 		}
 		s.attachTeamAvgElo(out)
+		if err := s.AttachActiveTeamBans(out); err != nil {
+			return nil, err
+		}
 		return out, s.attachMedalExemptions(out)
 	}
 
@@ -866,6 +871,9 @@ func (s *Service) AdminRegistrations(tournamentID string) ([]*AdminRegistrationV
 		}
 	}
 	s.attachTeamAvgElo(out)
+	if err := s.AttachActiveTeamBans(out); err != nil {
+		return nil, err
+	}
 	return out, s.attachMedalExemptions(out)
 }
 

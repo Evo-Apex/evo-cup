@@ -345,6 +345,36 @@ const (
 	MemberSub     MemberRole = "sub"
 )
 
+// TeamBanKind 波 P130.4 战队处罚两档：warning 只记录展示，ban 在禁赛期内挡住报名。
+type TeamBanKind string
+
+const (
+	TeamBanWarning TeamBanKind = "warning"
+	TeamBanBanned  TeamBanKind = "ban"
+)
+
+// TeamBan 战队禁赛（波 P130.4）：半路退出 / 闹赛的队，后台战队管理里开警告或禁赛。
+// Until 为 nil 是永久；RevokedAt 非 nil 是提前解除。禁赛期内该队报不了名
+// （队长通道 + 重新提交都拦），后台手动添加是显式管理动作、只展示徽标不拦。
+type TeamBan struct {
+	ID           string         `gorm:"primaryKey" json:"id"`
+	TeamID       string         `gorm:"index:idx_team_bans_team,not null" json:"teamId"`
+	Kind         TeamBanKind    `gorm:"not null;default:'ban'" json:"kind"`
+	Reason       string         `gorm:"not null" json:"reason"`
+	Until        *time.Time     `json:"until"`
+	CreatedBy    string         `gorm:"not null" json:"createdBy"`
+	CreatedAt    time.Time      `json:"createdAt"`
+	RevokedAt    *time.Time     `json:"revokedAt"`
+	RevokeReason string         `json:"revokeReason"`
+}
+
+func (TeamBan) TableName() string { return "team_bans" }
+
+// ActiveBan reports whether this record still blocks registration at now.
+func (b *TeamBan) ActiveBan(now time.Time) bool {
+	return b.Kind == TeamBanBanned && b.RevokedAt == nil && (b.Until == nil || b.Until.After(now))
+}
+
 type InviteStatus string
 
 const (

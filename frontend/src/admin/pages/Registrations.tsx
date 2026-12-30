@@ -68,6 +68,8 @@ export interface AdminRegistrationRow {
   tournamentTitle: string;
   /** 波 P23：队均 ELO（报名阵容上场队员的平均分，0 分回落 2400）。圈名单防炸鱼看它。 */
   teamAvgElo?: number;
+  /** 波 P130.4：战队生效中的处罚（警告 / 禁赛）。 */
+  activeBan?: { id: string; kind: string; reason: string; until: string | null } | null;
 }
 
 /** POST /api/admin/registrations/actions 的回包：逐条执行，失败项单独列出（不影响其它条）。 */
@@ -909,6 +911,23 @@ export function Registrations({ tournamentId, manual = false }: { tournamentId: 
                         {row.team?.tag ? (
                           <span className="block font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
                             {row.team.tag}
+                          </span>
+                        ) : null}
+                        {row.activeBan ? (
+                          <span
+                            className={cn(
+                              "mt-0.5 inline-block border px-1.5 py-px font-mono text-[10px]",
+                              row.activeBan.kind === "ban"
+                                ? "border-danger/50 bg-danger/10 text-danger"
+                                : "border-ion/40 bg-ion/10 text-ion",
+                            )}
+                            title={`生效处罚：${row.activeBan.reason}`}
+                          >
+                            {row.activeBan.kind === "ban"
+                              ? row.activeBan.until
+                                ? `禁赛至 ${formatDateTime(row.activeBan.until)}`
+                                : "永久禁赛"
+                              : "警告"}
                           </span>
                         ) : null}
                       </span>

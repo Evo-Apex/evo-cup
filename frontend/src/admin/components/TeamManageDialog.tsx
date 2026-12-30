@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
+  Gavel,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -111,6 +112,8 @@ export function TeamManagePanel({
   const [hideTaken, setHideTaken] = useState(false);
   // 战队赛公布名单前，手动添加的主队也只进入待选名单。
   const [addSlot, setAddSlot] = useState<"main" | "substitute">("main");
+  // 波 P130.4 战队禁赛：行内开处罚（警告 / 一周 / 一月 / 永久）。
+  const [banTarget, setBanTarget] = useState<{ id: string; name: string } | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(keyword.trim().toLowerCase()), 300);
@@ -131,6 +134,7 @@ export function TeamManagePanel({
     setReviewFilter("all");
     setAddSlot("main");
     setLightboxUrl(null);
+    setBanTarget(null);
   }, [open, tournamentId]);
 
   useEffect(() => {
@@ -693,6 +697,18 @@ export function TeamManagePanel({
                             </span>
                           ) : null}
                         </button>
+                        {row.activeBan ? (
+                          <Badge
+                            tone={row.activeBan.kind === "ban" ? "danger" : "ion"}
+                            title={`生效处罚：${row.activeBan.reason}${row.activeBan.kind === "ban" && row.activeBan.until ? ` · 至 ${formatDateTime(row.activeBan.until)}` : row.activeBan.kind === "ban" ? " · 永久" : ""}`}
+                          >
+                            {row.activeBan.kind === "ban"
+                              ? row.activeBan.until
+                                ? `禁赛至 ${formatDateTime(row.activeBan.until)}`
+                                : "永久禁赛"
+                              : "警告"}
+                          </Badge>
+                        ) : null}
                       </div>
                     </TD>
                     <TD>
@@ -815,6 +831,22 @@ export function TeamManagePanel({
                             <RotateCcw className="h-4 w-4" />
                           </Button>
                         ) : null}
+                        {row.team ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-8 px-2.5 text-warning"
+                            title="战队禁赛 / 警告"
+                            aria-label={`给 ${row.team.name} 开处罚`}
+                            onClick={() => {
+                              const team = row.team;
+                              if (team) setBanTarget({ id: team.id, name: team.name });
+                            }}
+                          >
+                            <Gavel className="h-4 w-4" />
+                          </Button>
+                        ) : null}
                       </div>
                     </TD>
                   </TR>
@@ -850,7 +882,119 @@ export function TeamManagePanel({
       />
 
       <ImageLightbox url={lightboxUrl} onClose={() => setLightboxUrl(null)} />
+
+      <TeamBanDialog
+        target={banTarget}
+        prefix={prefix}
+        open={Boolean(banTarget)}
+        onOpenChange={(next) => {
+          if (!next) setBanTarget(null);
+        }}
+        onDone={invalidate}
+      />
     </div>
+  );
+}
+
+/** 波 P130.4 战队禁赛弹窗：警告 / 一周 / 一月 / 永久 + 原因。禁赛期内该队报不了名。 */
+function TeamBanDialog({
+  target,
+  prefix,
+  open,
+  onOpenChange,
+  onDone,
+}: {
+  target: { id: string; name: string } | null;
+  prefix: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onDone: () => void;
+}) {
+  const [kind, setKind] = useState<"ban" | "warning">("ban");
+  const [duration, setDuration] = useState("7d");
+  const [customUntil, setCustomUntil] = useState("");
+  const [reason, setReason] = useState("");
+  const mutation = useMutation({
+    mutationFn: () => {
+      let until: string | null = null;
+      if (kind === "ban") {
+        if (duration === "7d") until = new Date(Date.now() + 7 * 86400_000).toISOString();
+        else if (duration === "30d") until = new Date(Date.now() + 30 * 86400_000).toISOString();
+        else if (duration === "custom" && customUntil) until = new Date(customUntil).toISOString();
+        // permanent：until 保持 null。
+      }
+      return api.post(`${prefix}/teams/${encodeURIComponent(target?.id ?? "")}/bans`, {
+        kind,
+        reason,
+        until,
+      });
+    },
+    onSuccess: (_saved, vars) => {
+      void vars;
+      toast.success(kind === "warning" ? `「${target?.name ?? ""}」已记警告` : `「${target?.name ?? ""}」已禁赛`);
+      setReason("");
+      setCustomUntil("");
+      onOpenChange(false);
+      onDone();
+    },
+    onError: (error) => toast.error((error as Error).message),
+  });
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="战队处罚"
+      description={target ? `「${target.name}」· 禁赛期内该队无法报名参加赛事` : undefined}
+      footer={
+        <>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>取消</Button>
+          <Button
+            disabled={mutation.isPending || reason.trim().length === 0 || (kind === "ban" && duration === "custom" && !customUntil)}
+            onClick={() => mutation.mutate(undefined)}
+          >
+            {mutation.isPending ? "记录中…" : "确认处罚"}
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-3">
+        <div className="grid gap-1.5">
+          <Label>处罚类型</Label>
+          <Select value={kind} onChange={(e) => setKind(e.target.value as "ban" | "warning")}>
+            <option value="ban">禁赛（挡住报名）</option>
+            <option value="warning">警告（仅记录展示）</option>
+          </Select>
+        </div>
+        {kind === "ban" ? (
+          <div className="grid gap-1.5">
+            <Label>时长</Label>
+            <Select value={duration} onChange={(e) => setDuration(e.target.value)}>
+              <option value="7d">一周</option>
+              <option value="30d">一月</option>
+              <option value="custom">自定义结束日期</option>
+              <option value="permanent">永久</option>
+            </Select>
+            {duration === "custom" ? (
+              <Input
+                type="date"
+                value={customUntil}
+                min={new Date().toISOString().slice(0, 10)}
+                onChange={(e) => setCustomUntil(e.target.value)}
+              />
+            ) : null}
+          </div>
+        ) : null}
+        <div className="grid gap-1.5">
+          <Label>原因（选手可见）</Label>
+          <Input
+            value={reason}
+            maxLength={200}
+            placeholder="例：金属杯 #3 小组赛第二轮半路退出，影响同组排程"
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </div>
+      </div>
+    </Dialog>
   );
 }
 

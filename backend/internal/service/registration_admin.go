@@ -1298,6 +1298,10 @@ func (s *Service) ResubmitRegistration(actor *model.User, registrationID string)
 	if err := AuthorizeTournamentRegistration(&team, actor); err != nil {
 		return nil, err
 	}
+	// 波 P130.4：禁赛期内的队连重新提交也拦住。
+	if err := s.guardTeamBan(&team); err != nil {
+		return nil, err
+	}
 	t, err := s.loadTournament(reg.TournamentID)
 	if err != nil {
 		return nil, err
