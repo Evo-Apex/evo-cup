@@ -44,6 +44,18 @@ type EPIssue struct {
 	OverstatID string `json:"overstatId,omitempty"`
 	TeamID     string `json:"teamId,omitempty"`
 	Name       string `json:"name,omitempty"`
+	// Warn 波 P140：提示不挡发放——前端照摆横幅，canConfirm 和 token 照给。
+	Warn bool `json:"warn,omitempty"`
+}
+
+// hasBlockingIssue 只有非 Warn 的 issue 才挡核验和发放。
+func hasBlockingIssue(issues []EPIssue) bool {
+	for _, issue := range issues {
+		if !issue.Warn {
+			return true
+		}
+	}
+	return false
 }
 
 type EPConfirmation struct {
@@ -253,7 +265,7 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool, waived []
 			p.Issues = append(p.Issues, EPIssue{Text: "请补齐逐局 CSV，EP 不能按全员打满估算"})
 		}
 	}
-	if len(p.Issues) > 0 {
+	if hasBlockingIssue(p.Issues) {
 		return p, nil
 	}
 
@@ -286,24 +298,29 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool, waived []
 			return p, nil
 		}
 	}
-	view, err := (&Service{DB: tx}).ComputeStandings(event.ID)
+	view, err := (&Service{DB: tx}).ComputeStandingsFull(event.ID)
 	if err != nil {
 		return nil, err
 	}
 	// 波 P130.4：四个条件原来挤成一句「请先核实站内最终排名、冠军和实际局数」，
 	// 管理员对着已结束、冠军也设了的赛事干瞪眼。拆开说清是哪一种。
-	if view.RoundsPlayed != p.Played || view.Champion == nil || len(view.Rows) == 0 || !view.Rows[0].Champion {
+	// 波 P140：局数不一致降级为提示——赛点制积分榜冻结在冠军局是展示口径，
+	// Full 榜已经吃全局；真缺局（冻结口径之外还差）也只提示不锁发放。
+	roundsMismatch := view.RoundsPlayed != p.Played
+	if roundsMismatch || view.Champion == nil || len(view.Rows) == 0 || !view.Rows[0].Champion {
 		switch {
-		case view.RoundsPlayed != p.Played:
-			p.Issues = append(p.Issues, EPIssue{Text: fmt.Sprintf("站内积分局数 %d 与 Overstat 总局数 %d 不一致——核对逐局记录或重新导入赛果", view.RoundsPlayed, p.Played)})
+		case roundsMismatch:
+			p.Issues = append(p.Issues, EPIssue{Warn: true, Text: fmt.Sprintf("站内积分局数 %d 与 Overstat 总局数 %d 不一致——核对逐局记录或重新导入赛果（赛点制定冠冻结只提示，不挡发放）", view.RoundsPlayed, p.Played)})
 		case view.Champion == nil:
 			p.Issues = append(p.Issues, EPIssue{Text: "积分榜里没有冠军——在赛事编辑里设置冠军队伍，或确认积分第一就是冠军"})
+			return p, nil
 		case len(view.Rows) == 0:
 			p.Issues = append(p.Issues, EPIssue{Text: "积分榜没有任何队伍——冠军队和其它战队都要是「已确认」报名才计入（候补 / 退赛 / 取消资格不计）"})
+			return p, nil
 		default:
 			p.Issues = append(p.Issues, EPIssue{Text: fmt.Sprintf("冠军「%s」不在积分榜的已确认队伍里——检查它的报名状态（候补 / 退赛 / 取消资格 / 报名被删？）", view.Champion.Name)})
+			return p, nil
 		}
-		return p, nil
 	}
 	ids := make([]string, 0, len(imp.Data.Players))
 	for _, pl := range imp.Data.Players {
@@ -315,7 +332,7 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool, waived []
 		return nil, err
 	}
 	p.fillRows(imp, roster, users, view.Rows, waive, ranks)
-	if len(p.Issues) > 0 {
+	if hasBlockingIssue(p.Issues) {
 		return p, nil
 	}
 	// 到此赛果本身已通过核验。重导允许保存正确的赛果，即便扣回所需的余额暂时不足。
@@ -342,7 +359,7 @@ func previewEP(tx *gorm.DB, id string, multiplier *float64, lock bool, waived []
 			}
 		}
 	}
-	if len(p.Issues) > 0 {
+	if hasBlockingIssue(p.Issues) {
 		p.CanConfirm = false
 	}
 	if p.CanConfirm {

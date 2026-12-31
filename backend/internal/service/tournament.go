@@ -3122,6 +3122,16 @@ type StandingsView struct {
 
 // ComputeStandings 从数据库重新计算积分榜。
 func (s *Service) ComputeStandings(tournamentID string) (*StandingsView, error) {
+	return s.computeStandings(tournamentID, false)
+}
+
+// ComputeStandingsFull 波 P140：赛点制定冠不冻结累计——EP 结算和重排预览
+// 吃全局基础分；积分榜展示口径（冻结在冠军局）走不带 Full 的那个。
+func (s *Service) ComputeStandingsFull(tournamentID string) (*StandingsView, error) {
+	return s.computeStandings(tournamentID, true)
+}
+
+func (s *Service) computeStandings(tournamentID string, noFreeze bool) (*StandingsView, error) {
 	t, err := s.loadTournament(tournamentID)
 	if err != nil {
 		return nil, err
@@ -3195,6 +3205,7 @@ func (s *Service) ComputeStandings(tournamentID string) (*StandingsView, error) 
 		Format:              scoring.Format(t.Format),
 		MatchPointThreshold: t.MatchPointThreshold,
 		MaxMatches:          maxMatches,
+		NoFreeze:            noFreeze,
 	})
 
 	championID := t.ChampionTeamID

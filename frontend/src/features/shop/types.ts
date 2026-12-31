@@ -157,6 +157,8 @@ export interface EPIssue {
   overstatId?: string;
   teamId?: string;
   name?: string;
+  /** 波 P140：提示不挡发放——横幅照摆，canConfirm 照给。 */
+  warn?: boolean;
 }
 
 export interface EPPreview {

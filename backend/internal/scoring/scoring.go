@@ -99,6 +99,10 @@ type Options struct {
 	Format              Format `json:"format"`
 	MatchPointThreshold int    `json:"matchPointThreshold"`
 	MaxMatches          int    `json:"maxMatches"` // 0 表示以实际录入局数为准
+	// NoFreeze 波 P140：赛点制冠军定冠后不再停止累计。积分榜页冻结在冠军局
+	// 是展示口径（冻结榜看谁到线吃鸡）；EP 结算吃全局基础分要累计到末局，
+	// 否则 evo-1-3718 那种「冠军第 5 局到线、共打 6 局」的场次被核成 5 局。
+	NoFreeze bool `json:"noFreeze"`
 }
 
 // MatchLine 是积分榜中单局明细。
@@ -226,6 +230,9 @@ func Compute(histories []TeamHistory, opts Options) Result {
 			}
 		}
 		if format == FormatMatchPoint && championID != "" {
+			if opts.NoFreeze {
+				continue
+			}
 			break
 		}
 	}

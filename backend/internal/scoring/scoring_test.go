@@ -222,3 +222,63 @@ func TestEmptyInput(t *testing.T) {
 		t.Fatalf("empty input should produce empty result: %+v", res)
 	}
 }
+
+// TestComputeNoFreeze 波 P140：赛点制定冠不冻结累计——EP 结算吃全局基础分。
+// 同一份六局加一的赛果：冻结榜停在第 6 局（展示口径），NoFreeze 累计到第 7 局。
+func TestComputeNoFreeze(t *testing.T) {
+	histories := []TeamHistory{
+		{TeamID: "X", Name: "Xeno", Matches: []TeamMatch{
+			{MatchNumber: 1, Placement: 1}, {MatchNumber: 2, Placement: 1}, {MatchNumber: 3, Placement: 1},
+			{MatchNumber: 4, Placement: 2}, {MatchNumber: 5, Placement: 2}, {MatchNumber: 6, Placement: 1},
+			{MatchNumber: 7, Placement: 20},
+		}},
+		{TeamID: "Y", Name: "Ymir", Matches: []TeamMatch{
+			{MatchNumber: 1, Placement: 2}, {MatchNumber: 2, Placement: 2}, {MatchNumber: 3, Placement: 2},
+			{MatchNumber: 4, Placement: 1}, {MatchNumber: 5, Placement: 1}, {MatchNumber: 6, Placement: 2},
+			{MatchNumber: 7, Placement: 1},
+		}},
+	}
+	opts := Options{Rules: DefaultRules(), Format: FormatMatchPoint, MatchPointThreshold: 50}
+	frozen := Compute(histories, opts)
+	if frozen.RoundsPlayed != 6 || frozen.ChampionID != "X" {
+		t.Fatalf("冻结榜应停在第 6 局、冠军 X：rounds=%d champ=%q", frozen.RoundsPlayed, frozen.ChampionID)
+	}
+	free := Compute(histories, Options{
+		Rules: DefaultRules(), Format: FormatMatchPoint, MatchPointThreshold: 50, NoFreeze: true,
+	})
+	if free.RoundsPlayed != 7 {
+		t.Fatalf("NoFreeze 应累计到第 7 局，got %d", free.RoundsPlayed)
+	}
+	if free.ChampionID != "X" {
+		t.Fatalf("NoFreeze 冠军也应 X，got %q", free.ChampionID)
+	}
+	total := map[string]int{}
+	for _, row := range free.Rows {
+		total[row.TeamID] = row.TotalPoints
+	}
+	if total["X"] != 66 || total["Y"] != 72 {
+		t.Fatalf("全局累计应含第 7 局：X=%d Y=%d", total["X"], total["Y"])
+	}
+}
+
+func TestNoFreezeDebug(t *testing.T) {
+	histories := []TeamHistory{
+		{TeamID: "X", Name: "Xeno", Matches: []TeamMatch{
+			{MatchNumber: 1, Placement: 1}, {MatchNumber: 2, Placement: 1}, {MatchNumber: 3, Placement: 1},
+			{MatchNumber: 4, Placement: 2}, {MatchNumber: 5, Placement: 2}, {MatchNumber: 6, Placement: 1},
+			{MatchNumber: 7, Placement: 20},
+		}},
+		{TeamID: "Y", Name: "Ymir", Matches: []TeamMatch{
+			{MatchNumber: 1, Placement: 2}, {MatchNumber: 2, Placement: 2}, {MatchNumber: 3, Placement: 2},
+			{MatchNumber: 4, Placement: 1}, {MatchNumber: 5, Placement: 1}, {MatchNumber: 6, Placement: 2},
+			{MatchNumber: 7, Placement: 1},
+		}},
+	}
+	res := Compute(histories, Options{Rules: DefaultRules(), Format: FormatMatchPoint, MatchPointThreshold: 50, NoFreeze: true})
+	for _, row := range res.Rows {
+		t.Logf("%s total=%d", row.TeamID, row.TotalPoints)
+		for _, m := range row.Matches {
+			t.Logf("  m%d place=%d pts=%d", m.MatchNumber, m.Placement, m.Points)
+		}
+	}
+}

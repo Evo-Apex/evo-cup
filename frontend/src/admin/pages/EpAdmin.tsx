@@ -247,8 +247,13 @@ function Settlement() {
           {p.issues?.length > 0 && (
             <div className="mx-5 mb-4 space-y-2 border-l-2 border-warning bg-panel-2 px-5 py-3 text-sm">
               {blocking.map((i, n) => (
-                <p key={"block:" + n} className="flex flex-wrap items-center gap-3">
+                <p key={"block:" + n} className={"flex flex-wrap items-center gap-3" + (i.warn ? " text-muted" : "")}>
                   {i.text}
+                  {i.warn ? (
+                    <span className="border border-warning/40 px-1.5 py-px font-mono text-[10px] uppercase tracking-[0.12em] text-warning">
+                      提示
+                    </span>
+                  ) : null}
                   {fixableReward && i === rewardIssue && (
                     <button
                       className={btn}
