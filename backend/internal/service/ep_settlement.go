@@ -170,6 +170,8 @@ func epAward(r *model.EPResult, played int, multiplier float64, bases []int) {
 	}
 	r.Base = int64(bases[epBand(r.Rank)])
 	r.Bonus = 0
+	// played 是队打的局数（波 P140.1 起不再传全场局数）：冠军队定冠收工的
+	// 5/5 出场拿满 base，同队板凳席才按 count/played 折。
 	scaled := (r.Base + r.Bonus) * int64(r.Games) * int64(math.Round(multiplier*100))
 	denominator := int64(played) * 100
 	r.Points = (scaled + denominator/2) / denominator
@@ -416,6 +418,20 @@ func (p *EPPreview) fillRows(imp model.OverstatImport, roster []model.Registrati
 		}
 	}
 	used := map[string]bool{}
+	// 波 P140.1：每支队实际打了几局——出场折算的分母。赛点制冠军第 5 把
+	// 定冠收工，全队 5/5 出场不该被 p.Played=6 折成 5/6；只有同队有人
+	// 坐板凳（count < 队局数）才折。
+	teamGames := map[string]int{}
+	for _, g := range imp.Data.Games {
+		seen := map[string]bool{}
+		for _, member := range g.Players {
+			if seen[member.Team] {
+				continue
+			}
+			seen[member.Team] = true
+			teamGames[member.Team]++
+		}
+	}
 	skip := func(key, text, overstatID, teamID, name string) {
 		if waive[key] {
 			return
@@ -456,7 +472,11 @@ func (p *EPPreview) fillRows(imp model.OverstatImport, roster []model.Registrati
 		default:
 			used[user.UserID] = true
 			row := model.EPResult{UserID: user.UserID, Name: user.Name, TeamID: id, TeamName: rank.Name, Rank: rank.Rank, Games: count}
-			epAward(&row, p.Played, p.Multiplier, p.Bases)
+			denom := teamGames[pl.Team]
+			if denom <= 0 {
+				denom = p.Played
+			}
+			epAward(&row, denom, p.Multiplier, p.Bases)
 			p.Rows = append(p.Rows, row)
 		}
 	}

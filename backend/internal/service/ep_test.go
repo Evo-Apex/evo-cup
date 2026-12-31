@@ -159,3 +159,20 @@ func TestEPAdminRights(t *testing.T) {
 		t.Errorf("无 ep.manage 的用户查他人流水越权")
 	}
 }
+
+// TestEpAwardDenominatorIsTeamGames 波 P140.1：分母是队打的局数。
+// 冠军队第 5 把定冠收工——5/5 出场拿满 base；同队有人坐板凳（队打 6 局
+// 他出场 5）才折 5/6。
+func TestEpAwardDenominatorIsTeamGames(t *testing.T) {
+	bases := DefaultEPSetting().Bases
+	full := model.EPResult{Rank: 1, Games: 5}
+	epAward(&full, 5, 1, bases)
+	if full.Points != 240 {
+		t.Fatalf("冠军队 5/5 应拿满 240，实际 %d", full.Points)
+	}
+	bench := model.EPResult{Rank: 1, Games: 5}
+	epAward(&bench, 6, 1, bases)
+	if bench.Points != 200 {
+		t.Fatalf("板凳席 5/6 应折 200，实际 %d", bench.Points)
+	}
+}
